@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
-from app.api_client import ApiError
+from app.api_client import ApiError, ApiUnavailable
 from app.deps import ApiDep
 from app.errors import is_htmx
 from app.stats import record_product_view
@@ -16,6 +16,14 @@ router = APIRouter(prefix="/shop")
 
 PAGE_SIZE = 12
 MIN_QUERY = 3  # так же, как в api: триграммный поиск работает с 3 символов
+
+
+async def _new_items(api: ApiDep) -> list[dict[str, Any]]:
+    try:
+        items: list[dict[str, Any]] = await api.get("/catalog/new")
+    except (ApiError, ApiUnavailable):
+        return []
+    return items
 
 
 @router.get("")
@@ -71,6 +79,10 @@ async def shop_list(
         manufacturers=manufacturers,
         values={**filters, "q": q},
     )
+    # Блок «Новинки» только на «чистой» странице: без поиска, фильтров и курсора. Иначе он мешал бы результатам и
+    # дублировал бы карточки; сбой этого блока не должен ломать магазин, поэтому ошибки api глотаются.
+    clean = not (q or cursor or any(filters.values()))
+    context["new_items"] = await _new_items(api) if clean else []
     return render(request, "shop/list.html", context)
 
 

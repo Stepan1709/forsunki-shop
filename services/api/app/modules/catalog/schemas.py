@@ -28,6 +28,7 @@ class InjectorListItem(BaseModel):
     actuator: InjectorActuator | None = None  # привод клапана; None, если не указан
     price_kopecks: int  # цена в копейках (целое число: без ошибок округления)
     stock: int
+    is_new: bool = False  # отмечен администратором как новинка
     image_url: str | None = None  # временная ссылка на картинку, строится при каждом ответе
 
 
@@ -80,6 +81,7 @@ class InjectorCreate(BaseModel):
     price_kopecks: int = Field(ge=0, le=100_000_000)
     stock: int = Field(ge=0, le=100_000)
     is_active: bool = True
+    is_new: bool = False
     # Двигатели названиями: отсутствующие создаются, существующие переиспользуются.
     engines: list[str] = Field(default_factory=list, max_length=50)
 
@@ -97,4 +99,7 @@ class InjectorUpdate(BaseModel):
     price_kopecks: int | None = Field(default=None, ge=0, le=100_000_000)
     stock: int | None = Field(default=None, ge=0, le=100_000)
     is_active: bool | None = None
+    is_new: bool | None = (
+        None  # True отмечает новинкой (если ещё не отмечен), False снимает отметку
+    )
     engines: list[str] | None = Field(default=None, max_length=50)

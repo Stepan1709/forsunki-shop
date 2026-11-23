@@ -41,6 +41,7 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "stock": 5,
         "image_url": None,
         "images": [],
+        "is_new": False,
         "description": "Для Mercedes OM651",
         "engines": [{"id": 1, "name": "Mercedes-Benz OM651 2.1 CDI"}],
         "is_active": True,
@@ -90,6 +91,8 @@ class FakeApi:
     refresh_count: int = 0
     # api отвечает «достигнут лимит изображений» на загрузку (проверка сообщения и остановки загрузки)
     image_limit_reached: bool = False
+    # что api отдаёт на GET /catalog/new (блок «Новинки» в магазине)
+    new_items: list[dict[str, Any]] = field(default_factory=list)
     down: bool = False
     overrides: dict[str, Callable[[Call], httpx.Response]] = field(default_factory=dict)
     _tokens: dict[str, str] = field(default_factory=dict)  # access -> email
@@ -178,6 +181,8 @@ class FakeApi:
             if me is None:
                 return self._problem(401, "Требуется авторизация")
             return httpx.Response(200, json={"id": "u-" + me, "email": me, "role": USERS[me][1]})
+        if (m, p) == ("GET", "/catalog/new"):
+            return httpx.Response(200, json=self.new_items)
         if (m, p) == ("GET", "/content/about"):
             return httpx.Response(200, json=ABOUT)
         if (m, p) == ("GET", "/health/live"):

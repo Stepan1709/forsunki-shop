@@ -13,6 +13,7 @@ from app.modules.catalog.schemas import (
     ImageOrderIn,
     InjectorAdminCard,
     InjectorCard,
+    InjectorListItem,
     InjectorPage,
     ManufacturerOut,
 )
@@ -66,6 +67,16 @@ async def list_injectors(
     page, hit = await service.list_injectors(flt, cursor, limit)
     _cache_header(response, hit)
     return page
+
+
+@router.get("/new", response_model=list[InjectorListItem])
+async def new_injectors(
+    response: Response, service: CatalogService = Depends(get_catalog_service)
+) -> list[InjectorListItem]:
+    """Новинки (до 8), недавно отмеченные первыми; только активные товары."""
+    items, hit = await service.list_new()
+    _cache_header(response, hit)
+    return items
 
 
 @router.get("/injectors/{injector_id}", response_model=InjectorCard)
