@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     service_name: str = "web"
     log_level: str = "INFO"
 
+    # Сколько изображений можно загрузить на один товар. Должно совпадать с настройкой api (там настоящая проверка);
+    # здесь значение нужно только форме, чтобы скрыть загрузку, когда лимит достигнут.
+    image_max_per_product: int = 5
+
     # Бэкенд. Сайт ходит в него по HTTP и не знает ничего про его БД.
     api_url: str = "http://api:8000"
     api_timeout_seconds: float = 10.0
