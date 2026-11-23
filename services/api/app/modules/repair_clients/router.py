@@ -1,0 +1,135 @@
+import uuid
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.deps import get_session
+from app.modules.repair.models import RepairStatus
+from app.modules.repair_clients.schemas import (
+    AcceptIn,
+    AcceptOut,
+    AccountPage,
+    ClientCard,
+    ClientCreate,
+    ClientPage,
+    ClientUpdate,
+    JobCreate,
+    JobOut,
+    RequestPage,
+    SearchOut,
+)
+from app.modules.repair_clients.service import DEFAULT_LIMIT, MAX_LIMIT, RepairClientsService
+from app.modules.users.deps import require_admin, require_staff
+from app.modules.users.models import User
+
+# Два роутера: проверка роли стоит на всём роутере, а не внутри эндпоинтов, поэтому забыть её нельзя.
+# staff: админ и мастер (чтение и работа с ремонтом); admin: только админ (приём заявок, клиенты, суммы).
+staff_router = APIRouter(
+    prefix="/admin/repair", tags=["repair-staff"], dependencies=[Depends(require_staff)]
+)
+admin_router = APIRouter(
+    prefix="/admin/repair", tags=["repair-admin"], dependencies=[Depends(require_admin)]
+)
+
+
+def get_service(session: AsyncSession = Depends(get_session)) -> RepairClientsService:
+    return RepairClientsService(session)
+
+
+# ----------------------------------------------------------------------------------- staff
+@staff_router.get("/search", response_model=SearchOut)
+async def search(
+    q: str = Query(max_length=100, description="телефон, почта или имя (от 3 символов)"),
+    service: RepairClientsService = Depends(get_service),
+) -> SearchOut:
+    """Единый поиск: клиенты, заявки с сайта без ремонта и аккаунты сайта."""
+    return await service.search(q)
+
+
+@staff_router.get("/clients", response_model=ClientPage)
+async def list_clients(
+    q: str | None = Query(None, max_length=100),
+    cursor: str | None = None,
+    limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+    service: RepairClientsService = Depends(get_service),
+) -> ClientPage:
+    return await service.list_clients(q, cursor, limit)
+
+
+@staff_router.get("/clients/{client_id}", response_model=ClientCard)
+async def get_client(
+    client_id: uuid.UUID, service: RepairClientsService = Depends(get_service)
+) -> ClientCard:
+    """Карточка клиента с историей ремонтов (новые сверху)."""
+    return await service.get_client(client_id)
+
+
+@staff_router.get("/requests", response_model=RequestPage)
+async def list_requests(
+    status: RepairStatus | None = None,
+    cursor: str | None = None,
+    limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+    service: RepairClientsService = Depends(get_service),
+) -> RequestPage:
+    """Заявки с сайта; у принятой есть job_id и client_id."""
+    return await service.list_requests(status, cursor, limit)
+
+
+@staff_router.get("/accounts", response_model=AccountPage)
+async def list_accounts(
+    q: str | None = Query(None, max_length=100),
+    cursor: str | None = None,
+    limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+    service: RepairClientsService = Depends(get_service),
+) -> AccountPage:
+    """Аккаунты сайта (покупатели): только id, почта, дата регистрации, активность."""
+    return await service.list_accounts(q, cursor, limit)
+
+
+# ----------------------------------------------------------------------------------- admin
+@admin_router.post("/requests/{request_id}/accept", response_model=AcceptOut)
+async def accept_request(
+    request_id: uuid.UUID,
+    body: AcceptIn | None = None,
+    user: User = Depends(require_admin),
+    service: RepairClientsService = Depends(get_service),
+) -> AcceptOut:
+    """Принять заявку: клиент (найденный или новый) и ремонт создаются одной транзакцией."""
+    return await service.accept_request(request_id, body or AcceptIn(), user)
+
+
+@admin_router.post("/requests/{request_id}/reject", status_code=204)
+async def reject_request(
+    request_id: uuid.UUID, service: RepairClientsService = Depends(get_service)
+) -> None:
+    await service.reject_request(request_id)
+
+
+@admin_router.post("/clients", response_model=ClientCard, status_code=201)
+async def create_client(
+    body: ClientCreate,
+    user: User = Depends(require_admin),
+    service: RepairClientsService = Depends(get_service),
+) -> ClientCard:
+    """Добавить клиента вручную (позвонил по визитке и т.п.)."""
+    return await service.create_client(body, user)
+
+
+@admin_router.patch("/clients/{client_id}", response_model=ClientCard)
+async def update_client(
+    client_id: uuid.UUID,
+    body: ClientUpdate,
+    service: RepairClientsService = Depends(get_service),
+) -> ClientCard:
+    return await service.update_client(client_id, body)
+
+
+@admin_router.post("/clients/{client_id}/jobs", response_model=JobOut, status_code=201)
+async def create_job(
+    client_id: uuid.UUID,
+    body: JobCreate,
+    user: User = Depends(require_admin),
+    service: RepairClientsService = Depends(get_service),
+) -> JobOut:
+    """Новый ремонт для клиента (без заявки)."""
+    return await service.create_job(client_id, body, user)

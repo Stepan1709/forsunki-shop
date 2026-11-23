@@ -29,6 +29,71 @@ ABOUT: dict[str, Any] = {
     ],
 }
 
+CLIENT_ID = "11111111-1111-4111-8111-111111111111"
+JOB_ID = "22222222-2222-4222-8222-222222222222"
+REQUEST_NEW = "33333333-3333-4333-8333-333333333333"
+REQUEST_TAKEN = "44444444-4444-4444-8444-444444444444"
+REQUEST_BUSY = "55555555-5555-4555-8555-555555555555"  # api отвечает 409 на приём и отклонение
+
+
+def client_item(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": CLIENT_ID,
+        "name": "Иван Петров",
+        "phone": "8 916 123-45-67",
+        "email": "ivan@example.com",
+        "source": "site_request",
+        "source_note": "визитка",
+        "has_account": True,
+        "jobs_count": 1,
+        "last_job": {
+            "id": JOB_ID,
+            "vehicle": "Mercedes Sprinter",
+            "status": "IN_PROGRESS",
+            "created_at": "2026-11-20T10:00:00+00:00",
+        },
+        "created_at": "2026-11-20T10:00:00+00:00",
+        **extra,
+    }
+
+
+def job_item(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": JOB_ID,
+        "client_id": CLIENT_ID,
+        "repair_request_id": REQUEST_TAKEN,
+        "status": "IN_PROGRESS",
+        "vehicle": "Mercedes Sprinter",
+        "injector": "Bosch 0445110183",
+        "problem": "Не заводится <b>на холодную</b>",
+        "works_description": None,
+        "price_kopecks": None,
+        "cancel_reason": None,
+        "cancel_comment": None,
+        "created_at": "2026-11-20T10:00:00+00:00",
+        "updated_at": "2026-11-20T10:00:00+00:00",
+        "closed_at": None,
+        **extra,
+    }
+
+
+def request_item(request_id: str, status: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "id": request_id,
+        "status": status,
+        "name": "Пётр Сидоров",
+        "phone": "8 903 000-11-22",
+        "email": None,
+        "vehicle": "Toyota Hilux",
+        "injector": None,
+        "description": "Течёт форсунка",
+        "created_at": "2026-11-21T09:00:00+00:00",
+        "job_id": JOB_ID if status != "NEW" else None,
+        "client_id": CLIENT_ID if status != "NEW" else None,
+        **extra,
+    }
+
+
 INJECTORS: dict[int, dict[str, Any]] = {
     1: {
         "id": 1,
@@ -283,6 +348,8 @@ class FakeApi:
                 return self._problem(409, "Недопустимый переход")
             self.order_status = "CANCELLED"
             return httpx.Response(200, json=self.orders[found.group(1)])
+        if p.startswith("/admin/repair"):
+            return self._admin_repair(call, email)
         if p.startswith(("/admin/catalog", "/admin/content", "/admin/stats")) or (
             m in ("POST", "PUT", "DELETE") and re.match(r"/catalog/injectors/\d+/images", p)
         ):
@@ -333,6 +400,87 @@ class FakeApi:
                 for line in out["items"]
             ],
         }
+
+    def _admin_repair(self, call: Call, email: str) -> httpx.Response:
+        """Раздел «Клиенты»: чтение доступно мастеру, изменения только администратору (как в api)."""
+        m, p = call.method, call.path
+        role = USERS[email][1]
+        if role not in ("admin", "master") or (m != "GET" and role != "admin"):
+            return self._problem(403, "Недостаточно прав")
+        base = "/admin/repair"
+        if (m, p) == ("GET", f"{base}/search"):
+            if len(call.params.get("q", "")) < 3:
+                return self._problem(422, "Слишком короткий запрос")
+            return httpx.Response(
+                200,
+                json={
+                    "clients": [client_item()],
+                    "requests": [request_item(REQUEST_NEW, "NEW")],
+                    "accounts": [
+                        {
+                            "id": "u1",
+                            "email": "ivan@example.com",
+                            "created_at": "2026-10-01T10:00:00+00:00",
+                            "is_active": True,
+                        }
+                    ],
+                },
+            )
+        if (m, p) == ("GET", f"{base}/clients"):
+            if call.params.get("q") and len(call.params["q"]) < 3:
+                return self._problem(422, "Слишком короткий запрос")
+            nxt = (
+                "c2" if call.params.get("limit") == "1" and not call.params.get("cursor") else None
+            )
+            return httpx.Response(200, json={"items": [client_item()], "next_cursor": nxt})
+        if m == "GET" and p == f"{base}/clients/{CLIENT_ID}":
+            return httpx.Response(
+                200,
+                json={
+                    **client_item(),
+                    "comment": "Заметка <i>мастера</i>",
+                    "account_email": "ivan@example.com",
+                    "jobs": [job_item()],
+                },
+            )
+        if m == "GET" and p.startswith(f"{base}/clients/"):
+            return self._problem(404, "Клиент не найден")
+        if (m, p) == ("GET", f"{base}/requests"):
+            items = [request_item(REQUEST_NEW, "NEW"), request_item(REQUEST_TAKEN, "IN_PROGRESS")]
+            if call.params.get("status"):
+                items = [i for i in items if i["status"] == call.params["status"]]
+            return httpx.Response(200, json={"items": items, "next_cursor": None})
+        if (m, p) == ("GET", f"{base}/accounts"):
+            account = {
+                "id": "u1",
+                "email": "ivan@example.com",
+                "created_at": "2026-10-01T10:00:00+00:00",
+                "is_active": True,
+            }
+            return httpx.Response(200, json={"items": [account], "next_cursor": None})
+        if (m, p) == ("POST", f"{base}/clients"):
+            if call.json["name"] == "Дубль":
+                return self._problem(409, f"Клиент с таким телефоном уже есть: {CLIENT_ID}")
+            return httpx.Response(
+                201, json={**client_item(), "comment": None, "account_email": None, "jobs": []}
+            )
+        if m == "PATCH" and p == f"{base}/clients/{CLIENT_ID}":
+            if call.json.get("phone") == "занят":
+                return self._problem(409, f"Клиент с таким телефоном уже есть: {CLIENT_ID}")
+            return httpx.Response(
+                200, json={**client_item(), "comment": None, "account_email": None, "jobs": []}
+            )
+        if m == "POST" and p == f"{base}/clients/{CLIENT_ID}/jobs":
+            return httpx.Response(201, json=job_item())
+        if m == "POST" and p.endswith("/accept"):
+            if REQUEST_BUSY in p:
+                return self._problem(409, "Заявка уже обработана: статус IN_PROGRESS")
+            return httpx.Response(200, json={"client": client_item(), "job": job_item()})
+        if m == "POST" and p.endswith("/reject"):
+            if REQUEST_BUSY in p:
+                return self._problem(409, "Заявка уже обработана: статус REJECTED")
+            return httpx.Response(204)
+        return self._problem(404, "Не найдено")
 
     def _admin_categories(self, call: Call) -> httpx.Response:
         m, p = call.method, call.path
