@@ -8,7 +8,7 @@ import uuid
 from typing import Any
 
 import structlog
-from sqlalchemy import update
+from sqlalchemy import func, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,13 +38,17 @@ from app.modules.repair_clients.schemas import (
     ClientItem,
     ClientPage,
     ClientUpdate,
+    JobCancel,
     JobCreate,
     JobOut,
+    JobPrice,
+    JobUpdate,
     LastJob,
     RequestItem,
     RequestPage,
     SearchOut,
 )
+from app.modules.repair_clients.state import InvalidRepairTransitionError, sources_for
 from app.modules.repair_clients.utils import normalize_phone
 from app.modules.users.models import User
 
@@ -293,6 +297,85 @@ class RepairClientsService:
         self._session.add(job)
         await self._session.commit()
         log.info("repair_job_created", client_id=str(client_id), job_id=str(job.id))
+        return _job_out(job)
+
+    # ----------------------------------------------------------------------------------- ремонт: статусы и правки
+    async def _job_or_404(self, job_id: uuid.UUID) -> RepairJob:
+        job = await self._repo.get_job(job_id)
+        if job is None:
+            raise NotFoundError("Ремонт не найден")
+        return job
+
+    async def update_job(self, job_id: uuid.UUID, data: JobUpdate) -> JobOut:
+        """Описание работ и проблема. Править можно и закрытый ремонт (исправить опечатку); сумма отдельным методом."""
+        job = await self._job_or_404(job_id)
+        changes = data.model_dump(exclude_unset=True)
+        if "works_description" in changes:
+            job.works_description = changes["works_description"]
+        if changes.get("problem") is not None:  # null означает «не менять»: проблема обязательна
+            job.problem = changes["problem"]
+        await self._session.commit()
+        # updated_at обновляется на стороне БД (onupdate): перечитываем строку, иначе обращение к полю в async-сессии упадёт.
+        await self._session.refresh(job)
+        log.info("repair_job_updated", job_id=str(job_id), fields=sorted(changes))
+        return _job_out(job)
+
+    async def set_price(self, job_id: uuid.UUID, data: JobPrice) -> JobOut:
+        """Сумма ремонта (у отменённого сумма платной диагностики). Только администратор (проверка на роутере)."""
+        job = await self._job_or_404(job_id)
+        job.price_kopecks = data.price_kopecks
+        await self._session.commit()
+        await self._session.refresh(job)  # см. update_job: updated_at меняет БД
+        log.info("repair_job_price_set", job_id=str(job_id))
+        return _job_out(job)
+
+    async def complete_job(self, job_id: uuid.UUID) -> JobOut:
+        return await self._close_job(job_id, RepairJobStatus.DONE, {})
+
+    async def cancel_job(self, job_id: uuid.UUID, data: JobCancel) -> JobOut:
+        return await self._close_job(
+            job_id,
+            RepairJobStatus.CANCELLED,
+            {"cancel_reason": data.reason, "cancel_comment": data.comment},
+        )
+
+    async def _close_job(
+        self, job_id: uuid.UUID, target: RepairJobStatus, extra: dict[str, Any]
+    ) -> JobOut:
+        """Переход IN_PROGRESS -> target условным UPDATE: из одновременных нажатий сработает одно.
+
+        Повтор того же перехода безопасен (возвращается текущий ремонт), переход в другой итоговый статус это 409.
+        """
+        result = await self._session.execute(
+            update(RepairJob)
+            .where(RepairJob.id == job_id, RepairJob.status.in_(sources_for(target)))
+            .values(status=target, closed_at=func.now(), **extra)
+            .returning(RepairJob)
+        )
+        job = result.scalar_one_or_none()
+        if job is None:
+            await self._session.rollback()
+            existing = await self._job_or_404(job_id)
+            if existing.status == target:
+                return _job_out(existing)  # повторное нажатие: уже сделано
+            raise InvalidRepairTransitionError(existing.status, target)
+        # Заявка с сайта закрывается вместе с ремонтом: IN_PROGRESS -> DONE (условно, чтобы не трогать чужие статусы).
+        if job.repair_request_id is not None:
+            await self._session.execute(
+                update(RepairRequest)
+                .where(
+                    RepairRequest.id == job.repair_request_id,
+                    RepairRequest.status == RepairStatus.IN_PROGRESS,
+                )
+                .values(status=RepairStatus.DONE)
+            )
+        await self._session.commit()
+        log.info(
+            "repair_job_status_changed",
+            job_id=str(job_id),
+            client_id=str(job.client_id),
+            status=target.value,
+        )
         return _job_out(job)
 
     # ----------------------------------------------------------------------------------- заявки

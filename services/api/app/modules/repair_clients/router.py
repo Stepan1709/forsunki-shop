@@ -13,8 +13,11 @@ from app.modules.repair_clients.schemas import (
     ClientCreate,
     ClientPage,
     ClientUpdate,
+    JobCancel,
     JobCreate,
     JobOut,
+    JobPrice,
+    JobUpdate,
     RequestPage,
     SearchOut,
 )
@@ -86,7 +89,39 @@ async def list_accounts(
     return await service.list_accounts(q, cursor, limit)
 
 
+@staff_router.patch("/jobs/{job_id}", response_model=JobOut)
+async def update_job(
+    job_id: uuid.UUID, body: JobUpdate, service: RepairClientsService = Depends(get_service)
+) -> JobOut:
+    """Описание работ и проблема (сумму здесь менять нельзя)."""
+    return await service.update_job(job_id, body)
+
+
+@staff_router.post("/jobs/{job_id}/complete", response_model=JobOut)
+async def complete_job(
+    job_id: uuid.UUID, service: RepairClientsService = Depends(get_service)
+) -> JobOut:
+    """IN_PROGRESS -> DONE; повтор безопасен."""
+    return await service.complete_job(job_id)
+
+
+@staff_router.post("/jobs/{job_id}/cancel", response_model=JobOut)
+async def cancel_job(
+    job_id: uuid.UUID, body: JobCancel, service: RepairClientsService = Depends(get_service)
+) -> JobOut:
+    """IN_PROGRESS -> CANCELLED с причиной; повтор безопасен."""
+    return await service.cancel_job(job_id, body)
+
+
 # ----------------------------------------------------------------------------------- admin
+@admin_router.put("/jobs/{job_id}/price", response_model=JobOut)
+async def set_job_price(
+    job_id: uuid.UUID, body: JobPrice, service: RepairClientsService = Depends(get_service)
+) -> JobOut:
+    """Сумма ремонта (у отменённого сумма платной диагностики): только администратор."""
+    return await service.set_price(job_id, body)
+
+
 @admin_router.post("/requests/{request_id}/accept", response_model=AcceptOut)
 async def accept_request(
     request_id: uuid.UUID,

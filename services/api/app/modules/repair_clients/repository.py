@@ -153,6 +153,9 @@ class RepairClientsRepository:
         latest = {job.client_id: job for job in latest_rows.scalars()}
         return counts, latest
 
+    async def get_job(self, job_id: uuid.UUID) -> RepairJob | None:
+        return await self._session.get(RepairJob, job_id)
+
     async def jobs_of_client(self, client_id: uuid.UUID) -> list[RepairJob]:
         stmt = (
             select(RepairJob)

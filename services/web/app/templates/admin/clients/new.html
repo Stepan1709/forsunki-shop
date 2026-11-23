@@ -3,6 +3,26 @@
 {% block content %}
 <h1 class="text-2xl font-bold">Новый клиент</h1>
 <div class="mt-3">{% set active = "clients" %}{% include "admin/clients/_nav.html" %}</div>
+{# Проверка перед сохранением: есть ли уже такой клиент или заявка (по телефону или почте). #}
+<form method="get" action="/admin/repair/clients/new" class="mb-4 flex max-w-xl gap-3">
+  <label class="sr-only" for="check">Проверить телефон или почту</label>
+  <input id="check" name="check" type="search" value="{{ check or '' }}" class="input" placeholder="Сначала проверьте: телефон или почта">
+  <button class="btn-secondary" type="submit">Проверить</button>
+</form>
+{% if check_notice %}<p class="mb-3 text-sm text-amber-700 dark:text-amber-400">{{ check_notice }}</p>{% endif %}
+{% if matches %}
+  <div class="card mb-4 max-w-xl space-y-2 p-4 text-sm">
+    {% if matches.clients %}
+      <div class="font-medium">Уже есть такие клиенты:</div>
+      {% for c in matches.clients %}<a href="/admin/repair/clients/{{ c.id }}" class="block text-brand-600 hover:underline">{{ c.name }} · {{ c.phone or c.email }}</a>{% endfor %}
+    {% endif %}
+    {% if matches.requests %}
+      <div class="font-medium">Есть заявки с сайта без ремонта (их можно принять вместо ручного добавления):</div>
+      {% for r in matches.requests %}<a href="/admin/repair/requests" class="block text-brand-600 hover:underline">{{ r.name }} · {{ r.phone or r.email }} · {{ r.vehicle }}</a>{% endfor %}
+    {% endif %}
+    {% if not matches.clients and not matches.requests %}<div class="text-slate-500">Совпадений нет: можно добавлять нового клиента.</div>{% endif %}
+  </div>
+{% endif %}
 {% if form_error %}
   <div class="mb-3 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200" role="alert">
     {{ form_error }}

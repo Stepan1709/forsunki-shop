@@ -34,6 +34,7 @@ JOB_ID = "22222222-2222-4222-8222-222222222222"
 REQUEST_NEW = "33333333-3333-4333-8333-333333333333"
 REQUEST_TAKEN = "44444444-4444-4444-8444-444444444444"
 REQUEST_BUSY = "55555555-5555-4555-8555-555555555555"  # api отвечает 409 на приём и отклонение
+JOB_CLOSED = "66666666-6666-4666-8666-666666666666"  # ремонт уже закрыт: complete и cancel дают 409
 
 
 def client_item(**extra: Any) -> dict[str, Any]:
@@ -405,7 +406,11 @@ class FakeApi:
         """Раздел «Клиенты»: чтение доступно мастеру, изменения только администратору (как в api)."""
         m, p = call.method, call.path
         role = USERS[email][1]
-        if role not in ("admin", "master") or (m != "GET" and role != "admin"):
+        # Мастеру кроме чтения доступны описание работ, завершение и отмена ремонта; остальное только администратору.
+        master_may = (
+            m == "GET" or (m == "PATCH" and "/jobs/" in p) or p.endswith(("/complete", "/cancel"))
+        )
+        if role not in ("admin", "master") or (not master_may and role != "admin"):
             return self._problem(403, "Недостаточно прав")
         base = "/admin/repair"
         if (m, p) == ("GET", f"{base}/search"):
@@ -472,6 +477,16 @@ class FakeApi:
             )
         if m == "POST" and p == f"{base}/clients/{CLIENT_ID}/jobs":
             return httpx.Response(201, json=job_item())
+        if (
+            "/jobs/" in p
+            and m in ("PATCH", "POST", "PUT")
+            and not p.endswith(("/accept", "/reject"))
+        ):
+            if JOB_CLOSED in p and p.endswith(("/complete", "/cancel")):
+                return self._problem(409, "Недопустимый переход статуса ремонта: DONE -> CANCELLED")
+            if p.endswith("/price") and call.json["price_kopecks"] > 100_000_000:
+                return self._problem(422, "Сумма слишком большая")
+            return httpx.Response(200, json=job_item())
         if m == "POST" and p.endswith("/accept"):
             if REQUEST_BUSY in p:
                 return self._problem(409, "Заявка уже обработана: статус IN_PROGRESS")

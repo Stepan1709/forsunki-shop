@@ -14,7 +14,7 @@ from fastapi.responses import RedirectResponse, Response
 from app.api_client import ApiError
 from app.deps import AdminDep, ApiDep, StaffDep
 from app.errors import is_htmx
-from app.templating import render
+from app.templating import parse_rubles, render
 
 router = APIRouter(prefix="/admin/repair")
 
@@ -28,6 +28,11 @@ REQUEST_STATUSES = {
     "DONE": "Закрытые",
 }
 SOURCE_LABELS = {"site_request": "заявка с сайта", "manual": "добавлен вручную"}
+CANCEL_REASON_LABELS = {
+    "client_declined": "Клиент отказался",
+    "not_repairable": "Ремонт невозможен",
+    "other": "Другое",
+}
 JOB_STATUS_LABELS = {
     "IN_PROGRESS": ("В работе", "amber"),
     "DONE": ("Завершён", "green"),
@@ -96,11 +101,28 @@ async def clients_list(
 
 
 @router.get("/clients/new")
-async def client_new(request: Request, _admin: AdminDep) -> Response:
+async def client_new(request: Request, api: ApiDep, _admin: AdminDep, check: str = "") -> Response:
+    """Форма нового клиента. `check` (телефон или почта) заранее показывает совпадения: был ли уже такой клиент."""
+    matches: dict[str, Any] | None = None
+    notice: str | None = None
+    if check.strip():
+        try:
+            matches = await api.get(f"{_API}/search", auth=True, params={"q": check.strip()})
+        except ApiError as exc:
+            if exc.status != 422:
+                raise
+            notice = "Введите не менее 3 символов телефона или почты."
     return render(
         request,
         "admin/clients/new.html",
-        {"values": {}, "form_error": None, "existing_id": None},
+        {
+            "values": {},
+            "form_error": None,
+            "existing_id": None,
+            "check": check,
+            "matches": matches,
+            "check_notice": notice,
+        },
     )
 
 
@@ -157,6 +179,7 @@ async def client_card(request: Request, api: ApiDep, _staff: StaffDep, client_id
             "client": card,
             "source_labels": SOURCE_LABELS,
             "job_labels": JOB_STATUS_LABELS,
+            "reason_labels": CANCEL_REASON_LABELS,
         },
     )
 
@@ -225,6 +248,137 @@ async def job_create(
                 raise
             session.flash(exc.detail, "error")
     return RedirectResponse(f"/admin/repair/clients/{client_id}", status_code=303)
+
+
+# ------------------------------------------------------------------------------------ ремонт: статусы, описание, сумма
+def _client_page(client_id: str) -> Response:
+    """Возврат на карточку клиента. client_id приходит из формы, поэтому берётся только если это настоящий UUID:
+    иначе подставленное значение могло бы увести пользователя на чужой адрес."""
+    if _UUID.fullmatch(client_id.lower()):
+        return RedirectResponse(f"/admin/repair/clients/{client_id.lower()}", status_code=303)
+    return RedirectResponse("/admin/repair/clients", status_code=303)
+
+
+async def _job_call(
+    request: Request, api: ApiDep, method: str, path: str, ok: str, **kwargs: Any
+) -> bool:
+    """Вызов API по ремонту. Ожидаемые отказы (нет такого ремонта, недопустимый переход) показываем сообщением."""
+    session = request.state.session
+    try:
+        await api.request(method, path, auth=True, **kwargs)
+        session.flash(ok, "success")
+        return True
+    except ApiError as exc:
+        if exc.status not in (404, 409, 422):
+            raise
+        session.flash(exc.detail, "error")
+        return False
+
+
+def _kopecks(raw: str) -> tuple[int | None, bool]:
+    """Сумма из формы (рубли) -> копейки. Второе значение: поле заполнено, но введено неверно."""
+    if not raw.strip():
+        return None, False
+    value = parse_rubles(raw)
+    return value, value is None
+
+
+@router.post("/jobs/{job_id}")
+async def job_update(
+    request: Request,
+    api: ApiDep,
+    _staff: StaffDep,
+    job_id: str,
+    client_id: Annotated[str, Form()],
+    works_description: Annotated[str, Form()] = "",
+    problem: Annotated[str, Form()] = "",
+) -> Response:
+    """Описание работ и проблема (мастер и администратор)."""
+    if problem.strip() and len(problem.strip()) < 3:
+        request.state.session.flash("Опишите проблему подробнее.", "error")
+        return _client_page(client_id)
+    body: dict[str, Any] = {
+        "works_description": works_description.strip().replace("\r\n", "\n") or None
+    }
+    if problem.strip():
+        body["problem"] = problem.strip()
+    await _job_call(request, api, "PATCH", f"{_API}/jobs/{job_id}", "Ремонт сохранён.", json=body)
+    return _client_page(client_id)
+
+
+@router.post("/jobs/{job_id}/complete")
+async def job_complete(
+    request: Request, api: ApiDep, _staff: StaffDep, job_id: str, client_id: Annotated[str, Form()]
+) -> Response:
+    await _job_call(request, api, "POST", f"{_API}/jobs/{job_id}/complete", "Ремонт завершён.")
+    return _client_page(client_id)
+
+
+@router.post("/jobs/{job_id}/cancel")
+async def job_cancel(
+    request: Request,
+    api: ApiDep,
+    staff: StaffDep,
+    job_id: str,
+    client_id: Annotated[str, Form()],
+    reason: Annotated[str, Form()],
+    comment: Annotated[str, Form()] = "",
+    price: Annotated[str, Form()] = "",
+) -> Response:
+    """Отмена ремонта с причиной. Администратор может сразу указать сумму платной диагностики (в рублях)."""
+    session = request.state.session
+    if reason not in CANCEL_REASON_LABELS:
+        session.flash("Выберите причину отмены.", "error")
+        return _client_page(client_id)
+    kopecks, bad_price = _kopecks(price) if staff.is_admin else (None, False)
+    if bad_price:
+        session.flash("Сумма диагностики: введите рубли, например 1500 или 1500,50.", "error")
+        return _client_page(client_id)
+    body = {"reason": reason, "comment": comment.strip() or None}
+    if not await _job_call(
+        request, api, "POST", f"{_API}/jobs/{job_id}/cancel", "Ремонт отменён.", json=body
+    ):
+        return _client_page(client_id)
+    if (
+        kopecks is not None
+    ):  # сумма задаётся отдельным админским запросом: у мастера такого права нет
+        await _job_call(
+            request,
+            api,
+            "PUT",
+            f"{_API}/jobs/{job_id}/price",
+            "Сумма диагностики сохранена.",
+            json={"price_kopecks": kopecks},
+        )
+    return _client_page(client_id)
+
+
+@router.post("/jobs/{job_id}/price")
+async def job_price(
+    request: Request,
+    api: ApiDep,
+    _admin: AdminDep,
+    job_id: str,
+    client_id: Annotated[str, Form()],
+    price: Annotated[str, Form()] = "",
+) -> Response:
+    """Сумма ремонта в рублях (только администратор)."""
+    kopecks, bad = _kopecks(price)
+    if kopecks is None:
+        message = (
+            "Сумма: введите рубли, например 4500 или 4500,50." if bad or not price.strip() else ""
+        )
+        request.state.session.flash(message, "error")
+        return _client_page(client_id)
+    await _job_call(
+        request,
+        api,
+        "PUT",
+        f"{_API}/jobs/{job_id}/price",
+        "Сумма сохранена.",
+        json={"price_kopecks": kopecks},
+    )
+    return _client_page(client_id)
 
 
 # ------------------------------------------------------------------------------------ заявки
