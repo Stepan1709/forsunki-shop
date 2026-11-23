@@ -51,3 +51,34 @@ def test_short_jwt_secret_is_rejected(secrets_dir: Path) -> None:
 
     with pytest.raises(ValidationError):
         Settings(_secrets_dir=secrets_dir)  # type: ignore[call-arg]
+
+
+# ------------------------------------------------------------------------------------ почта
+def test_smtp_defaults_are_mailpit_without_login(secrets_dir: Path) -> None:
+    settings = Settings(_secrets_dir=secrets_dir)  # type: ignore[call-arg]
+
+    assert settings.smtp_security == "none"
+    assert settings.smtp_username == ""
+    assert settings.smtp_password_value is None  # файла нет: вход не нужен
+
+
+def test_empty_smtp_password_file_means_no_login(secrets_dir: Path) -> None:
+    (secrets_dir / "smtp_password").write_text("\n")
+    settings = Settings(_secrets_dir=secrets_dir)  # type: ignore[call-arg]
+
+    assert settings.smtp_password_value is None
+
+
+def test_smtp_password_comes_from_secret_file_and_is_not_in_repr(secrets_dir: Path) -> None:
+    (secrets_dir / "smtp_password").write_text("app-pass-123\n")
+    settings = Settings(  # type: ignore[call-arg]
+        _secrets_dir=secrets_dir, smtp_username="me@example.com", smtp_security="starttls"
+    )
+
+    assert settings.smtp_password_value == "app-pass-123"
+    assert "app-pass-123" not in repr(settings)
+
+
+def test_smtp_login_over_plain_channel_is_rejected(secrets_dir: Path) -> None:
+    with pytest.raises(ValidationError):
+        Settings(_secrets_dir=secrets_dir, smtp_username="me@example.com")  # type: ignore[call-arg]
