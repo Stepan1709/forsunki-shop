@@ -166,10 +166,11 @@ async def _login_headers(
     client: httpx.AsyncClient, email: str, role: str, app: FastAPI
 ) -> dict[str, str]:
     await client.post("/auth/register", json={"email": email, "password": PASSWORD})
-    if role == "admin":
+    if role != "customer":
         async with app.state.resources.engine.begin() as conn:
             await conn.execute(
-                text("UPDATE users SET role = 'admin' WHERE email = :email"), {"email": email}
+                text("UPDATE users SET role = CAST(:role AS user_role) WHERE email = :email"),
+                {"role": role, "email": email},
             )
     response = await client.post("/auth/login", json={"email": email, "password": PASSWORD})
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
@@ -178,6 +179,11 @@ async def _login_headers(
 @pytest_asyncio.fixture
 async def admin_headers(app: FastAPI, client: httpx.AsyncClient) -> dict[str, str]:
     return await _login_headers(client, "admin@example.com", "admin", app)
+
+
+@pytest_asyncio.fixture
+async def master_headers(app: FastAPI, client: httpx.AsyncClient) -> dict[str, str]:
+    return await _login_headers(client, "master@example.com", "master", app)
 
 
 @pytest_asyncio.fixture

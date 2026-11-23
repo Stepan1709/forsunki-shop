@@ -85,6 +85,13 @@ async def buyer(client: httpx.AsyncClient) -> httpx.AsyncClient:
 
 
 @pytest_asyncio.fixture
+async def master(client: httpx.AsyncClient) -> httpx.AsyncClient:
+    response = await login(client, "master@example.com")
+    assert response.status_code == 303
+    return client
+
+
+@pytest_asyncio.fixture
 async def admin(client: httpx.AsyncClient) -> httpx.AsyncClient:
     response = await login(client, "admin@example.com")
     assert response.status_code == 303

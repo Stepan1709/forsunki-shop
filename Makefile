@@ -5,7 +5,7 @@ SERVICES := api web payment_stub
 SECRETS := postgres_password redis_password rabbitmq_password jwt_secret s3_access_key s3_secret_key payment_api_key payment_webhook_secret grafana_admin_password
 
 .DEFAULT_GOAL := help
-.PHONY: help env secrets up up-full down logs migrate test e2e check-compose lint fmt create-admin seed bench chaos load tls prod-secrets prod-build prod-up prod-local prod-down prod-seed prod-e2e backup backup-verify
+.PHONY: help env secrets up up-full down logs migrate test e2e check-compose lint fmt create-admin create-master seed bench chaos load tls prod-secrets prod-build prod-up prod-local prod-down prod-seed prod-e2e backup backup-verify
 
 help: ## Список команд
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -66,6 +66,10 @@ fmt: ## ruff format
 create-admin: ## Создать администратора: make create-admin EMAIL=you@example.com
 	@test -n "$(EMAIL)" || { echo "укажите EMAIL=..."; exit 1; }
 	$(COMPOSE) run --rm migrate python -m app.cli create-admin --email $(EMAIL)
+
+create-master: ## Создать мастера ремонта: make create-master EMAIL=master@example.com
+	@test -n "$(EMAIL)" || { echo "укажите EMAIL=..."; exit 1; }
+	$(COMPOSE) run --rm migrate python -m app.cli create-user --email $(EMAIL) --role master
 
 seed: env secrets ## Заполнить каталог демо-данными: make seed COUNT=5000 (пересоздаёт каталог)
 	$(COMPOSE) run --rm migrate python -m app.cli seed --count $(or $(COUNT),5000) --reset
