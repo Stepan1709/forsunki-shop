@@ -1,5 +1,6 @@
 """Управление товарами для администратора: создание и правка. Список читается мимо кэша."""
 
+from datetime import UTC, datetime
 from typing import Any
 
 import structlog
@@ -52,6 +53,7 @@ class CatalogAdminService:
             "actuator": injector.actuator,
             "price_kopecks": injector.price_kopecks,
             "stock": injector.stock,
+            "is_new": injector.new_at is not None,
             "image_url": url,
             "is_active": injector.is_active,
         }
@@ -99,6 +101,7 @@ class CatalogAdminService:
             price_kopecks=data.price_kopecks,
             stock=data.stock,
             is_active=data.is_active,
+            new_at=datetime.now(UTC) if data.is_new else None,
         )
         injector.engines = await self._engines(data.engines)
         self._session.add(injector)
@@ -115,6 +118,9 @@ class CatalogAdminService:
             raise NotFoundError("Товар не найден")
         changes = data.model_dump(exclude_unset=True)
         engines = changes.pop("engines", None)
+        # is_new не колонка: он превращается в new_at. Вынимаем ДО цикла setattr, иначе тот попытался бы записать
+        # несуществующий атрибут. Повторное «True» время не меняет: новинка не «подскакивает» наверх блока.
+        is_new = changes.pop("is_new", None)
         manufacturer_id = changes.get("manufacturer_id")
         if (
             manufacturer_id is not None
@@ -126,6 +132,10 @@ class CatalogAdminService:
             # необязателен, поэтому присланный null его очищает (поле присутствует в запросе явно).
             if value is not None or field in _CLEARABLE_FIELDS:
                 setattr(injector, field, value)
+        if is_new is True and injector.new_at is None:
+            injector.new_at = datetime.now(UTC)
+        elif is_new is False:
+            injector.new_at = None
         if changes.get("oem_number") is not None:
             injector.oem_number = injector.oem_number.strip()
             injector.oem_normalized = normalize_oem(injector.oem_number)
