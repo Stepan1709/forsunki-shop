@@ -52,3 +52,87 @@ def test_upgrade_downgrade_upgrade(tmp_path: Path) -> None:
 
         command.upgrade(cfg, "head")  # повторное применение после отката
         assert asyncio.run(_current_revision(settings)) == head
+
+
+async def _run(
+    settings: Settings, sql: str, params: dict[str, object] | None = None
+) -> list[tuple[object, ...]]:
+    engine = create_async_engine(settings.database_url)
+    try:
+        async with engine.begin() as conn:
+            result = await conn.execute(text(sql), params or {})
+            return [tuple(row) for row in result] if result.returns_rows else []
+    finally:
+        await engine.dispose()
+
+
+def test_existing_image_keys_move_to_injector_images_and_back(tmp_path: Path) -> None:
+    """Миграция 0014: image_key каждого товара становится изображением с позицией 0, откат возвращает главное."""
+    with PostgresContainer(
+        "postgres:16.6-alpine", username="forsunki", password="test-pg", dbname="forsunki"
+    ) as pg:
+        settings = make_settings(
+            tmp_path,
+            postgres_host=pg.get_container_host_ip(),
+            postgres_port=int(pg.get_exposed_port(5432)),
+        )
+        cfg = Config(str(API_ROOT / "alembic.ini"))
+        cfg.attributes["settings"] = settings
+
+        command.upgrade(cfg, "0013")
+        # asyncpg выполняет за раз одну команду: вставки разнесены.
+        asyncio.run(
+            _run(
+                settings, "INSERT INTO manufacturers (id, name, slug) VALUES (1, 'Bosch', 'bosch')"
+            )
+        )
+        insert = (
+            "INSERT INTO injectors (id, oem_number, oem_normalized, title, description, manufacturer_id, "
+            "type, condition, price_kopecks, stock, image_key, is_active) "
+            "VALUES (:id, :oem, :norm, :title, '', 1, 'common_rail', 'new', 100, 1, :key, true)"
+        )
+        for params in (
+            {
+                "id": 1,
+                "oem": "0 445 110 181",
+                "norm": "0445110181",
+                "title": "С картинкой",
+                "key": "injectors/1/old.png",
+            },
+            {
+                "id": 2,
+                "oem": "0 445 110 182",
+                "norm": "0445110182",
+                "title": "Без картинки",
+                "key": None,
+            },
+        ):
+            asyncio.run(_run(settings, insert, params))
+
+        command.upgrade(cfg, "0014")
+        rows = asyncio.run(
+            _run(
+                settings, "SELECT injector_id, image_key, position FROM injector_images ORDER BY id"
+            )
+        )
+        assert rows == [(1, "injectors/1/old.png", 0)]  # у товара без картинки строки нет
+        columns = asyncio.run(
+            _run(
+                settings,
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = 'injectors' AND column_name = 'image_key'",
+            )
+        )
+        assert columns == []  # колонка удалена: единственный источник правды это injector_images
+
+        # Добавим второе изображение: при откате в колонку попадёт главное (с наименьшей позицией).
+        asyncio.run(
+            _run(
+                settings,
+                "INSERT INTO injector_images (injector_id, image_key, position) "
+                "VALUES (1, 'injectors/1/second.png', 1)",
+            )
+        )
+        command.downgrade(cfg, "0013")
+        restored = asyncio.run(_run(settings, "SELECT id, image_key FROM injectors ORDER BY id"))
+        assert restored == [(1, "injectors/1/old.png"), (2, None)]

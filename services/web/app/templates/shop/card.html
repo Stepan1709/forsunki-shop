@@ -3,11 +3,29 @@
 {% block content %}
 <nav class="mb-4 text-sm text-slate-500" aria-label="Навигация"><a href="/shop" class="hover:text-brand-600">← Магазин</a></nav>
 <div class="grid gap-8 md:grid-cols-2">
-  <div class="card aspect-square bg-slate-100 p-8 dark:bg-slate-700/40">
-    {% if item.image_url %}
-      <img src="{{ item.image_url }}" alt="{{ item.title }}" class="h-full w-full object-contain">
-    {% else %}
-      {% include "partials/_placeholder.html" %}
+  {# Галерея: крупное главное изображение и ряд миниатюр. Без JavaScript миниатюры остаются обычными ссылками
+     на файл, главное изображение показывается как есть; с Alpine клик по миниатюре меняет крупное изображение. #}
+  <div class="space-y-3"{% if item.images %} x-data='{ current: {{ item.images[0].url | tojson }} }'{% endif %}>
+    <div class="card aspect-square bg-slate-100 p-8 dark:bg-slate-700/40">
+      {% if item.images %}
+        <img src="{{ item.images[0].url }}" :src="current" alt="{{ item.title }}" class="h-full w-full object-contain">
+      {% else %}
+        {% include "partials/_placeholder.html" %}
+      {% endif %}
+    </div>
+    {% if item.images | length > 1 %}
+      <ul class="flex flex-wrap gap-2" aria-label="Изображения товара">
+        {% for image in item.images %}
+          <li>
+            <a href="{{ image.url }}" target="_blank" rel="noopener" @click.prevent="current = {{ image.url | tojson | forceescape }}"
+               class="card block h-16 w-16 overflow-hidden bg-slate-100 p-1 dark:bg-slate-700/40"
+               :class="current === {{ image.url | tojson | forceescape }} ? 'ring-2 ring-brand-500' : ''"
+               aria-label="Показать изображение {{ loop.index }}">
+              <img src="{{ image.url }}" alt="" loading="lazy" class="h-full w-full object-contain">
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
     {% endif %}
   </div>
   <div>

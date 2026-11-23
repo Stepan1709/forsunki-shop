@@ -40,6 +40,7 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "price_kopecks": 4_500_000,
         "stock": 5,
         "image_url": None,
+        "images": [],
         "description": "Для Mercedes OM651",
         "engines": [{"id": 1, "name": "Mercedes-Benz OM651 2.1 CDI"}],
         "is_active": True,
@@ -54,6 +55,10 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "price_kopecks": 2_700_000,
         "stock": 0,
         "image_url": "http://s3.test/img.jpg",
+        "images": [
+            {"id": 11, "url": "http://s3.test/img.jpg"},
+            {"id": 12, "url": "http://s3.test/img2.jpg?sig=a&x=1"},
+        ],
         "description": "",
         "engines": [],
         "is_active": False,
@@ -83,6 +88,8 @@ class FakeApi:
     expired_access: set[str] = field(default_factory=set)
     refresh_valid: bool = True
     refresh_count: int = 0
+    # api отвечает «достигнут лимит изображений» на загрузку (проверка сообщения и остановки загрузки)
+    image_limit_reached: bool = False
     down: bool = False
     overrides: dict[str, Callable[[Call], httpx.Response]] = field(default_factory=dict)
     _tokens: dict[str, str] = field(default_factory=dict)  # access -> email
@@ -260,7 +267,7 @@ class FakeApi:
             self.order_status = "CANCELLED"
             return httpx.Response(200, json=self.orders[found.group(1)])
         if p.startswith(("/admin/catalog", "/admin/content", "/admin/stats")) or (
-            m in ("PUT", "DELETE") and p.endswith("/image")
+            m in ("POST", "PUT", "DELETE") and re.match(r"/catalog/injectors/\d+/images", p)
         ):
             return self._admin(call, email)
         return self._problem(404, "Не найдено")
@@ -398,8 +405,18 @@ class FakeApi:
             return httpx.Response(201, json={**INJECTORS[1], "id": 99, **call.json})
         if m == "PATCH":
             return httpx.Response(200, json={**INJECTORS[1], **call.json})
-        if m == "PUT":
-            return httpx.Response(200, json=INJECTORS[1])
-        if m == "DELETE" and re.fullmatch(r"/catalog/injectors/(\d+)/image", p):
+        if m == "POST" and (found := re.fullmatch(r"/catalog/injectors/(\d+)/images", p)):
+            if int(found.group(1)) == 9999:
+                return self._problem(404, "Товар не найден")
+            if self.image_limit_reached:
+                return self._problem(409, "Достигнут лимит изображений: 5")
+            return httpx.Response(201, json=INJECTORS[int(found.group(1))])
+        if m == "PUT" and (found := re.fullmatch(r"/catalog/injectors/(\d+)/images/order", p)):
+            if 999 in call.json["image_ids"]:
+                return self._problem(422, "Укажите ровно те изображения, что есть у товара")
+            return httpx.Response(200, json=INJECTORS[int(found.group(1))])
+        if m == "DELETE" and re.fullmatch(r"/catalog/injectors/(\d+)/images/(\d+)", p):
+            if p.startswith("/catalog/injectors/9999/"):
+                return self._problem(404, "Товар не найден")
             return httpx.Response(204)
         return self._problem(404, "Не найдено")

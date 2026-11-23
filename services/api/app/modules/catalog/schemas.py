@@ -31,9 +31,16 @@ class InjectorListItem(BaseModel):
     image_url: str | None = None  # временная ссылка на картинку, строится при каждом ответе
 
 
+class InjectorImageOut(BaseModel):
+    id: int
+    url: str  # временная ссылка, строится при каждом ответе
+
+
 class InjectorCard(InjectorListItem):
     description: str
     engines: list[EngineOut]
+    # Все изображения по порядку показа (первое главное, оно же image_url).
+    images: list[InjectorImageOut] = Field(default_factory=list)
 
 
 class InjectorPage(BaseModel):
@@ -54,6 +61,12 @@ class InjectorAdminCard(InjectorCard):
 class InjectorAdminPage(BaseModel):
     items: list[InjectorAdminItem]
     next_cursor: str | None = None
+
+
+class ImageOrderIn(BaseModel):
+    """Новый порядок изображений: id ровно тех, что есть у товара, в нужной последовательности."""
+
+    image_ids: list[int] = Field(max_length=50)
 
 
 class InjectorCreate(BaseModel):
