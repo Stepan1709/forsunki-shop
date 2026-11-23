@@ -30,6 +30,7 @@
   </div>
   <div>
     <div class="flex flex-wrap gap-2">
+      {% if item.is_new %}<span class="badge bg-brand-600 text-white">Новинка</span>{% endif %}
       <span class="badge bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100">{{ item.manufacturer.name }}</span>
       <span class="badge {% if item.condition == 'new' %}bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200{% else %}bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200{% endif %}">{{ condition_labels[item.condition] }}</span>
       <span class="badge bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100">{{ type_labels[item.type] }}</span>

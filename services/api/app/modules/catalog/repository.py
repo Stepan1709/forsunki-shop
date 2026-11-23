@@ -94,6 +94,16 @@ class CatalogRepository:
         # Короткий запрос ничего не находит: возвращаем заведомо ложное условие, а не весь каталог.
         return or_(*conditions) if conditions else Injector.id < 0
 
+    async def list_new(self, limit: int) -> list[Injector]:
+        """Новинки: активные товары с отметкой, недавно отмеченные первыми."""
+        stmt = (
+            select(Injector)
+            .where(Injector.is_active.is_(True), Injector.new_at.is_not(None))
+            .order_by(Injector.new_at.desc(), Injector.id.desc())
+            .limit(limit)
+        )
+        return list((await self._session.execute(stmt)).scalars().unique())
+
     async def get_injector(
         self, injector_id: int, *, only_active: bool = True, for_update: bool = False
     ) -> Injector | None:

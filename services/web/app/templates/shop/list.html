@@ -46,6 +46,16 @@
   </div>
 </form>
 
+{# Блок «Новинки»: только на чистой странице магазина (см. routes/shop.py). Карточки те же, что в основном списке. #}
+{% if new_items %}
+<section class="mt-6" aria-labelledby="new-title">
+  <h2 id="new-title" class="text-xl font-bold">Новинки</h2>
+  <div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    {% for i in new_items %}{% include "shop/_card.html" %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <div id="results" class="mt-6">
   {% include "shop/_results.html" %}
 </div>

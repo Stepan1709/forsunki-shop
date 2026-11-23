@@ -27,6 +27,7 @@ log = structlog.get_logger("catalog")
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
+NEW_LIMIT = 8  # сколько новинок показывает блок на странице магазина
 
 # Допустимые картинки: тип -> (расширение, начало файла). Заявленному Content-Type доверять нельзя
 # (его присылает клиент), поэтому проверяем ещё и «магические байты» самого файла.
@@ -67,6 +68,7 @@ def _injector_to_dict(injector: Injector, *, details: bool) -> dict[str, Any]:
         "actuator": injector.actuator.value if injector.actuator else None,
         "price_kopecks": injector.price_kopecks,
         "stock": injector.stock,
+        "is_new": injector.new_at is not None,
         # В кэш кладутся ключи, а не ссылки: ссылка живёт ограниченное время (см. _with_image_url).
         "image_key": injector.images[0].image_key if injector.images else None,
     }
@@ -138,6 +140,20 @@ class CatalogService:
         ]
         next_cursor = encode_cursor(data["next_id"]) if data["next_id"] is not None else None
         return InjectorPage(items=items, next_cursor=next_cursor), hit
+
+    async def list_new(self) -> tuple[list[InjectorListItem], bool]:
+        """Новинки для блока на странице магазина (без пагинации, не больше NEW_LIMIT). Кэш сбрасывается с версией."""
+        version = await self._cache.version()
+
+        async def load() -> list[dict[str, Any]]:
+            rows = await self._repo.list_new(NEW_LIMIT)
+            return [_injector_to_dict(r, details=False) for r in rows]
+
+        data, hit = await self._cache.get_or_load(
+            f"cat:v{version}:new", self._settings.cache_list_ttl_seconds, load
+        )
+        items = [InjectorListItem.model_validate(await self._with_image_url(i)) for i in data]
+        return items, hit
 
     async def get_card(self, injector_id: int) -> tuple[InjectorCard, bool]:
         version = await self._cache.version()
