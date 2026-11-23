@@ -1,0 +1,7 @@
+{# Подменю раздела «Клиенты». Перед подключением задайте active: search, clients, requests или accounts. #}
+<nav class="mb-4 flex flex-wrap items-center gap-2 text-sm" aria-label="Раздел «Клиенты»">
+  {% for key, href, label in [("search", "/admin/repair", "Поиск"), ("clients", "/admin/repair/clients", "Клиенты"), ("requests", "/admin/repair/requests", "Заявки с сайта"), ("accounts", "/admin/repair/accounts", "Аккаунты сайта")] %}
+    <a href="{{ href }}" class="{{ 'btn-primary' if active == key else 'btn-secondary' }}">{{ label }}</a>
+  {% endfor %}
+  {% if user.is_admin %}<a href="/admin/repair/clients/new" class="btn-secondary ml-auto">Добавить клиента</a>{% endif %}
+</nav>

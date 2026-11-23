@@ -1,0 +1,412 @@
+"""Бизнес-логика клиентов на ремонт: поиск, карточки, приём заявок, ручное добавление.
+
+Через structlog пишутся только идентификаторы (client_id, job_id, request_id): телефон, почта и имя клиента в логи не
+попадают.
+"""
+
+import uuid
+from typing import Any
+
+import structlog
+from sqlalchemy import update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError, ConflictError, NotFoundError
+from app.modules.orders.service import decode_cursor, encode_cursor
+from app.modules.repair.models import RepairRequest, RepairStatus
+from app.modules.repair_clients.models import (
+    RepairClient,
+    RepairClientSource,
+    RepairJob,
+    RepairJobStatus,
+)
+from app.modules.repair_clients.repository import (
+    MIN_QUERY_LENGTH,
+    Query,
+    RepairClientsRepository,
+    parse_query,
+)
+from app.modules.repair_clients.schemas import (
+    AcceptIn,
+    AcceptOut,
+    AccountItem,
+    AccountPage,
+    ClientCard,
+    ClientCreate,
+    ClientItem,
+    ClientPage,
+    ClientUpdate,
+    JobCreate,
+    JobOut,
+    LastJob,
+    RequestItem,
+    RequestPage,
+    SearchOut,
+)
+from app.modules.repair_clients.utils import normalize_phone
+from app.modules.users.models import User
+
+log = structlog.get_logger("repair_clients")
+
+DEFAULT_LIMIT = 20
+MAX_LIMIT = 100
+SEARCH_LIMIT = 20  # сколько результатов каждого вида в едином поиске
+
+
+def _job_out(job: RepairJob) -> JobOut:
+    return JobOut.model_validate(job, from_attributes=True)
+
+
+def _request_item(
+    request: RepairRequest, job_id: uuid.UUID | None, client_id: uuid.UUID | None
+) -> RequestItem:
+    return RequestItem(
+        id=request.id,
+        status=request.status.value,
+        name=request.name,
+        phone=request.phone,
+        email=request.email,
+        vehicle=request.vehicle,
+        injector=request.injector,
+        description=request.description,
+        created_at=request.created_at,
+        job_id=job_id,
+        client_id=client_id,
+    )
+
+
+def _account_item(user: User) -> AccountItem:
+    return AccountItem(
+        id=user.id, email=user.email, created_at=user.created_at, is_active=user.is_active
+    )
+
+
+class RepairClientsService:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._repo = RepairClientsRepository(session)
+
+    # ----------------------------------------------------------------------------------- чтение
+    async def _client_items(self, clients: list[RepairClient]) -> list[ClientItem]:
+        counts, latest = await self._repo.jobs_summary([c.id for c in clients])
+        items = []
+        for c in clients:
+            job = latest.get(c.id)
+            items.append(
+                ClientItem(
+                    id=c.id,
+                    name=c.name,
+                    phone=c.phone,
+                    email=c.email,
+                    source=c.source,
+                    source_note=c.source_note,
+                    has_account=c.user_id is not None,
+                    jobs_count=counts.get(c.id, 0),
+                    last_job=(
+                        LastJob(
+                            id=job.id,
+                            vehicle=job.vehicle,
+                            status=job.status,
+                            created_at=job.created_at,
+                        )
+                        if job
+                        else None
+                    ),
+                    created_at=c.created_at,
+                )
+            )
+        return items
+
+    async def list_clients(self, q: str | None, cursor: str | None, limit: int) -> ClientPage:
+        query = self._query_or_none(q)
+        rows = await self._repo.list_clients(
+            query, decode_cursor(cursor) if cursor else None, limit + 1
+        )
+        page = rows[:limit]
+        next_cursor = encode_cursor(page[-1].created_at, page[-1].id) if len(rows) > limit else None
+        return ClientPage(items=await self._client_items(page), next_cursor=next_cursor)
+
+    @staticmethod
+    def _query_or_none(q: str | None) -> Query | None:
+        if q is None or not q.strip():
+            return None
+        query = parse_query(q)
+        if query is None:
+            raise AppError(
+                f"Для поиска введите не менее {MIN_QUERY_LENGTH} символов", status_code=422
+            )
+        return query
+
+    async def get_client(self, client_id: uuid.UUID) -> ClientCard:
+        client = await self._repo.get_client(client_id)
+        if client is None:
+            raise NotFoundError("Клиент не найден")
+        item = (await self._client_items([client]))[0]
+        jobs = await self._repo.jobs_of_client(client_id)
+        account_email: str | None = None
+        if client.user_id is not None:
+            user = await self._session.get(User, client.user_id)
+            account_email = user.email if user else None
+        return ClientCard(
+            **item.model_dump(),
+            comment=client.comment,
+            account_email=account_email,
+            jobs=[_job_out(j) for j in jobs],
+        )
+
+    async def list_requests(
+        self, status: RepairStatus | None, cursor: str | None, limit: int
+    ) -> RequestPage:
+        rows = await self._repo.list_requests(
+            status, decode_cursor(cursor) if cursor else None, limit + 1
+        )
+        page = rows[:limit]
+        next_cursor = (
+            encode_cursor(page[-1][0].created_at, page[-1][0].id) if len(rows) > limit else None
+        )
+        return RequestPage(items=[_request_item(*r) for r in page], next_cursor=next_cursor)
+
+    async def list_accounts(self, q: str | None, cursor: str | None, limit: int) -> AccountPage:
+        if q is not None and q.strip() and len(q.strip()) < MIN_QUERY_LENGTH:
+            raise AppError(
+                f"Для поиска введите не менее {MIN_QUERY_LENGTH} символов", status_code=422
+            )
+        rows = await self._repo.list_accounts(
+            q.strip() if q else None, decode_cursor(cursor) if cursor else None, limit + 1
+        )
+        page = rows[:limit]
+        next_cursor = encode_cursor(page[-1].created_at, page[-1].id) if len(rows) > limit else None
+        return AccountPage(items=[_account_item(u) for u in page], next_cursor=next_cursor)
+
+    async def search(self, q: str) -> SearchOut:
+        """Единый поиск: был ли такой клиент, есть ли у него заявка без ремонта и аккаунт на сайте."""
+        query = parse_query(q)
+        if query is None:
+            raise AppError(
+                f"Для поиска введите не менее {MIN_QUERY_LENGTH} символов", status_code=422
+            )
+        clients = await self._repo.list_clients(query, None, SEARCH_LIMIT)
+        requests = await self._repo.unaccepted_requests(query, SEARCH_LIMIT)
+        # У аккаунта нет телефона и имени, поэтому по ним искать там нельзя; по запросу с цифрами аккаунтов нет.
+        accounts = (
+            []
+            if query.kind == "phone"
+            else await self._repo.list_accounts(query.value, None, SEARCH_LIMIT)
+        )
+        return SearchOut(
+            clients=await self._client_items(clients),
+            requests=[_request_item(*r) for r in requests],
+            accounts=[_account_item(u) for u in accounts],
+        )
+
+    # ----------------------------------------------------------------------------------- клиенты: запись
+    async def _link_account(self, client: RepairClient) -> None:
+        """Если почта клиента совпала с аккаунтом сайта, запоминаем связь (иначе снимаем: почту могли поменять)."""
+        user = await self._repo.user_by_email(client.email) if client.email else None
+        client.user_id = user.id if user else None
+
+    async def _ensure_unique(
+        self, phone_normalized: str | None, email: str | None, *, except_id: uuid.UUID | None = None
+    ) -> None:
+        """Дубль телефона (в любом написании) или почты это 409; id существующего клиента в тексте ошибки."""
+        if phone_normalized:
+            found = await self._repo.find_by_phone(phone_normalized)
+            if found is not None and found.id != except_id:
+                raise ConflictError(f"Клиент с таким телефоном уже есть: {found.id}")
+        if email:
+            found = await self._repo.find_by_email(email)
+            if found is not None and found.id != except_id:
+                raise ConflictError(f"Клиент с такой почтой уже есть: {found.id}")
+
+    async def create_client(self, data: ClientCreate, user: User) -> ClientCard:
+        email = str(data.email).lower() if data.email else None
+        phone_normalized = normalize_phone(data.phone)
+        if phone_normalized is None and email is None:
+            raise AppError("Укажите телефон или email клиента", status_code=422)
+        await self._ensure_unique(phone_normalized, email)
+        client = RepairClient(
+            name=data.name,
+            phone=data.phone,
+            phone_normalized=phone_normalized,
+            email=email,
+            source=RepairClientSource.MANUAL,
+            source_note=data.source_note,
+            comment=data.comment,
+            created_by=user.id,
+        )
+        await self._link_account(client)
+        self._session.add(client)
+        try:
+            await self._session.commit()
+        except IntegrityError as exc:  # два одновременных запроса с одним телефоном
+            await self._session.rollback()
+            raise ConflictError("Клиент с таким телефоном уже есть") from exc
+        log.info("repair_client_created", client_id=str(client.id))
+        return await self.get_client(client.id)
+
+    async def update_client(self, client_id: uuid.UUID, data: ClientUpdate) -> ClientCard:
+        client = await self._repo.get_client(client_id)
+        if client is None:
+            raise NotFoundError("Клиент не найден")
+        changes = data.model_dump(exclude_unset=True)
+        # Новые значения считаем в локальных переменных и проверяем ДО присвоения: иначе автосброс сессии при проверке
+        # уникальности отправил бы в БД UPDATE с дублем, и вместо понятной ошибки 409 было бы нарушение ограничения.
+        phone = changes.get("phone", client.phone)
+        phone_normalized = normalize_phone(phone)
+        email = (
+            (str(changes["email"]).lower() if changes["email"] else None)
+            if "email" in changes
+            else client.email
+        )
+        if phone_normalized is None and email is None:
+            raise AppError("У клиента должен остаться телефон или email", status_code=422)
+        await self._ensure_unique(phone_normalized, email, except_id=client_id)
+        if changes.get("name") is not None:
+            client.name = changes["name"]
+        client.phone, client.phone_normalized, client.email = phone, phone_normalized, email
+        if "source_note" in changes:
+            client.source_note = changes["source_note"]
+        if "comment" in changes:
+            client.comment = changes["comment"]
+        await self._link_account(client)
+        try:
+            await self._session.commit()
+        except IntegrityError as exc:
+            await self._session.rollback()
+            raise ConflictError("Клиент с таким телефоном уже есть") from exc
+        log.info("repair_client_updated", client_id=str(client_id), fields=sorted(changes))
+        return await self.get_client(client_id)
+
+    async def create_job(self, client_id: uuid.UUID, data: JobCreate, user: User) -> JobOut:
+        if await self._repo.get_client(client_id) is None:
+            raise NotFoundError("Клиент не найден")
+        job = RepairJob(
+            client_id=client_id,
+            status=RepairJobStatus.IN_PROGRESS,
+            vehicle=data.vehicle,
+            injector=data.injector,
+            problem=data.problem,
+            created_by=user.id,
+        )
+        self._session.add(job)
+        await self._session.commit()
+        log.info("repair_job_created", client_id=str(client_id), job_id=str(job.id))
+        return _job_out(job)
+
+    # ----------------------------------------------------------------------------------- заявки
+    async def _transition_request(
+        self, request_id: uuid.UUID, target: RepairStatus
+    ) -> RepairRequest:
+        """Условный UPDATE NEW -> target: сработает только для одной из одновременных попыток.
+
+        Нет строки: заявки нет (404) или она уже принята, отклонена или закрыта (409, с id ремонта, если он есть).
+        """
+        result = await self._session.execute(
+            update(RepairRequest)
+            .where(RepairRequest.id == request_id, RepairRequest.status == RepairStatus.NEW)
+            .values(status=target)
+            .returning(RepairRequest)
+        )
+        request = result.scalar_one_or_none()
+        if request is not None:
+            return request
+        await self._session.rollback()
+        existing = await self._repo.get_request_with_job(request_id)
+        if existing is None:
+            raise NotFoundError("Заявка не найдена")
+        _, job_id, _ = existing
+        suffix = f" (ремонт {job_id})" if job_id else ""
+        raise ConflictError(f"Заявка уже обработана: статус {existing[0].status.value}{suffix}")
+
+    async def reject_request(self, request_id: uuid.UUID) -> None:
+        await self._transition_request(request_id, RepairStatus.REJECTED)
+        await self._session.commit()
+        log.info("repair_request_rejected", request_id=str(request_id))
+
+    async def accept_request(self, request_id: uuid.UUID, edits: AcceptIn, user: User) -> AcceptOut:
+        """Принимает заявку одной транзакцией: статус, клиент (найденный или новый), ремонт."""
+        request = await self._transition_request(request_id, RepairStatus.IN_PROGRESS)
+
+        # Данные для клиента и ремонта: правки из тела важнее данных заявки. Саму заявку (кроме статуса) не меняем.
+        name = edits.name or request.name
+        phone = edits.phone or request.phone
+        email_raw = str(edits.email) if edits.email else request.email
+        email = email_raw.lower() if email_raw else None
+        phone_normalized = normalize_phone(phone)
+        vehicle = edits.vehicle or request.vehicle
+        injector = edits.injector if edits.injector is not None else request.injector
+        problem = edits.problem or request.description
+
+        client = await self._find_or_create_client(name, phone, phone_normalized, email, user)
+        if client.user_id is None and client.email:
+            await self._link_account(client)
+
+        job = RepairJob(
+            client_id=client.id,
+            repair_request_id=request.id,
+            status=RepairJobStatus.IN_PROGRESS,
+            vehicle=vehicle,
+            injector=injector,
+            problem=problem,
+            created_by=user.id,
+        )
+        self._session.add(job)
+        try:
+            await self._session.commit()
+        except IntegrityError as exc:  # UNIQUE(repair_request_id): заявку уже превратили в ремонт
+            await self._session.rollback()
+            raise ConflictError("Заявка уже принята") from exc
+        log.info(
+            "repair_request_accepted",
+            request_id=str(request_id),
+            client_id=str(client.id),
+            job_id=str(job.id),
+        )
+        item = (await self._client_items([client]))[0]
+        return AcceptOut(client=item, job=_job_out(job))
+
+    async def _find_or_create_client(
+        self,
+        name: str,
+        phone: str | None,
+        phone_normalized: str | None,
+        email: str | None,
+        user: User,
+    ) -> RepairClient:
+        """Клиент по телефону, а без телефона по почте; нет такого, создаём. Повторный клиент получает ещё один ремонт
+        в той же карточке, а не дубль."""
+        found: RepairClient | None = None
+        if phone_normalized:
+            found = await self._repo.find_by_phone(phone_normalized)
+        if found is None and email:
+            found = await self._repo.find_by_email(email)
+        if found is not None:
+            return found
+        values: dict[str, Any] = {
+            "id": uuid.uuid4(),
+            "name": name,
+            "phone": phone,
+            "phone_normalized": phone_normalized,
+            "email": email,
+            "source": RepairClientSource.SITE_REQUEST,
+            "created_by": user.id,
+        }
+        stmt = insert(RepairClient).values(**values)
+        if phone_normalized:
+            # Параллельный приём заявок того же человека: проигравший не падает, а берёт созданную запись.
+            stmt = stmt.on_conflict_do_nothing(
+                index_elements=["phone_normalized"],
+                index_where=RepairClient.phone_normalized.is_not(None),
+            )
+        await self._session.execute(stmt.returning(RepairClient.id))
+        # expire_on_commit=False: выбираем свежую строку явно, а не из кэша сессии.
+        created = (
+            await self._repo.find_by_phone(phone_normalized)
+            if phone_normalized
+            else await self._session.get(RepairClient, values["id"])
+        )
+        if created is None:  # не должно случаться: строка либо наша, либо чужая с тем же телефоном
+            raise ConflictError("Не удалось создать клиента, повторите приём заявки")
+        return created
