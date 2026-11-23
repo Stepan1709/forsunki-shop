@@ -46,6 +46,33 @@ class JobOut(BaseModel):
     closed_at: datetime | None
 
 
+class JobUpdate(BaseModel):
+    """Правка описания работ и проблемы (сумма здесь не меняется: её задаёт только администратор)."""
+
+    works_description: str | None = Field(default=None, max_length=5000)  # присланный null очищает
+    problem: str | None = Field(default=None, min_length=3, max_length=2000)
+
+    @field_validator("works_description", "problem", mode="before")
+    @classmethod
+    def _strip(cls, value: object) -> object:
+        return _blank_to_none(value)
+
+
+class JobCancel(BaseModel):
+    reason: RepairCancelReason
+    comment: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("comment", mode="before")
+    @classmethod
+    def _strip(cls, value: object) -> object:
+        return _blank_to_none(value)
+
+
+class JobPrice(BaseModel):
+    # Копейки целым числом; потолок защищает от опечатки в лишних нулях (1 000 000 ₽).
+    price_kopecks: int = Field(ge=0, le=100_000_000)
+
+
 class LastJob(BaseModel):
     id: uuid.UUID
     vehicle: str
