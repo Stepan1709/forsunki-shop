@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.catalog.models import InjectorActuator, InjectorCondition, InjectorType
@@ -18,6 +20,16 @@ class EngineOut(BaseModel):
     name: str
 
 
+MoveDirection = Literal["up", "down"]
+
+
+class VehicleCategoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
 class InjectorListItem(BaseModel):
     id: int
     oem_number: str
@@ -29,6 +41,7 @@ class InjectorListItem(BaseModel):
     price_kopecks: int  # цена в копейках (целое число: без ошибок округления)
     stock: int
     is_new: bool = False  # отмечен администратором как новинка
+    vehicle_categories: list[VehicleCategoryOut] = Field(default_factory=list)  # типы техники
     image_url: str | None = None  # временная ссылка на картинку, строится при каждом ответе
 
 
@@ -82,6 +95,7 @@ class InjectorCreate(BaseModel):
     stock: int = Field(ge=0, le=100_000)
     is_active: bool = True
     is_new: bool = False
+    vehicle_category_ids: list[int] = Field(default_factory=list, max_length=20)
     # Двигатели названиями: отсутствующие создаются, существующие переиспользуются.
     engines: list[str] = Field(default_factory=list, max_length=50)
 
@@ -99,7 +113,19 @@ class InjectorUpdate(BaseModel):
     price_kopecks: int | None = Field(default=None, ge=0, le=100_000_000)
     stock: int | None = Field(default=None, ge=0, le=100_000)
     is_active: bool | None = None
+    # None: не менять; [] убирает все типы техники.
+    vehicle_category_ids: list[int] | None = Field(default=None, max_length=20)
     is_new: bool | None = (
         None  # True отмечает новинкой (если ещё не отмечен), False снимает отметку
     )
     engines: list[str] | None = Field(default=None, max_length=50)
+
+
+# ----------------------------------------------------------------------------------- типы техники (админ)
+class VehicleCategoryAdminOut(VehicleCategoryOut):
+    position: int
+    injectors_count: int  # сколько форсунок отнесено к типу (видно перед удалением)
+
+
+class VehicleCategoryIn(BaseModel):
+    name: str = Field(min_length=2, max_length=100)

@@ -41,7 +41,13 @@ async def products(
 
 async def _form_context(api: ApiDep, **extra: Any) -> dict[str, Any]:
     manufacturers = await api.get("/catalog/manufacturers")
-    return {"manufacturers": manufacturers, "form_errors": {}, **extra}
+    categories = await api.get("/catalog/vehicle-categories")
+    return {
+        "manufacturers": manufacturers,
+        "vehicle_categories": categories,
+        "form_errors": {},
+        **extra,
+    }
 
 
 @router.get("/products/new")
@@ -54,6 +60,7 @@ async def product_new(request: Request, api: ApiDep, _admin: AdminDep) -> Respon
             "price": "",
             "is_active": True,
             "is_new": False,
+            "vehicle_category_ids": [],
             "type": "common_rail",
             "condition": "new",
         },
@@ -78,6 +85,7 @@ async def product_edit(
         "stock": item["stock"],
         "is_active": item["is_active"],
         "is_new": item.get("is_new", False),
+        "vehicle_category_ids": [str(c["id"]) for c in item.get("vehicle_categories", [])],
         "engines": "\n".join(e["name"] for e in item["engines"]),
     }
     return render(request, "admin/form.html", await _form_context(api, item=item, values=values))
@@ -115,6 +123,7 @@ def _payload(form: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
         "stock": stock,
         "is_active": bool(form["is_active"]),
         "is_new": bool(form["is_new"]),
+        "vehicle_category_ids": [int(v) for v in form["vehicle_category_ids"] if str(v).isdigit()],
         "engines": engines,
     }
     return payload, errors
@@ -163,6 +172,7 @@ def _form(
     stock: str,
     is_active: str | None,
     is_new: str | None,
+    vehicle_category_ids: list[str],
     engines: str,
 ) -> dict[str, Any]:
     return {
@@ -177,6 +187,7 @@ def _form(
         "stock": stock,
         "is_active": is_active is not None,
         "is_new": is_new is not None,
+        "vehicle_category_ids": vehicle_category_ids,
         "engines": engines,
     }
 
@@ -197,6 +208,7 @@ async def product_create(
     description: Annotated[str, Form()] = "",
     is_active: Annotated[str | None, Form()] = None,
     is_new: Annotated[str | None, Form()] = None,
+    vehicle: Annotated[list[str], Form()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
     engines: Annotated[str, Form()] = "",
 ) -> Response:
     form = _form(
@@ -211,6 +223,7 @@ async def product_create(
         stock,
         is_active,
         is_new,
+        vehicle,
         engines,
     )
     return await _save(request, api, None, form)
@@ -233,6 +246,7 @@ async def product_update(
     description: Annotated[str, Form()] = "",
     is_active: Annotated[str | None, Form()] = None,
     is_new: Annotated[str | None, Form()] = None,
+    vehicle: Annotated[list[str], Form()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
     engines: Annotated[str, Form()] = "",
 ) -> Response:
     form = _form(
@@ -247,6 +261,7 @@ async def product_update(
         stock,
         is_active,
         is_new,
+        vehicle,
         engines,
     )
     return await _save(request, api, injector_id, form)

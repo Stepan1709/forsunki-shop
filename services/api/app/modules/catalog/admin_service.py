@@ -4,14 +4,20 @@ from datetime import UTC, datetime
 from typing import Any
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import Cache
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.storage import ImageStorage
-from app.modules.catalog.models import Engine, Injector, Manufacturer
+from app.modules.catalog.models import (
+    Engine,
+    Injector,
+    Manufacturer,
+    VehicleCategory,
+    injector_vehicle_categories,
+)
 from app.modules.catalog.repository import CatalogRepository, InjectorFilter, normalize_oem
 from app.modules.catalog.schemas import (
     InjectorAdminCard,
@@ -19,6 +25,8 @@ from app.modules.catalog.schemas import (
     InjectorAdminPage,
     InjectorCreate,
     InjectorUpdate,
+    MoveDirection,
+    VehicleCategoryAdminOut,
 )
 from app.modules.catalog.service import decode_cursor, encode_cursor
 
@@ -54,6 +62,9 @@ class CatalogAdminService:
             "price_kopecks": injector.price_kopecks,
             "stock": injector.stock,
             "is_new": injector.new_at is not None,
+            "vehicle_categories": [
+                {"id": c.id, "name": c.name} for c in injector.vehicle_categories
+            ],
             "image_url": url,
             "is_active": injector.is_active,
         }
@@ -104,6 +115,7 @@ class CatalogAdminService:
             new_at=datetime.now(UTC) if data.is_new else None,
         )
         injector.engines = await self._engines(data.engines)
+        injector.vehicle_categories = await self._vehicle_categories(data.vehicle_category_ids)
         self._session.add(injector)
         await self._commit_unique()
         await self._cache.bump_version()
@@ -118,6 +130,7 @@ class CatalogAdminService:
             raise NotFoundError("Товар не найден")
         changes = data.model_dump(exclude_unset=True)
         engines = changes.pop("engines", None)
+        category_ids = changes.pop("vehicle_category_ids", None)
         # is_new не колонка: он превращается в new_at. Вынимаем ДО цикла setattr, иначе тот попытался бы записать
         # несуществующий атрибут. Повторное «True» время не меняет: новинка не «подскакивает» наверх блока.
         is_new = changes.pop("is_new", None)
@@ -141,6 +154,8 @@ class CatalogAdminService:
             injector.oem_normalized = normalize_oem(injector.oem_number)
         if engines is not None:
             injector.engines = await self._engines(engines)
+        if category_ids is not None:  # None не трогает, пустой список убирает все типы техники
+            injector.vehicle_categories = await self._vehicle_categories(category_ids)
         await self._commit_unique()
         await self._cache.bump_version()
         log.info("injector_updated", injector_id=injector_id, fields=sorted(changes))
@@ -166,3 +181,117 @@ class CatalogAdminService:
             await self._session.rollback()
             # Единственное ограничение, которое здесь реально нарушается: артикул + состояние уже есть.
             raise ConflictError("Товар с таким артикулом и состоянием уже существует") from None
+
+    # ----------------------------------------------------------------------------------- типы техники
+    async def _vehicle_categories(self, ids: list[int]) -> list[VehicleCategory]:
+        """Типы техники по id (без повторов, в порядке списка). Неизвестный id это ошибка запроса, а не молчаливый пропуск."""
+        unique = list(dict.fromkeys(ids))
+        if not unique:
+            return []
+        rows = list(
+            (
+                await self._session.execute(
+                    select(VehicleCategory)
+                    .where(VehicleCategory.id.in_(unique))
+                    .order_by(VehicleCategory.position, VehicleCategory.id)
+                )
+            ).scalars()
+        )
+        if len(rows) != len(unique):
+            raise AppError("Неизвестный тип техники", status_code=422)
+        return rows
+
+    async def list_vehicle_categories(self) -> list[VehicleCategoryAdminOut]:
+        count = func.count(injector_vehicle_categories.c.injector_id)
+        rows = await self._session.execute(
+            select(VehicleCategory, count)
+            .outerjoin(
+                injector_vehicle_categories,
+                injector_vehicle_categories.c.category_id == VehicleCategory.id,
+            )
+            .group_by(VehicleCategory.id)
+            .order_by(VehicleCategory.position, VehicleCategory.id)
+        )
+        return [
+            VehicleCategoryAdminOut(id=c.id, name=c.name, position=c.position, injectors_count=n)
+            for c, n in rows
+        ]
+
+    async def _category_or_404(self, category_id: int) -> VehicleCategory:
+        category = await self._session.get(VehicleCategory, category_id)
+        if category is None:
+            raise NotFoundError("Тип техники не найден")
+        return category
+
+    async def _ensure_name_free(self, name: str, *, except_id: int | None = None) -> None:
+        """Названия различаются без учёта регистра: «Грузовые» и «грузовые» это один тип."""
+        stmt = select(VehicleCategory.id).where(func.lower(VehicleCategory.name) == name.lower())
+        if except_id is not None:
+            stmt = stmt.where(VehicleCategory.id != except_id)
+        if (await self._session.execute(stmt)).first() is not None:
+            raise ConflictError("Тип техники с таким названием уже есть")
+
+    async def _categories_changed(self) -> None:
+        # Название типа лежит в кэшированных карточках и списках товаров: сбрасываем весь кэш каталога.
+        await self._session.commit()
+        await self._cache.bump_version()
+
+    async def create_vehicle_category(self, name: str) -> VehicleCategoryAdminOut:
+        name = name.strip()
+        await self._ensure_name_free(name)
+        last = (
+            await self._session.execute(select(func.max(VehicleCategory.position)))
+        ).scalar_one()
+        category = VehicleCategory(name=name, position=(last or 0) + 1)
+        self._session.add(category)
+        try:
+            await self._categories_changed()
+        except IntegrityError as exc:  # два одновременных запроса с одним названием
+            await self._session.rollback()
+            raise ConflictError("Тип техники с таким названием уже есть") from exc
+        log.info("vehicle_category_created", category_id=category.id)
+        return VehicleCategoryAdminOut(
+            id=category.id, name=category.name, position=category.position, injectors_count=0
+        )
+
+    async def rename_vehicle_category(self, category_id: int, name: str) -> None:
+        category = await self._category_or_404(category_id)
+        name = name.strip()
+        await self._ensure_name_free(name, except_id=category_id)
+        category.name = name
+        try:
+            await self._categories_changed()
+        except IntegrityError as exc:
+            await self._session.rollback()
+            raise ConflictError("Тип техники с таким названием уже есть") from exc
+        log.info("vehicle_category_renamed", category_id=category_id)
+
+    async def delete_vehicle_category(self, category_id: int) -> None:
+        """Удаляет тип; у форсунок он просто пропадает (связи удаляются каскадом, сами форсунки остаются)."""
+        category = await self._category_or_404(category_id)
+        await self._session.delete(category)
+        await self._categories_changed()
+        log.info("vehicle_category_deleted", category_id=category_id)
+
+    async def move_vehicle_category(self, category_id: int, direction: MoveDirection) -> None:
+        """Меняет тип местами с соседним по порядку; на краю списка ничего не происходит."""
+        rows = list(
+            (
+                await self._session.execute(
+                    select(VehicleCategory).order_by(VehicleCategory.position, VehicleCategory.id)
+                )
+            ).scalars()
+        )
+        index = next((n for n, c in enumerate(rows) if c.id == category_id), None)
+        if index is None:
+            raise NotFoundError("Тип техники не найден")
+        other = index - 1 if direction == "up" else index + 1
+        if not 0 <= other < len(rows):
+            return
+        a, b = rows[index], rows[other]
+        a.position, b.position = b.position, a.position
+        if (
+            a.position == b.position
+        ):  # позиции совпали из-за ручной правки: разводим, чтобы порядок изменился
+            b.position = a.position + (1 if direction == "up" else -1)
+        await self._categories_changed()
