@@ -95,7 +95,14 @@ class Worker:
                 subscriptions = build_subscriptions(
                     s,
                     build_gateway(s, http),
-                    SmtpMailer(s.smtp_host, s.smtp_port, s.smtp_timeout_seconds),
+                    SmtpMailer(
+                        s.smtp_host,
+                        s.smtp_port,
+                        s.smtp_timeout_seconds,
+                        security=s.smtp_security,
+                        username=s.smtp_username,
+                        password=s.smtp_password_value,
+                    ),
                 )
             delay_queues = self._delay_queues
             if delay_queues is None:

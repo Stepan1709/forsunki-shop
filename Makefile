@@ -23,6 +23,7 @@ secrets: ## Сгенерировать dev-секреты в deploy/secrets/dev 
 	    echo "создан $$f"; \
 	  fi; \
 	done
+	@test -f deploy/secrets/dev/smtp_password || { : > deploy/secrets/dev/smtp_password; chmod 644 deploy/secrets/dev/smtp_password; echo "создан пустой deploy/secrets/dev/smtp_password (без входа в SMTP; настоящий пароль впишите сами)"; }
 	# 644, а не 600: процессы в контейнерах (postgres, rabbitmq) работают не от владельца файла.
 	# В prod права настраиваются на сервере, файлы лежат вне репозитория.
 
@@ -102,6 +103,7 @@ prod-secrets: ## Секреты prod (deploy/secrets/prod) и пароль Kiban
 	  f=deploy/secrets/prod/$$n; \
 	  if [ ! -f $$f ]; then openssl rand -base64 33 | tr -d '/+=\n' > $$f; chmod 644 $$f; echo "создан $$f"; fi; \
 	done
+	@test -f deploy/secrets/prod/smtp_password || { : > deploy/secrets/prod/smtp_password; chmod 644 deploy/secrets/prod/smtp_password; echo "создан пустой deploy/secrets/prod/smtp_password: впишите пароль SMTP-аккаунта"; }
 	@if [ ! -f deploy/secrets/prod/kibana_htpasswd ]; then \
 	  pw=$$(openssl rand -base64 18 | tr -d '/+=\n'); \
 	  echo "kibana:$$(openssl passwd -apr1 $$pw)" > deploy/secrets/prod/kibana_htpasswd; chmod 644 deploy/secrets/prod/kibana_htpasswd; \
