@@ -53,6 +53,7 @@ async def product_new(request: Request, api: ApiDep, _admin: AdminDep) -> Respon
             "stock": "0",
             "price": "",
             "is_active": True,
+            "is_new": False,
             "type": "common_rail",
             "condition": "new",
         },
@@ -76,6 +77,7 @@ async def product_edit(
         "price": f"{item['price_kopecks'] / 100:.2f}",
         "stock": item["stock"],
         "is_active": item["is_active"],
+        "is_new": item.get("is_new", False),
         "engines": "\n".join(e["name"] for e in item["engines"]),
     }
     return render(request, "admin/form.html", await _form_context(api, item=item, values=values))
@@ -112,6 +114,7 @@ def _payload(form: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
         "price_kopecks": price if price is not None else 0,
         "stock": stock,
         "is_active": bool(form["is_active"]),
+        "is_new": bool(form["is_new"]),
         "engines": engines,
     }
     return payload, errors
@@ -159,6 +162,7 @@ def _form(
     price: str,
     stock: str,
     is_active: str | None,
+    is_new: str | None,
     engines: str,
 ) -> dict[str, Any]:
     return {
@@ -172,6 +176,7 @@ def _form(
         "price": price,
         "stock": stock,
         "is_active": is_active is not None,
+        "is_new": is_new is not None,
         "engines": engines,
     }
 
@@ -191,6 +196,7 @@ async def product_create(
     actuator: Annotated[str, Form()] = "",
     description: Annotated[str, Form()] = "",
     is_active: Annotated[str | None, Form()] = None,
+    is_new: Annotated[str | None, Form()] = None,
     engines: Annotated[str, Form()] = "",
 ) -> Response:
     form = _form(
@@ -204,6 +210,7 @@ async def product_create(
         price,
         stock,
         is_active,
+        is_new,
         engines,
     )
     return await _save(request, api, None, form)
@@ -225,6 +232,7 @@ async def product_update(
     actuator: Annotated[str, Form()] = "",
     description: Annotated[str, Form()] = "",
     is_active: Annotated[str | None, Form()] = None,
+    is_new: Annotated[str | None, Form()] = None,
     engines: Annotated[str, Form()] = "",
 ) -> Response:
     form = _form(
@@ -238,6 +246,7 @@ async def product_update(
         price,
         stock,
         is_active,
+        is_new,
         engines,
     )
     return await _save(request, api, injector_id, form)

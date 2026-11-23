@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
     true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -134,6 +135,9 @@ class Injector(Base):
     price_kopecks: Mapped[int] = mapped_column(Integer)
     stock: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # Когда админ отметил товар как новинку; NULL значит «не новинка». Время нужно для порядка в блоке «Новинки»:
+    # недавно отмеченные идут первыми.
+    new_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -161,6 +165,12 @@ class Injector(Base):
         Index("ix_injectors_type", "type"),
         Index("ix_injectors_condition", "condition"),
         Index("ix_injectors_actuator", "actuator"),
+        # Частичный индекс: новинок единицы, обычный индекс по всем товарам был бы почти весь пустым (NULL).
+        Index(
+            "ix_injectors_new_at",
+            text("new_at DESC"),
+            postgresql_where=text("new_at IS NOT NULL"),
+        ),
         Index(
             "ix_injectors_oem_normalized_trgm",
             "oem_normalized",
