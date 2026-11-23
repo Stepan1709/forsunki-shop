@@ -13,6 +13,7 @@ from app.modules.catalog.models import (
     InjectorCondition,
     InjectorType,
     Manufacturer,
+    VehicleCategory,
 )
 
 _NON_ALNUM = re.compile(r"[^0-9A-Za-z]")
@@ -30,6 +31,7 @@ class InjectorFilter:
     type: InjectorType | None = None
     condition: InjectorCondition | None = None
     actuator: InjectorActuator | None = None  # привод клапана
+    vehicle_categories: tuple[int, ...] = ()  # любой из указанных типов техники
     q: str | None = None  # поиск по артикулу или применимости
     include_inactive: bool = False  # только для администратора: показывать и снятые с продажи
 
@@ -65,6 +67,10 @@ class CatalogRepository:
             stmt = stmt.where(Injector.type == flt.type)
         if flt.condition:
             stmt = stmt.where(Injector.condition == flt.condition)
+        if flt.vehicle_categories:
+            stmt = stmt.where(
+                Injector.vehicle_categories.any(VehicleCategory.id.in_(flt.vehicle_categories))
+            )
         if flt.actuator:
             stmt = stmt.where(Injector.actuator == flt.actuator)
         if flt.q:
@@ -115,6 +121,10 @@ class CatalogRepository:
             stmt = stmt.with_for_update(of=Injector)
         result = await self._session.execute(stmt)
         return result.scalars().unique().one_or_none()
+
+    async def list_vehicle_categories(self) -> list[VehicleCategory]:
+        stmt = select(VehicleCategory).order_by(VehicleCategory.position, VehicleCategory.id)
+        return list((await self._session.execute(stmt)).scalars())
 
     async def list_manufacturers(self) -> list[Manufacturer]:
         result = await self._session.execute(select(Manufacturer).order_by(Manufacturer.name))

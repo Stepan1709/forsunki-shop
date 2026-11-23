@@ -77,6 +77,35 @@ class InjectorImage(Base):
     )
 
 
+# Связь «многие ко многим»: у форсунки может быть несколько типов техники (подходит и легковым, и лёгким
+# коммерческим), а к типу относится много форсунок.
+injector_vehicle_categories = Table(
+    "injector_vehicle_categories",
+    Base.metadata,
+    Column("injector_id", ForeignKey("injectors.id", ondelete="CASCADE"), primary_key=True),
+    Column(
+        "category_id", ForeignKey("vehicle_categories.id", ondelete="CASCADE"), primary_key=True
+    ),
+    # Фильтр «форсунки этого типа техники» идёт по category_id.
+    Index("ix_injector_vehicle_categories_category_id", "category_id"),
+)
+
+
+class VehicleCategory(Base):
+    """Тип техники, к которой относится форсунка (легковые, грузовые, спецтехника...). Список ведёт администратор."""
+
+    __tablename__ = "vehicle_categories"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    # Порядок показа в фильтре и форме: по возрастанию; новый тип получает максимум + 1.
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Manufacturer(Base):
     __tablename__ = "manufacturers"
 
@@ -149,6 +178,12 @@ class Injector(Base):
         lazy="selectin",
         order_by="(InjectorImage.position, InjectorImage.id)",
         cascade="all, delete-orphan",
+    )
+    # Типы техники по порядку списка; тоже selectin, как engines и images.
+    vehicle_categories: Mapped[list[VehicleCategory]] = relationship(
+        secondary=injector_vehicle_categories,
+        lazy="selectin",
+        order_by="(VehicleCategory.position, VehicleCategory.id)",
     )
     # selectin: одним дополнительным запросом на всю страницу, а не по запросу на каждую форсунку (N+1).
     engines: Mapped[list[Engine]] = relationship(
