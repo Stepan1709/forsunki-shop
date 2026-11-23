@@ -7,6 +7,7 @@ from app.modules.catalog.models import (
     InjectorActuator,
     InjectorCondition,
     InjectorType,
+    VehicleCategory,
 )
 from app.modules.catalog.repository import normalize_oem
 from app.seed import reset_catalog, seed_catalog
@@ -14,6 +15,12 @@ from app.seed import reset_catalog, seed_catalog
 
 async def test_seed_creates_consistent_catalog(app: FastAPI) -> None:
     async with app.state.resources.session_factory() as session:
+        # Типы техники создаёт миграция, а не сид; в тестовой БД их нет, поэтому заводим первые три.
+        session.add_all(
+            VehicleCategory(name=n, position=i)
+            for i, n in enumerate(("Легковые", "Лёгкие коммерческие", "Грузовые"), 1)
+        )
+        await session.commit()
         created = await seed_catalog(session, 300)
 
         injectors = list((await session.execute(select(Injector))).scalars().unique())
@@ -29,6 +36,9 @@ async def test_seed_creates_consistent_catalog(app: FastAPI) -> None:
     assert all(i.price_kopecks > 0 and i.stock >= 0 for i in injectors)
     assert {i.condition for i in injectors} == set(InjectorCondition)
     assert {i.type for i in injectors} == set(InjectorType)
+    # У каждой демо-форсунки есть хотя бы один тип техники, встречаются разные.
+    assert all(i.vehicle_categories for i in injectors)
+    assert len({c.id for i in injectors for c in i.vehicle_categories}) == 3
     # Привод задан у всех демо-товаров, встречаются оба вида.
     assert {i.actuator for i in injectors} == set(InjectorActuator)
     reman = [i for i in injectors if i.condition == InjectorCondition.REMANUFACTURED]

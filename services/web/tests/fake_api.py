@@ -42,6 +42,7 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "image_url": None,
         "images": [],
         "is_new": False,
+        "vehicle_categories": [{"id": 1, "name": "Легковые"}],
         "description": "Для Mercedes OM651",
         "engines": [{"id": 1, "name": "Mercedes-Benz OM651 2.1 CDI"}],
         "is_active": True,
@@ -74,6 +75,8 @@ class Call:
     headers: dict[str, str]
     json: Any
     params: dict[str, str]
+    # все значения параметров, в том числе повторяющихся (?vehicle=1&vehicle=2); params хранит только последнее
+    multi_params: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -93,6 +96,10 @@ class FakeApi:
     image_limit_reached: bool = False
     # что api отдаёт на GET /catalog/new (блок «Новинки» в магазине)
     new_items: list[dict[str, Any]] = field(default_factory=list)
+    # типы техники, которые api отдаёт в фильтр магазина и в форму товара
+    vehicle_categories: list[dict[str, Any]] = field(
+        default_factory=lambda: [{"id": 1, "name": "Легковые"}, {"id": 2, "name": "Грузовые"}]
+    )
     down: bool = False
     overrides: dict[str, Callable[[Call], httpx.Response]] = field(default_factory=dict)
     _tokens: dict[str, str] = field(default_factory=dict)  # access -> email
@@ -144,6 +151,8 @@ class FakeApi:
             body,
             dict(request.url.params),
         )
+        for key, value in request.url.params.multi_items():
+            call.multi_params.setdefault(key, []).append(value)
         self.calls.append(call)
         if call.path in self.overrides:
             return self.overrides[call.path](call)
@@ -181,6 +190,8 @@ class FakeApi:
             if me is None:
                 return self._problem(401, "Требуется авторизация")
             return httpx.Response(200, json={"id": "u-" + me, "email": me, "role": USERS[me][1]})
+        if (m, p) == ("GET", "/catalog/vehicle-categories"):
+            return httpx.Response(200, json=self.vehicle_categories)
         if (m, p) == ("GET", "/catalog/new"):
             return httpx.Response(200, json=self.new_items)
         if (m, p) == ("GET", "/content/about"):
@@ -322,6 +333,29 @@ class FakeApi:
             ],
         }
 
+    def _admin_categories(self, call: Call) -> httpx.Response:
+        m, p = call.method, call.path
+        base = "/admin/catalog/vehicle-categories"
+        if (m, p) == ("GET", base):
+            rows = [
+                {**c, "position": n, "injectors_count": 3 - n}
+                for n, c in enumerate(self.vehicle_categories, 1)
+            ]
+            return httpx.Response(200, json=rows)
+        if (m, p) == ("POST", base):
+            if call.json["name"].lower() == "грузовые":
+                return self._problem(409, "Тип техники с таким названием уже есть")
+            return httpx.Response(
+                201, json={"id": 50, "position": 9, "injectors_count": 0, **call.json}
+            )
+        if p.endswith("/9999") or "/9999/" in p:
+            return self._problem(404, "Тип техники не найден")
+        if m == "PATCH" and call.json["name"].lower() == "грузовые":
+            return self._problem(409, "Тип техники с таким названием уже есть")
+        if m in ("PATCH", "DELETE", "POST"):
+            return httpx.Response(204)
+        return self._problem(404, "Не найдено")
+
     def _admin_stats(self, call: Call) -> httpx.Response:
         """Отчёт по присланному периоду: по точке на день (или неделю, месяц), просмотры только в первой."""
         start = date.fromisoformat(call.params["from"])
@@ -396,6 +430,8 @@ class FakeApi:
         m, p = call.method, call.path
         if p == "/admin/stats":
             return self._admin_stats(call)
+        if p.startswith("/admin/catalog/vehicle-categories"):
+            return self._admin_categories(call)
         if p.startswith("/admin/content"):
             return self._admin_content(call)
         if (m, p) == ("GET", "/admin/catalog/injectors"):
