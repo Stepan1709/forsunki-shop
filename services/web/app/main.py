@@ -21,6 +21,7 @@ from app.routes import (
     admin,
     admin_about,
     admin_categories,
+    admin_clients,
     admin_stats,
     auth,
     cart,
@@ -96,6 +97,7 @@ def create_app(
         admin_about.router,
         admin_stats.router,
         admin_categories.router,
+        admin_clients.router,
     ):
         app.include_router(router, dependencies=protected)
     install_error_handlers(app)

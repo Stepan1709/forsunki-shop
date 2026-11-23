@@ -22,6 +22,7 @@
         <a href="/shop" class="hover:text-brand-600">Магазин</a>
         <a href="/repair" class="hover:text-brand-600">Ремонт</a>
         <a href="/about" class="hover:text-brand-600">О нас</a>
+        {% if user and user.is_staff %}<a href="/admin/repair" class="hover:text-brand-600">Клиенты</a>{% endif %}
         {% if user and user.is_admin %}<a href="/admin/products" class="hover:text-brand-600">Товары</a>{% endif %}
         {% if user and user.is_admin %}<a href="/admin/about" class="hover:text-brand-600">Тексты</a>{% endif %}
         {% if user and user.is_admin %}<a href="/admin/stats" class="hover:text-brand-600">Статистика</a>{% endif %}
@@ -53,6 +54,7 @@
         <a href="/repair">Ремонт</a>
         <a href="/about">О нас</a>
         {% if user %}
+          {% if user.is_staff %}<a href="/admin/repair">Клиенты</a>{% endif %}
           {% if user.is_admin %}<a href="/admin/products">Товары</a><a href="/admin/about">Тексты</a><a href="/admin/stats">Статистика</a><a href="/admin/categories">Типы техники</a>{% endif %}
           <a href="/cart">Корзина</a>
           <a href="/profile">Профиль</a>
