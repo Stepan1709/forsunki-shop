@@ -49,6 +49,11 @@ class CurrentUser:
     def is_admin(self) -> bool:
         return self.role == "admin"
 
+    @property
+    def is_staff(self) -> bool:
+        """Администратор или мастер ремонта: им доступен раздел клиентов. Это удобство интерфейса, решает api."""
+        return self.role in ("admin", "master")
+
 
 def current_user(session: SessionDep) -> CurrentUser | None:
     user: dict[str, Any] | None = session.get("user")
@@ -63,6 +68,12 @@ def require_user(user: Annotated[CurrentUser | None, Depends(current_user)]) -> 
     return user
 
 
+def require_staff(user: Annotated[CurrentUser, Depends(require_user)]) -> CurrentUser:
+    if not user.is_staff:
+        raise Forbidden
+    return user
+
+
 def require_admin(user: Annotated[CurrentUser, Depends(require_user)]) -> CurrentUser:
     # Это удобство интерфейса. Настоящая проверка роли выполняется в api на каждый запрос.
     if not user.is_admin:
@@ -73,6 +84,7 @@ def require_admin(user: Annotated[CurrentUser, Depends(require_user)]) -> Curren
 UserDep = Annotated[CurrentUser, Depends(require_user)]
 MaybeUserDep = Annotated[CurrentUser | None, Depends(current_user)]
 AdminDep = Annotated[CurrentUser, Depends(require_admin)]
+StaffDep = Annotated[CurrentUser, Depends(require_staff)]
 
 
 async def csrf_protect(request: Request, session: SessionDep) -> None:
