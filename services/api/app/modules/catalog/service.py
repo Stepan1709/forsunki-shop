@@ -21,6 +21,7 @@ from app.modules.catalog.schemas import (
     InjectorListItem,
     InjectorPage,
     ManufacturerOut,
+    VehicleCategoryOut,
 )
 
 log = structlog.get_logger("catalog")
@@ -69,6 +70,7 @@ def _injector_to_dict(injector: Injector, *, details: bool) -> dict[str, Any]:
         "price_kopecks": injector.price_kopecks,
         "stock": injector.stock,
         "is_new": injector.new_at is not None,
+        "vehicle_categories": [{"id": c.id, "name": c.name} for c in injector.vehicle_categories],
         # В кэш кладутся ключи, а не ссылки: ссылка живёт ограниченное время (см. _with_image_url).
         "image_key": injector.images[0].image_key if injector.images else None,
     }
@@ -116,6 +118,7 @@ class CatalogService:
                 "t": flt.type.value if flt.type else None,
                 "c": flt.condition.value if flt.condition else None,
                 "a": flt.actuator.value if flt.actuator else None,
+                "v": sorted(flt.vehicle_categories),
                 "q": flt.q,
                 "after": after_id,
                 "limit": limit,
@@ -167,6 +170,10 @@ class CatalogService:
         if data is None:
             raise NotFoundError("Товар не найден")
         return InjectorCard.model_validate(await self._with_image_url(data)), hit
+
+    async def list_vehicle_categories(self) -> list[VehicleCategoryOut]:
+        rows = await self._repo.list_vehicle_categories()
+        return [VehicleCategoryOut.model_validate(r) for r in rows]
 
     async def list_manufacturers(self) -> list[ManufacturerOut]:
         rows = await self._repo.list_manufacturers()

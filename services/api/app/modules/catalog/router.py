@@ -16,6 +16,7 @@ from app.modules.catalog.schemas import (
     InjectorListItem,
     InjectorPage,
     ManufacturerOut,
+    VehicleCategoryOut,
 )
 from app.modules.catalog.service import DEFAULT_LIMIT, MAX_LIMIT, CatalogService
 from app.modules.users.deps import require_admin
@@ -45,6 +46,14 @@ async def manufacturers(
     return await service.list_manufacturers()
 
 
+@router.get("/vehicle-categories", response_model=list[VehicleCategoryOut])
+async def vehicle_categories(
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[VehicleCategoryOut]:
+    """Типы техники для фильтра магазина (по порядку списка)."""
+    return await service.list_vehicle_categories()
+
+
 @router.get("/injectors", response_model=InjectorPage)
 async def list_injectors(
     response: Response,
@@ -54,6 +63,10 @@ async def list_injectors(
     actuator: InjectorActuator | None = Query(
         None, description="привод: electromagnetic или piezo"
     ),
+    vehicle: list[int] = Query(
+        default_factory=list,
+        description="id типов техники (можно несколько: подходит любой из них)",
+    ),
     q: str | None = Query(
         None, min_length=MIN_SEARCH_LENGTH, max_length=64, description="артикул или двигатель"
     ),
@@ -62,7 +75,12 @@ async def list_injectors(
     service: CatalogService = Depends(get_catalog_service),
 ) -> InjectorPage:
     flt = InjectorFilter(
-        manufacturer=manufacturer, type=type_, condition=condition, actuator=actuator, q=q
+        manufacturer=manufacturer,
+        type=type_,
+        condition=condition,
+        actuator=actuator,
+        vehicle_categories=tuple(vehicle),
+        q=q,
     )
     page, hit = await service.list_injectors(flt, cursor, limit)
     _cache_header(response, hit)

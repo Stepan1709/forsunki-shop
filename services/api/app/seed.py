@@ -9,7 +9,7 @@
 import random
 from dataclasses import dataclass
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.models import (
@@ -19,6 +19,7 @@ from app.modules.catalog.models import (
     InjectorCondition,
     InjectorType,
     Manufacturer,
+    VehicleCategory,
 )
 from app.modules.catalog.repository import normalize_oem
 
@@ -135,6 +136,16 @@ async def seed_catalog(session: AsyncSession, count: int, *, seed: int = 42) -> 
     pd_engines = [Engine(name=n) for n in PUMP_INJECTOR_ENGINES]
     session.add_all([*manufacturers.values(), *cr_engines, *pd_engines])
     await session.flush()
+    # Типы техники создаёт миграция (администратор может их менять), сид их только назначает: если типов нет,
+    # форсунки остаются без них. Первые три по порядку: легковые, лёгкие коммерческие, грузовые.
+    categories = list(
+        (
+            await session.execute(
+                select(VehicleCategory).order_by(VehicleCategory.position, VehicleCategory.id)
+            )
+        ).scalars()
+    )
+    road = categories[:3]
 
     # Каждый артикул выпускается в двух состояниях (новая и восстановленная), поэтому артикулов вдвое меньше.
     articles = max(1, count // 2)
@@ -153,6 +164,13 @@ async def seed_catalog(session: AsyncSession, count: int, *, seed: int = 42) -> 
         engine_pool = cr_engines if series.type == InjectorType.COMMON_RAIL else pd_engines
         engines = rng.sample(engine_pool, k=min(len(engine_pool), rng.randint(1, 4)))
         new_price = rng.randint(*series.price_rub) // 100 * 100  # круглые сотни рублей
+        # Насос-форсунки ставят на легковые; Common Rail подходит к одному или двум типам техники.
+        if not road:
+            vehicles: list[VehicleCategory] = []
+        elif series.type == InjectorType.PUMP_INJECTOR:
+            vehicles = [road[0]]
+        else:
+            vehicles = rng.sample(road, k=rng.randint(1, min(2, len(road))))
 
         for condition, ratio in (
             (InjectorCondition.NEW, 1.0),
@@ -175,6 +193,7 @@ async def seed_catalog(session: AsyncSession, count: int, *, seed: int = 42) -> 
                     price_kopecks=int(new_price * ratio) // 100 * 100 * 100,
                     stock=0 if rng.random() < 0.1 else rng.randint(1, 12),
                     engines=list(engines),
+                    vehicle_categories=list(vehicles),
                 )
             )
             created += 1

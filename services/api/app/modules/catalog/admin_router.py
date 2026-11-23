@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import Cache
@@ -10,6 +10,9 @@ from app.modules.catalog.schemas import (
     InjectorAdminPage,
     InjectorCreate,
     InjectorUpdate,
+    MoveDirection,
+    VehicleCategoryAdminOut,
+    VehicleCategoryIn,
 )
 from app.modules.catalog.service import DEFAULT_LIMIT, MAX_LIMIT
 from app.modules.users.deps import require_admin
@@ -58,3 +61,47 @@ async def update_injector(
     service: CatalogAdminService = Depends(get_admin_service),
 ) -> InjectorAdminCard:
     return await service.update(injector_id, body)
+
+
+# ----------------------------------------------------------------------------------- типы техники
+@router.get("/vehicle-categories", response_model=list[VehicleCategoryAdminOut])
+async def list_vehicle_categories(
+    service: CatalogAdminService = Depends(get_admin_service),
+) -> list[VehicleCategoryAdminOut]:
+    """Все типы техники с числом форсунок у каждого."""
+    return await service.list_vehicle_categories()
+
+
+@router.post("/vehicle-categories", response_model=VehicleCategoryAdminOut, status_code=201)
+async def create_vehicle_category(
+    body: VehicleCategoryIn, service: CatalogAdminService = Depends(get_admin_service)
+) -> VehicleCategoryAdminOut:
+    return await service.create_vehicle_category(body.name)
+
+
+@router.patch("/vehicle-categories/{category_id}", status_code=204)
+async def rename_vehicle_category(
+    category_id: int,
+    body: VehicleCategoryIn,
+    service: CatalogAdminService = Depends(get_admin_service),
+) -> Response:
+    await service.rename_vehicle_category(category_id, body.name)
+    return Response(status_code=204)
+
+
+@router.delete("/vehicle-categories/{category_id}", status_code=204)
+async def delete_vehicle_category(
+    category_id: int, service: CatalogAdminService = Depends(get_admin_service)
+) -> Response:
+    await service.delete_vehicle_category(category_id)
+    return Response(status_code=204)
+
+
+@router.post("/vehicle-categories/{category_id}/move", status_code=204)
+async def move_vehicle_category(
+    category_id: int,
+    direction: MoveDirection = Query(description="up или down"),
+    service: CatalogAdminService = Depends(get_admin_service),
+) -> Response:
+    await service.move_vehicle_category(category_id, direction)
+    return Response(status_code=204)
