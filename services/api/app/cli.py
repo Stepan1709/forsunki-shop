@@ -1,6 +1,7 @@
 """Служебные команды.
 
 python -m app.cli create-admin --email you@example.com
+python -m app.cli create-user --email master@example.com --role master
 python -m app.cli seed --count 5000 [--reset]
 """
 
@@ -25,13 +26,17 @@ from app.seed import reset_catalog, seed_catalog
 
 
 async def create_admin(settings: Settings, email: str, password: str) -> None:
+    await create_user(settings, email, password, UserRole.ADMIN)
+
+
+async def create_user(settings: Settings, email: str, password: str, role: UserRole) -> None:
     configure_logging(settings)  # те же JSON-логи, что у остальных процессов
     engine = create_async_engine(settings.database_url)
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
     try:
         async with async_sessionmaker(engine)() as session:
             service = AuthService(session, settings, RateLimiter(redis), OutboxEventSink(session))
-            await service.create_user(email.strip().lower(), password, UserRole.ADMIN)
+            await service.create_user(email.strip().lower(), password, role)
     finally:
         await redis.aclose()
         await engine.dispose()
@@ -61,6 +66,11 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     admin = sub.add_parser("create-admin", help="создать пользователя с ролью admin")
     admin.add_argument("--email", required=True)
+    user = sub.add_parser("create-user", help="создать пользователя с ролью admin или master")
+    user.add_argument("--email", required=True)
+    user.add_argument(
+        "--role", required=True, choices=[UserRole.ADMIN.value, UserRole.MASTER.value]
+    )
     seed_parser = sub.add_parser("seed", help="заполнить каталог демо-данными")
     seed_parser.add_argument("--count", type=int, default=5000, help="примерное число форсунок")
     seed_parser.add_argument("--reset", action="store_true", help="сначала очистить каталог")
@@ -73,6 +83,12 @@ def main() -> None:
             sys.exit("Пароль должен быть не короче 8 символов")
         asyncio.run(create_admin(Settings(), args.email, password))  # type: ignore[call-arg]
         print("Администратор создан")
+    elif args.command == "create-user":
+        password = getpass.getpass(f"Пароль ({args.role}): ")
+        if len(password) < 8:
+            sys.exit("Пароль должен быть не короче 8 символов")
+        asyncio.run(create_user(Settings(), args.email, password, UserRole(args.role)))  # type: ignore[call-arg]
+        print(f"Пользователь создан, роль: {args.role}")
     elif args.command == "seed":
         created = asyncio.run(seed(Settings(), args.count, args.reset))  # type: ignore[call-arg]
         print(f"Создано форсунок: {created}")

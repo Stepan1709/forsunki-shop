@@ -8,7 +8,7 @@
 
 Что НЕ считается: запросы не за страницей (статика, проверки здоровья, метрики), частичные обновления HTMX
 («Показать ещё», смена фильтра: пользователь остаётся на той же странице), страницы админки, боты, пустой
-User-Agent и сами администраторы (их просмотры исказили бы картину покупателей). Сбой Redis не должен
+User-Agent и сами сотрудники (администраторы и мастера) (их просмотры исказили бы картину покупателей). Сбой Redis не должен
 ломать страницу: счётчик просто пропускается.
 """
 
@@ -55,7 +55,9 @@ def _is_countable_visitor(headers: dict[str, str], session: object) -> bool:
     if "hx-request" in headers or is_bot(headers.get("user-agent")):
         return False
     user = current_user(session) if session is not None else None  # type: ignore[arg-type]
-    return not (user is not None and user.is_admin)
+    return not (
+        user is not None and user.is_staff
+    )  # сотрудники (админ, мастер) не искажают картину покупателей
 
 
 async def _incr(redis: Redis, command: str, key: str, field: str | None = None) -> None:

@@ -4,7 +4,7 @@
 <h1 class="text-2xl font-bold">Профиль</h1>
 <div class="card mt-4 p-5 text-sm">
   <div><span class="text-slate-500">Email:</span> <span class="font-medium">{{ user.email }}</span></div>
-  <div class="mt-1"><span class="text-slate-500">Роль:</span> {{ 'Администратор' if user.is_admin else 'Покупатель' }}</div>
+  <div class="mt-1"><span class="text-slate-500">Роль:</span> {{ 'Администратор' if user.is_admin else ('Мастер' if user.is_staff else 'Покупатель') }}</div>
 </div>
 
 <h2 class="mt-8 text-xl font-semibold">Мои заказы</h2>
