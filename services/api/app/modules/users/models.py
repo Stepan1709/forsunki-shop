@@ -11,6 +11,8 @@ from app.core.db import Base
 class UserRole(enum.StrEnum):
     CUSTOMER = "customer"
     ADMIN = "admin"
+    # Мастер ремонта: работает с клиентами и ремонтами (раздел «Клиенты»), но не с товарами, текстами и статистикой.
+    MASTER = "master"
 
 
 class User(Base):

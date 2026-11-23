@@ -61,3 +61,14 @@ async def require_admin(user: User = Depends(get_current_user)) -> User:
     if user.role != UserRole.ADMIN:
         raise ForbiddenError()
     return user
+
+
+async def require_staff(user: User = Depends(get_current_user)) -> User:
+    """Сотрудник: администратор или мастер. Для разделов, где мастеру тоже нужен доступ (клиенты и ремонты).
+
+    `require_admin` не меняется: мастер по-прежнему не проходит в админские разделы. Роль берётся из БД на каждый
+    запрос (см. get_current_user), поэтому снятая роль перестаёт действовать сразу.
+    """
+    if user.role not in (UserRole.ADMIN, UserRole.MASTER):
+        raise ForbiddenError()
+    return user

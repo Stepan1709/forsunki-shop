@@ -17,6 +17,7 @@ import httpx
 USERS = {
     "buyer@example.com": ("pass-12345", "customer"),
     "admin@example.com": ("pass-12345", "admin"),
+    "master@example.com": ("pass-12345", "master"),
 }
 
 ABOUT: dict[str, Any] = {
