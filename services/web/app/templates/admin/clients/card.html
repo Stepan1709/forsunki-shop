@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}{{ client.name }}: {{ shop.shop_name }}{% endblock %}
+{% block content %}
+<nav class="mb-4 text-sm text-slate-500" aria-label="Навигация"><a href="/admin/repair/clients" class="hover:text-brand-600">← Все клиенты</a></nav>
+<div class="flex flex-wrap items-center gap-3">
+  <h1 class="text-2xl font-bold">{{ client.name }}</h1>
+  <span class="badge bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ source_labels[client.source] }}</span>
+  {% if client.source_note %}<span class="badge bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ client.source_note }}</span>{% endif %}
+  {% if client.has_account %}<span class="badge bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200">аккаунт на сайте: {{ client.account_email }}</span>{% endif %}
+</div>
+
+<div class="mt-4 grid gap-6 lg:grid-cols-3">
+  <section class="card space-y-3 p-5 lg:col-span-1">
+    <h2 class="font-semibold">Контакты</h2>
+    {% if user.is_admin %}
+      <form method="post" action="/admin/repair/clients/{{ client.id }}" class="space-y-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div><label class="label" for="name">Имя</label><input id="name" name="name" class="input" required minlength="2" maxlength="100" value="{{ client.name }}"></div>
+        <div><label class="label" for="phone">Телефон</label><input id="phone" name="phone" class="input" maxlength="32" value="{{ client.phone or '' }}"></div>
+        <div><label class="label" for="email">Почта</label><input id="email" name="email" type="email" class="input" maxlength="254" value="{{ client.email or '' }}"></div>
+        <div><label class="label" for="source_note">Откуда пришёл</label><input id="source_note" name="source_note" class="input" maxlength="100" value="{{ client.source_note or '' }}"></div>
+        <div><label class="label" for="comment">Заметки</label><textarea id="comment" name="comment" rows="3" class="input" maxlength="2000">{{ client.comment or '' }}</textarea></div>
+        <button class="btn-primary" type="submit">Сохранить</button>
+      </form>
+    {% else %}
+      <dl class="space-y-2 text-sm">
+        <div><dt class="text-slate-500">Телефон</dt><dd>{{ client.phone or "не указан" }}</dd></div>
+        <div><dt class="text-slate-500">Почта</dt><dd>{{ client.email or "не указана" }}</dd></div>
+        {% if client.comment %}<div><dt class="text-slate-500">Заметки</dt><dd class="whitespace-pre-line">{{ client.comment }}</dd></div>{% endif %}
+      </dl>
+    {% endif %}
+  </section>
+
+  <section class="space-y-4 lg:col-span-2">
+    <h2 class="text-lg font-semibold">История ремонтов ({{ client.jobs | length }})</h2>
+    {% for job in client.jobs %}
+      {% set label, color = job_labels[job.status] %}
+      <article class="card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="font-medium">{{ job.vehicle }}{% if job.injector %} <span class="text-sm font-normal text-slate-500">· {{ job.injector }}</span>{% endif %}</div>
+          <span class="badge {{ 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200' if color == 'amber' else ('bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' if color == 'green' else 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200') }}">{{ label }}{% if job.status == 'CANCELLED' and job.price_kopecks %}: диагностика {{ job.price_kopecks | money }}{% endif %}</span>
+        </div>
+        <div class="mt-1 text-xs text-slate-500">Открыт {{ job.created_at | dt }}{% if job.closed_at %} · закрыт {{ job.closed_at | dt }}{% endif %}{% if job.repair_request_id %} · из заявки с сайта{% endif %}</div>
+        {% if job.status == 'CANCELLED' %}
+          <p class="mt-1 text-sm"><span class="text-slate-500">Причина отмены:</span> {{ reason_labels[job.cancel_reason] }}{% if job.cancel_comment %}. {{ job.cancel_comment }}{% endif %}</p>
+        {% endif %}
+        <p class="mt-2 whitespace-pre-line text-sm"><span class="text-slate-500">Проблема:</span> {{ job.problem }}</p>
+        {% if job.works_description %}<p class="mt-1 whitespace-pre-line text-sm"><span class="text-slate-500">Выполнено:</span> {{ job.works_description }}</p>{% endif %}
+        {% if job.price_kopecks is not none and job.status != 'CANCELLED' %}<p class="mt-1 text-sm"><span class="text-slate-500">Сумма:</span> {{ job.price_kopecks | money }}</p>{% endif %}
+
+        {# Правка описания работ и проблемы: мастер и администратор, в любом статусе (можно поправить опечатку). #}
+        <details class="mt-3">
+          <summary class="btn-secondary inline-flex cursor-pointer">Описание работ</summary>
+          <form method="post" action="/admin/repair/jobs/{{ job.id }}" class="mt-3 space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="client_id" value="{{ client.id }}">
+            <div><label class="label" for="wd-{{ job.id }}">Что сделано</label><textarea id="wd-{{ job.id }}" name="works_description" rows="3" class="input" maxlength="5000">{{ job.works_description or '' }}</textarea></div>
+            <div><label class="label" for="pr-{{ job.id }}">Проблема со слов клиента</label><textarea id="pr-{{ job.id }}" name="problem" rows="2" class="input" maxlength="2000">{{ job.problem }}</textarea></div>
+            <button class="btn-primary" type="submit">Сохранить</button>
+          </form>
+        </details>
+
+        {% if job.status == 'IN_PROGRESS' %}
+          <div class="mt-3 flex flex-wrap items-start gap-2">
+            <form method="post" action="/admin/repair/jobs/{{ job.id }}/complete">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="client_id" value="{{ client.id }}">
+              <button class="btn-primary" type="submit">Завершить</button>
+            </form>
+            <details>
+              <summary class="btn-danger inline-flex cursor-pointer">Отменить</summary>
+              <form method="post" action="/admin/repair/jobs/{{ job.id }}/cancel" class="mt-3 space-y-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="client_id" value="{{ client.id }}">
+                <div><label class="label" for="cr-{{ job.id }}">Причина</label>
+                  <select id="cr-{{ job.id }}" name="reason" class="input" required>
+                    {% for key, text in reason_labels.items() %}<option value="{{ key }}">{{ text }}</option>{% endfor %}
+                  </select></div>
+                <div><label class="label" for="cc-{{ job.id }}">Комментарий</label><input id="cc-{{ job.id }}" name="comment" class="input" maxlength="1000"></div>
+                {% if user.is_admin %}
+                  <div><label class="label" for="cp-{{ job.id }}">Сумма диагностики, ₽ (если была платной)</label><input id="cp-{{ job.id }}" name="price" inputmode="decimal" class="input" placeholder="1500"></div>
+                {% endif %}
+                <button class="btn-danger" type="submit">Отменить ремонт</button>
+              </form>
+            </details>
+          </div>
+        {% endif %}
+
+        {# Сумму задаёт только администратор: и у выполненного ремонта, и у отменённого (платная диагностика). #}
+        {% if user.is_admin %}
+          <form method="post" action="/admin/repair/jobs/{{ job.id }}/price" class="mt-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="client_id" value="{{ client.id }}">
+            <div><label class="label" for="pp-{{ job.id }}">{{ 'Сумма диагностики, ₽' if job.status == 'CANCELLED' else 'Сумма ремонта, ₽' }}</label>
+              <input id="pp-{{ job.id }}" name="price" inputmode="decimal" class="input w-40" value="{{ rubles_input(job.price_kopecks) if job.price_kopecks is not none else '' }}" placeholder="4500"></div>
+            <button class="btn-secondary" type="submit">Сохранить сумму</button>
+          </form>
+        {% endif %}
+      </article>
+    {% else %}
+      <p class="text-sm text-slate-500">Ремонтов пока нет.</p>
+    {% endfor %}
+
+    {% if user.is_admin %}
+    <form method="post" action="/admin/repair/clients/{{ client.id }}/jobs" class="card space-y-3 p-5">
+      <h3 class="font-semibold">Новый ремонт</h3>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div><label class="label" for="vehicle">Автомобиль и двигатель *</label><input id="vehicle" name="vehicle" class="input" required minlength="2" maxlength="200"></div>
+        <div><label class="label" for="injector">Форсунка или узел</label><input id="injector" name="injector" class="input" maxlength="200" placeholder="артикул или производитель"></div>
+      </div>
+      <div><label class="label" for="problem">Проблема со слов клиента *</label><textarea id="problem" name="problem" rows="3" class="input" required minlength="3" maxlength="2000"></textarea></div>
+      <button class="btn-primary" type="submit">Добавить ремонт</button>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
