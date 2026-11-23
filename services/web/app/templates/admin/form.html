@@ -74,21 +74,53 @@
 
   {% if item %}
   <aside class="card h-fit space-y-3 p-5">
-    <h2 class="font-semibold">Картинка</h2>
-    <div class="aspect-square bg-slate-100 p-4 dark:bg-slate-700/40">
-      {% if item.image_url %}<img src="{{ item.image_url }}" alt="" class="h-full w-full object-contain">{% else %}{% include "partials/_placeholder.html" %}{% endif %}
-    </div>
-    <form method="post" action="/admin/products/{{ item.id }}/image" enctype="multipart/form-data" class="space-y-2">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required class="block w-full text-sm">
-      <p class="text-xs text-slate-500">JPEG, PNG или WebP до 2 МБ.</p>
-      <button class="btn-secondary" type="submit">Загрузить</button>
-    </form>
-    {% if item.image_url %}
-    <form method="post" action="/admin/products/{{ item.id }}/image/delete">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn-danger" type="submit">Удалить картинку</button>
-    </form>
+    <h2 class="font-semibold">Изображения <span class="text-sm font-normal text-slate-500">({{ item.images | length }} из {{ shop.image_max_per_product }})</span></h2>
+    {# Первое изображение главное: его видно в списке магазина. Порядок меняется кнопками (работают без JavaScript). #}
+    {% if item.images %}
+      <ul class="grid grid-cols-2 gap-3">
+        {% for image in item.images %}
+          <li class="space-y-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700">
+            <div class="relative aspect-square bg-slate-100 p-2 dark:bg-slate-700/40">
+              <img src="{{ image.url }}" alt="Изображение {{ loop.index }}" class="h-full w-full object-contain">
+              {% if loop.first %}<span class="badge absolute left-1 top-1 bg-brand-600 text-white">Главное</span>{% endif %}
+            </div>
+            <div class="flex flex-wrap gap-1">
+              <form method="post" action="/admin/products/{{ item.id }}/images/{{ image.id }}/move">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="direction" value="left">
+                <button class="btn-secondary px-2 py-1" type="submit" {{ 'disabled' if loop.first }} aria-label="Сдвинуть изображение {{ loop.index }} левее">◀</button>
+              </form>
+              <form method="post" action="/admin/products/{{ item.id }}/images/{{ image.id }}/move">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="direction" value="right">
+                <button class="btn-secondary px-2 py-1" type="submit" {{ 'disabled' if loop.last }} aria-label="Сдвинуть изображение {{ loop.index }} правее">▶</button>
+              </form>
+              {% if not loop.first %}
+              <form method="post" action="/admin/products/{{ item.id }}/images/{{ image.id }}/main">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn-secondary px-2 py-1 text-xs" type="submit">Сделать главной</button>
+              </form>
+              {% endif %}
+              <form method="post" action="/admin/products/{{ item.id }}/images/{{ image.id }}/delete">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn-danger px-2 py-1 text-xs" type="submit">Удалить</button>
+              </form>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="aspect-square bg-slate-100 p-4 dark:bg-slate-700/40">{% include "partials/_placeholder.html" %}</div>
+    {% endif %}
+    {% if item.images | length < shop.image_max_per_product %}
+      <form method="post" action="/admin/products/{{ item.id }}/images" enctype="multipart/form-data" class="space-y-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="file" name="files" accept="image/jpeg,image/png,image/webp" multiple required class="block w-full text-sm">
+        <p class="text-xs text-slate-500">JPEG, PNG или WebP до 2 МБ, не больше {{ shop.image_max_per_product }} изображений на товар.</p>
+        <button class="btn-secondary" type="submit">Загрузить</button>
+      </form>
+    {% else %}
+      <p class="text-sm text-slate-500">Достигнут лимит изображений ({{ shop.image_max_per_product }}). Удалите лишнее, чтобы добавить новое.</p>
     {% endif %}
     <a href="/shop/{{ item.id }}" class="text-sm text-brand-600 hover:underline">Открыть в магазине</a>
   </aside>

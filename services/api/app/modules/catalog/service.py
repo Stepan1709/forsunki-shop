@@ -1,4 +1,4 @@
-"""Бизнес-логика каталога: чтение через кэш и загрузка картинок."""
+"""Бизнес-логика каталога: чтение через кэш и управление изображениями товаров."""
 
 import base64
 import binascii
@@ -12,9 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import Cache
 from app.core.config import Settings
-from app.core.errors import AppError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.storage import ImageStorage
-from app.modules.catalog.models import Injector
+from app.modules.catalog.models import Injector, InjectorImage
 from app.modules.catalog.repository import CatalogRepository, InjectorFilter
 from app.modules.catalog.schemas import (
     InjectorCard,
@@ -67,11 +67,13 @@ def _injector_to_dict(injector: Injector, *, details: bool) -> dict[str, Any]:
         "actuator": injector.actuator.value if injector.actuator else None,
         "price_kopecks": injector.price_kopecks,
         "stock": injector.stock,
-        "image_key": injector.image_key,
+        # В кэш кладутся ключи, а не ссылки: ссылка живёт ограниченное время (см. _with_image_url).
+        "image_key": injector.images[0].image_key if injector.images else None,
     }
     if details:
         data["description"] = injector.description
         data["engines"] = [{"id": e.id, "name": e.name} for e in injector.engines]
+        data["images"] = [{"id": i.id, "key": i.image_key} for i in injector.images]
     return data
 
 
@@ -92,7 +94,13 @@ class CatalogService:
     async def _with_image_url(self, data: dict[str, Any]) -> dict[str, Any]:
         key = data.get("image_key")
         url = await self._storage.presigned_url(key) if key else None
-        return {**data, "image_url": url}
+        result = {**data, "image_url": url}
+        if "images" in data:
+            result["images"] = [
+                {"id": i["id"], "url": await self._storage.presigned_url(i["key"])}
+                for i in data["images"]
+            ]
+        return result
 
     # ----------------------------------------------------------------------------------- чтение
     async def list_injectors(
@@ -148,8 +156,16 @@ class CatalogService:
         rows = await self._repo.list_manufacturers()
         return [ManufacturerOut.model_validate(r) for r in rows]
 
-    # ----------------------------------------------------------------------------------- изменение
-    async def upload_image(self, injector_id: int, data: bytes, content_type: str) -> InjectorCard:
+    # ----------------------------------------------------------------------------------- изображения
+    async def _locked(self, injector_id: int) -> Injector:
+        """Товар (в том числе скрытый) под блокировкой строки: параллельные изменения изображений идут по очереди."""
+        injector = await self._repo.get_injector(injector_id, only_active=False, for_update=True)
+        if injector is None:
+            raise NotFoundError("Товар не найден")
+        return injector
+
+    async def add_image(self, injector_id: int, data: bytes, content_type: str) -> None:
+        """Добавляет изображение в конец. Лимит проверяется под блокировкой, поэтому его нельзя обойти параллельными загрузками."""
         spec = _IMAGE_TYPES.get(content_type)
         if spec is None:
             raise AppError("Допустимы только JPEG, PNG и WebP", status_code=415)
@@ -161,38 +177,56 @@ class CatalogService:
         ):
             raise AppError("Содержимое файла не соответствует его типу", status_code=415)
 
-        injector = await self._repo.get_injector(injector_id, only_active=False)
-        if injector is None:
-            raise NotFoundError("Товар не найден")
+        injector = await self._locked(injector_id)
+        limit = self._settings.image_max_per_injector
+        if len(injector.images) >= limit:
+            raise ConflictError(f"Достигнут лимит изображений: {limit}")
 
-        old_key = injector.image_key
-        new_key = f"injectors/{injector_id}/{uuid.uuid4().hex}.{extension}"
+        key = f"injectors/{injector_id}/{uuid.uuid4().hex}.{extension}"
         # Сначала файл, потом запись в БД: если загрузка упадёт, в БД не окажется ссылки на несуществующий файл.
-        await self._storage.put(new_key, data, content_type)
-        injector.image_key = new_key
-        await self._session.commit()
+        await self._storage.put(key, data, content_type)
+        injector.images.append(InjectorImage(image_key=key, position=len(injector.images)))
+        try:
+            await self._session.commit()
+        except Exception:
+            await self._storage.delete(key)  # запись не сохранилась: файл-сирота не нужен
+            raise
         await self._cache.bump_version()
-        if old_key:
-            await self._storage.delete(
-                old_key
-            )  # старую картинку удаляем уже после успешного commit
-        log.info("injector_image_updated", injector_id=injector_id)
+        self._session.expire_all()
+        log.info("injector_image_added", injector_id=injector_id)
 
-        card, _ = await self.get_card(injector_id)
-        return card
+    async def delete_image(self, injector_id: int, image_id: int) -> None:
+        """Удаляет изображение и пересчитывает позиции подряд (если удалено главное, главным станет следующее).
 
-    async def delete_image(self, injector_id: int) -> None:
-        """Убирает картинку товара. Повторный вызов безопасен: если картинки нет, ничего не происходит."""
-        injector = await self._repo.get_injector(injector_id, only_active=False)
-        if injector is None:
-            raise NotFoundError("Товар не найден")
-        old_key = injector.image_key
-        if old_key is None:
+        Повтор безопасен: если изображения уже нет, ничего не происходит. Нет самого товара: 404.
+        """
+        injector = await self._locked(injector_id)
+        image = next((i for i in injector.images if i.id == image_id), None)
+        if image is None:
             return
-        injector.image_key = None
+        key = image.image_key
+        injector.images.remove(image)  # delete-orphan удалит строку при commit
+        for position, remaining in enumerate(injector.images):
+            remaining.position = position
         await self._session.commit()
         await self._cache.bump_version()
-        # Объект удаляем после commit, как и при замене картинки: если commit упадёт, ссылка в БД не
-        # окажется «висящей». Худший случай обратного порядка (сбой удаления) оставляет лишний файл в S3.
-        await self._storage.delete(old_key)
-        log.info("injector_image_deleted", injector_id=injector_id)
+        # Объект удаляем после commit: если commit упадёт, ссылка в БД не окажется «висящей». Худший случай
+        # обратного порядка (сбой удаления) оставляет лишний файл в S3.
+        await self._storage.delete(key)
+        self._session.expire_all()
+        log.info("injector_image_deleted", injector_id=injector_id, image_id=image_id)
+
+    async def reorder_images(self, injector_id: int, image_ids: list[int]) -> None:
+        """Задаёт порядок: `image_ids` должен быть ровно перестановкой текущих изображений товара."""
+        injector = await self._locked(injector_id)
+        current = {i.id: i for i in injector.images}
+        if len(image_ids) != len(set(image_ids)) or set(image_ids) != set(current):
+            raise AppError(
+                "Укажите ровно те изображения, что есть у товара, каждое один раз", status_code=422
+            )
+        for position, image_id in enumerate(image_ids):
+            current[image_id].position = position
+        await self._session.commit()
+        await self._cache.bump_version()
+        self._session.expire_all()
+        log.info("injector_images_reordered", injector_id=injector_id)

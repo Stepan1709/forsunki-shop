@@ -5,9 +5,17 @@ from app.core.cache import Cache
 from app.core.config import Settings
 from app.core.deps import get_cache, get_session, get_settings, get_storage
 from app.core.storage import ImageStorage
+from app.modules.catalog.admin_router import get_admin_service
+from app.modules.catalog.admin_service import CatalogAdminService
 from app.modules.catalog.models import InjectorActuator, InjectorCondition, InjectorType
 from app.modules.catalog.repository import MIN_SEARCH_LENGTH, InjectorFilter
-from app.modules.catalog.schemas import InjectorCard, InjectorPage, ManufacturerOut
+from app.modules.catalog.schemas import (
+    ImageOrderIn,
+    InjectorAdminCard,
+    InjectorCard,
+    InjectorPage,
+    ManufacturerOut,
+)
 from app.modules.catalog.service import DEFAULT_LIMIT, MAX_LIMIT, CatalogService
 from app.modules.users.deps import require_admin
 from app.modules.users.models import User
@@ -71,25 +79,42 @@ async def get_injector(
     return card
 
 
-@router.put("/injectors/{injector_id}/image", response_model=InjectorCard)
-async def upload_injector_image(
+@router.post("/injectors/{injector_id}/images", response_model=InjectorAdminCard, status_code=201)
+async def add_injector_image(
     injector_id: int,
     file: UploadFile,
     _admin: User = Depends(require_admin),
     settings: Settings = Depends(get_settings),
     service: CatalogService = Depends(get_catalog_service),
-) -> InjectorCard:
+    admin_service: CatalogAdminService = Depends(get_admin_service),
+) -> InjectorAdminCard:
+    """Добавляет изображение в конец списка (не больше `image_max_per_injector`)."""
     # Читаем на 1 байт больше лимита: так отличаем «ровно в пределах» от «слишком большой», не загружая
     # в память файл неограниченного размера.
     data = await file.read(settings.image_max_bytes + 1)
-    return await service.upload_image(injector_id, data, file.content_type or "")
+    await service.add_image(injector_id, data, file.content_type or "")
+    # Ответ строится по админской карточке: она доступна и для скрытого товара (публичная показывает только активные).
+    return await admin_service.get(injector_id)
 
 
-@router.delete("/injectors/{injector_id}/image", status_code=204)
+@router.put("/injectors/{injector_id}/images/order", response_model=InjectorAdminCard)
+async def reorder_injector_images(
+    injector_id: int,
+    body: ImageOrderIn,
+    _admin: User = Depends(require_admin),
+    service: CatalogService = Depends(get_catalog_service),
+    admin_service: CatalogAdminService = Depends(get_admin_service),
+) -> InjectorAdminCard:
+    await service.reorder_images(injector_id, body.image_ids)
+    return await admin_service.get(injector_id)
+
+
+@router.delete("/injectors/{injector_id}/images/{image_id}", status_code=204)
 async def delete_injector_image(
     injector_id: int,
+    image_id: int,
     _admin: User = Depends(require_admin),
     service: CatalogService = Depends(get_catalog_service),
 ) -> Response:
-    await service.delete_image(injector_id)
+    await service.delete_image(injector_id, image_id)
     return Response(status_code=204)

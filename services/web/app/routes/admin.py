@@ -243,46 +243,130 @@ async def product_update(
     return await _save(request, api, injector_id, form)
 
 
-@router.post("/products/{injector_id}/image/delete")
-async def product_image_delete(
-    request: Request, api: ApiDep, _admin: AdminDep, injector_id: int
-) -> Response:
-    """Убирает картинку совсем (загрузка новой только заменяет). Повтор безопасен: api отвечает 204 и без картинки."""
-    try:
-        await api.delete(f"/catalog/injectors/{injector_id}/image", auth=True)
-        request.state.session.flash("Картинка удалена.", "success")
-    except ApiError as exc:
-        if exc.status != 404:
-            raise
-        request.state.session.flash(exc.detail, "error")
+def _product_page(injector_id: int) -> Response:
     return RedirectResponse(f"/admin/products/{injector_id}", status_code=303)
 
 
-@router.post("/products/{injector_id}/image")
-async def product_image(
+@router.post("/products/{injector_id}/images")
+async def product_images_upload(
     request: Request,
     api: ApiDep,
     _admin: AdminDep,
     injector_id: int,
-    file: Annotated[UploadFile, File()],
+    # Пустое поле выбора файла приходит как обычная строка, а не файл: принимаем и его и пропускаем ниже.
+    files: Annotated[list[UploadFile | str] | None, File()] = None,
 ) -> Response:
-    # На 1 байт больше лимита: так видно превышение, не читая в память файл любого размера.
-    data = await file.read(MAX_IMAGE_BYTES + 1)
+    """Загружает выбранные файлы по одному (api принимает по одному) и показывает одно итоговое сообщение."""
     session = request.state.session
-    if not data:
-        session.flash("Выберите файл с картинкой.", "error")
-    elif len(data) > MAX_IMAGE_BYTES:
-        session.flash("Файл слишком большой: не больше 2 МБ.", "error")
+    uploaded = 0
+    problems: list[str] = []
+    chosen = 0
+    for file in files or []:  # без выбранных файлов поле не приходит или приходит пустой строкой
+        if isinstance(file, str):
+            continue
+        # На 1 байт больше лимита: так видно превышение, не читая в память файл любого размера.
+        data = await file.read(MAX_IMAGE_BYTES + 1)
+        if not data and not file.filename:
+            continue  # браузер присылает пустую часть, когда файлы не выбраны
+        chosen += 1
+        name = file.filename or "файл"
+        if not data:
+            problems.append(f"{name}: пустой файл")
+        elif len(data) > MAX_IMAGE_BYTES:
+            problems.append(f"{name}: больше 2 МБ")
+        else:
+            try:
+                await api.post(
+                    f"/catalog/injectors/{injector_id}/images",
+                    auth=True,
+                    files={"file": (name, data, file.content_type or "")},
+                )
+                uploaded += 1
+            except ApiError as exc:
+                if exc.status not in (404, 409, 413, 415):
+                    raise
+                problems.append(exc.detail if exc.status in (404, 409) else f"{name}: {exc.detail}")
+                if exc.status in (404, 409):
+                    break  # товара нет или лимит достигнут: остальные файлы не отправляем
+    if not chosen:
+        session.flash("Выберите файлы с изображениями.", "error")
     else:
-        try:
-            await api.put(
-                f"/catalog/injectors/{injector_id}/image",
-                auth=True,
-                files={"file": (file.filename or "image", data, file.content_type or "")},
-            )
-            session.flash("Картинка загружена.", "success")
-        except ApiError as exc:
-            if exc.status not in (413, 415, 404):
-                raise
-            session.flash(exc.detail, "error")
-    return RedirectResponse(f"/admin/products/{injector_id}", status_code=303)
+        if uploaded:
+            session.flash(f"Загружено изображений: {uploaded}.", "success")
+        if problems:
+            session.flash("Не загружено: " + "; ".join(problems), "error")
+    return _product_page(injector_id)
+
+
+async def _image_ids(api: ApiDep, injector_id: int) -> list[int]:
+    card = await api.get(f"/admin/catalog/injectors/{injector_id}", auth=True)
+    return [int(i["id"]) for i in card["images"]]
+
+
+async def _save_order(
+    request: Request, api: ApiDep, injector_id: int, ids: list[int], message: str
+) -> None:
+    session = request.state.session
+    try:
+        await api.put(
+            f"/catalog/injectors/{injector_id}/images/order", auth=True, json={"image_ids": ids}
+        )
+        session.flash(message, "success")
+    except ApiError as exc:
+        if exc.status not in (404, 422):
+            raise
+        # Список изображений успел измениться (например, его правят в другой вкладке): просто показываем актуальный.
+        session.flash("Список изображений изменился, повторите действие.", "error")
+
+
+@router.post("/products/{injector_id}/images/{image_id}/delete")
+async def product_image_delete(
+    request: Request, api: ApiDep, _admin: AdminDep, injector_id: int, image_id: int
+) -> Response:
+    """Удаляет одно изображение. Повтор безопасен: api отвечает 204 и без такого изображения."""
+    try:
+        await api.delete(f"/catalog/injectors/{injector_id}/images/{image_id}", auth=True)
+        request.state.session.flash("Изображение удалено.", "success")
+    except ApiError as exc:
+        if exc.status != 404:
+            raise
+        request.state.session.flash(exc.detail, "error")
+    return _product_page(injector_id)
+
+
+@router.post("/products/{injector_id}/images/{image_id}/move")
+async def product_image_move(
+    request: Request,
+    api: ApiDep,
+    _admin: AdminDep,
+    injector_id: int,
+    image_id: int,
+    direction: Annotated[str, Form()],
+) -> Response:
+    """Сдвигает изображение на одну позицию влево или вправо (меняет местами с соседним)."""
+    ids = await _image_ids(api, injector_id)
+    if direction not in ("left", "right") or image_id not in ids:
+        request.state.session.flash("Изображение не найдено.", "error")
+        return _product_page(injector_id)
+    index = ids.index(image_id)
+    other = index - 1 if direction == "left" else index + 1
+    if 0 <= other < len(ids):  # на краю списка ничего не меняется
+        ids[index], ids[other] = ids[other], ids[index]
+        await _save_order(request, api, injector_id, ids, "Порядок изменён.")
+    return _product_page(injector_id)
+
+
+@router.post("/products/{injector_id}/images/{image_id}/main")
+async def product_image_main(
+    request: Request, api: ApiDep, _admin: AdminDep, injector_id: int, image_id: int
+) -> Response:
+    """Делает изображение главным (первым): остальные сдвигаются, порядок между ними сохраняется."""
+    ids = await _image_ids(api, injector_id)
+    if image_id not in ids:
+        request.state.session.flash("Изображение не найдено.", "error")
+    elif ids[0] != image_id:
+        ids.remove(image_id)
+        await _save_order(
+            request, api, injector_id, [image_id, *ids], "Главное изображение изменено."
+        )
+    return _product_page(injector_id)
