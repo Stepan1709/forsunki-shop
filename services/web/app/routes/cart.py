@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.api_client import ApiError
+from app.api_client import ApiError, AuthRequired
 from app.deps import ApiDep, MaybeUserDep, UserDep
 from app.errors import is_htmx
 from app.templating import render
@@ -40,6 +40,14 @@ async def cart_badge(request: Request, api: ApiDep, user: MaybeUserDep) -> Respo
             count = sum(line["quantity"] for line in cart["items"])
         except ApiError:
             count = 0  # значок не должен ломать страницу
+        except AuthRequired:
+            # Сессия недействительна (токен отозван или истёк, пользователя удалили). api_client уже стёр токены,
+            # поэтому остальная страница, нарисованная для вошедшего, устарела. Это публичная страница: уводить
+            # гостя на вход нельзя (общий обработчик AuthRequired сделал бы именно это). Просим htmx один раз
+            # перезагрузить страницу: она нарисуется уже для гостя, а значок корзины больше не запрашивается.
+            response = render(request, "partials/_cart_badge.html", {"count": 0})
+            response.headers["HX-Refresh"] = "true"
+            return response
     return render(request, "partials/_cart_badge.html", {"count": count})
 
 

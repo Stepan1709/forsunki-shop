@@ -30,6 +30,47 @@ async def test_expired_access_token_is_refreshed_transparently(
     assert api.refresh_count == 1
 
 
+async def test_dead_session_on_public_page_refreshes_it_instead_of_redirecting_to_login(
+    buyer: httpx.AsyncClient, api: FakeApi, app: FastAPI
+) -> None:
+    """Регрессия: значок корзины на публичной странице уводил гостя с просроченной сессией на вход."""
+    import json
+
+    keys = await app.state.redis.keys("web:sess:*")
+    data = json.loads(await app.state.redis.get(keys[0]))
+    api.expired_access.add(data["access"])
+    api.refresh_valid = False
+
+    badge = await buyer.get("/cart/badge", headers=HTMX)
+    assert badge.status_code == 200
+    assert "HX-Redirect" not in badge.headers  # не на /login
+    assert badge.headers["HX-Refresh"] == "true"  # страница перезагрузится уже для гостя
+
+    # После этого сессия гостевая: значок больше не обращается к api и не просит перезагрузку (цикла нет).
+    calls_before = len(api.calls)
+    again = await buyer.get("/cart/badge", headers=HTMX)
+    assert again.status_code == 200
+    assert "HX-Refresh" not in again.headers
+    assert len(api.calls) == calls_before
+    page = await buyer.get("/shop")
+    assert page.status_code == 200
+    assert 'href="/login"' in page.text  # в шапке «Войти», а не «Профиль»
+    assert 'href="/profile"' not in page.text
+
+
+async def test_protected_pages_still_redirect_to_login_when_session_is_dead(
+    buyer: httpx.AsyncClient, api: FakeApi, app: FastAPI
+) -> None:
+    import json
+
+    keys = await app.state.redis.keys("web:sess:*")
+    api.expired_access.add(json.loads(await app.state.redis.get(keys[0]))["access"])
+    api.refresh_valid = False
+    response = await buyer.get("/cart")
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/login")
+
+
 async def test_parallel_requests_refresh_token_only_once(
     buyer: httpx.AsyncClient, api: FakeApi, app: FastAPI
 ) -> None:
