@@ -55,6 +55,27 @@ injector_engines = Table(
 )
 
 
+class InjectorImage(Base):
+    """Изображение товара. Порядок задаёт position (0 это главное); читать всегда `ORDER BY position, id`.
+
+    Уникальности по (injector_id, position) нет намеренно: при перестановке она мешала бы записывать позиции
+    по одной. Целостность обеспечивает сервис: он меняет все позиции товара в одной транзакции под блокировкой строки.
+    """
+
+    __tablename__ = "injector_images"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    injector_id: Mapped[int] = mapped_column(ForeignKey("injectors.id", ondelete="CASCADE"))
+    image_key: Mapped[str] = mapped_column(String(255), unique=True)  # ключ объекта в S3
+    position: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("position >= 0", name="position_non_negative"),
+        Index("ix_injector_images_injector_position", "injector_id", "position"),
+    )
+
+
 class Manufacturer(Base):
     __tablename__ = "manufacturers"
 
@@ -112,7 +133,6 @@ class Injector(Base):
     # Деньги только целыми копейками: float даёт ошибки округления (0.1 + 0.2 != 0.3).
     price_kopecks: Mapped[int] = mapped_column(Integer)
     stock: Mapped[int] = mapped_column(Integer, default=0)
-    image_key: Mapped[str | None] = mapped_column(String(255), default=None)  # ключ объекта в S3
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -120,6 +140,12 @@ class Injector(Base):
     )
 
     manufacturer: Mapped[Manufacturer] = relationship(lazy="joined")
+    # Изображения по порядку показа; первое главное (его видно в списке магазина). Тоже selectin, как engines.
+    images: Mapped[list["InjectorImage"]] = relationship(
+        lazy="selectin",
+        order_by="(InjectorImage.position, InjectorImage.id)",
+        cascade="all, delete-orphan",
+    )
     # selectin: одним дополнительным запросом на всю страницу, а не по запросу на каждую форсунку (N+1).
     engines: Mapped[list[Engine]] = relationship(
         secondary=injector_engines, lazy="selectin", order_by=Engine.name

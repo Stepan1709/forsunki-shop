@@ -141,7 +141,7 @@ class InjectorAdmin(_CatalogView, model=Injector):
     column_searchable_list = [Injector.oem_number, Injector.title]
     column_sortable_list = [Injector.id, Injector.price_kopecks, Injector.stock]
     column_labels = {Injector.price_kopecks: "Цена, коп."}
-    # oem_normalized и image_key в форме нет: первый вычисляется сам, картинку загружают через API.
+    # oem_normalized и images в форме нет: первый вычисляется сам, изображения загружают через API (страница товара на сайте).
     form_columns = [
         Injector.oem_number,
         Injector.title,

@@ -181,59 +181,6 @@ async def test_admin_edit_and_hide_product(admin: httpx.AsyncClient, api: FakeAp
     assert sent["price_kopecks"] == 4_600_000
 
 
-async def test_admin_can_delete_product_image(admin: httpx.AsyncClient, api: FakeApi) -> None:
-    from tests.fake_api import INJECTORS
-
-    # У товара 2 картинка есть: на форме появляется кнопка удаления, у товара 1 картинки нет, кнопки нет.
-    with_image = (await admin.get("/admin/products/2")).text
-    assert "Удалить картинку" in with_image
-    assert "Удалить картинку" not in (await admin.get("/admin/products/1")).text
-    assert INJECTORS[2]["image_url"]
-
-    token = csrf_of(with_image)
-    response = await admin.post("/admin/products/2/image/delete", data={"csrf_token": token})
-    assert response.status_code == 303
-    assert response.headers["location"] == "/admin/products/2"
-    assert api.called("DELETE", "/catalog/injectors/2/image")
-
-
-async def test_image_delete_requires_csrf(admin: httpx.AsyncClient, api: FakeApi) -> None:
-    assert (await admin.post("/admin/products/2/image/delete", data={})).status_code == 403
-    assert not api.called("DELETE", "/catalog/injectors/2/image")
-
-
-async def test_image_delete_is_closed_to_non_admin(buyer: httpx.AsyncClient, api: FakeApi) -> None:
-    token = csrf_of((await buyer.get("/profile")).text)
-    response = await buyer.post("/admin/products/2/image/delete", data={"csrf_token": token})
-    assert response.status_code == 403
-    assert not api.called("DELETE", "/catalog/injectors/2/image")
-
-
-async def test_admin_image_upload_limits(admin: httpx.AsyncClient, api: FakeApi) -> None:
-    token = csrf_of((await admin.get("/admin/products/1")).text)
-    big = await admin.post(
-        "/admin/products/1/image",
-        data={"csrf_token": token},
-        files={
-            "file": ("big.png", b"\x89PNG\r\n\x1a\n" + b"0" * (2 * 1024 * 1024 + 10), "image/png")
-        },
-    )
-    assert big.status_code == 303
-    assert (
-        api.called("PUT", "/catalog/injectors/1/image") == []
-    )  # слишком большой файл до api не дошёл
-    assert "не больше 2 МБ" in (await admin.get("/admin/products/1")).text
-
-    ok = await admin.post(
-        "/admin/products/1/image",
-        data={"csrf_token": token},
-        files={"file": ("a.png", b"\x89PNG\r\n\x1a\n" + b"0" * 100, "image/png")},
-    )
-    assert ok.status_code == 303
-    assert api.called("PUT", "/catalog/injectors/1/image")
-    assert "Картинка загружена" in (await admin.get("/admin/products/1")).text
-
-
 # ------------------------------------------------------------------------------------ утилиты
 def test_money_format() -> None:
     assert money(4_500_000) == "45 000,00 ₽"

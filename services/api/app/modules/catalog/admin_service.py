@@ -35,7 +35,9 @@ class CatalogAdminService:
         self._repo = CatalogRepository(session)
 
     async def _to_dict(self, injector: Injector, *, details: bool) -> dict[str, Any]:
-        url = await self._storage.presigned_url(injector.image_key) if injector.image_key else None
+        # Главное изображение это первое по порядку; остальные только в карточке.
+        main = injector.images[0].image_key if injector.images else None
+        url = await self._storage.presigned_url(main) if main else None
         data: dict[str, Any] = {
             "id": injector.id,
             "oem_number": injector.oem_number,
@@ -56,6 +58,10 @@ class CatalogAdminService:
         if details:
             data["description"] = injector.description
             data["engines"] = [{"id": e.id, "name": e.name} for e in injector.engines]
+            data["images"] = [
+                {"id": i.id, "url": await self._storage.presigned_url(i.image_key)}
+                for i in injector.images
+            ]
         return data
 
     async def list_injectors(
