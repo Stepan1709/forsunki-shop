@@ -8,7 +8,7 @@
 from typing import Literal
 from urllib.parse import quote
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -118,6 +118,13 @@ class Settings(BaseSettings):
     smtp_host: str = "mailpit"
     smtp_port: int = 1025
     smtp_timeout_seconds: float = 10.0
+    # Шифрование канала: starttls (порт 587, соединение обычное и переходит на TLS командой STARTTLS),
+    # tls (порт 465, TLS с первого байта) или none (Mailpit в dev). Пароль по открытому каналу не отправляем:
+    # при логине режим none не принимается (проверка ниже).
+    smtp_security: Literal["none", "starttls", "tls"] = "none"
+    smtp_username: str = ""
+    # Пароль читается из файла секрета smtp_password; пустой файл означает «без входа» (Mailpit).
+    smtp_password: SecretStr = SecretStr("")
     mail_from: str = "Forsunki <noreply@forsunki.local>"
     # Кому приходят заявки на ремонт (мастеру/администратору).
     repair_notify_email: str = "repair@forsunki.local"
@@ -156,6 +163,20 @@ class Settings(BaseSettings):
         if len(value.get_secret_value()) < 32:
             raise ValueError("jwt_secret должен быть не короче 32 символов")
         return value
+
+    @model_validator(mode="after")
+    def _smtp_login_needs_encryption(self) -> "Settings":
+        # Логин и пароль без шифрования ушли бы по сети открытым текстом: лучше не стартовать.
+        if self.smtp_username and self.smtp_security == "none":
+            raise ValueError(
+                "SMTP_USERNAME задан, но SMTP_SECURITY=none: включите starttls или tls"
+            )
+        return self
+
+    @property
+    def smtp_password_value(self) -> str | None:
+        """Пароль SMTP или None, если вход не нужен (файл секрета пуст)."""
+        return self.smtp_password.get_secret_value().strip() or None
 
     # Пароли кодируем: спецсимволы в пароле иначе сломали бы разбор URL.
     @property

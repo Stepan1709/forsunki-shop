@@ -1,5 +1,12 @@
 import uuid
+from email.message import EmailMessage
+from typing import Any
 
+import aiosmtplib
+import pytest
+
+from app.core.mail import SmtpMailer
+from app.core.messaging.errors import PermanentError
 from app.modules.notifications.service import build_message, format_money, short_number
 
 
@@ -27,3 +34,48 @@ def test_message_has_text_and_html_parts() -> None:
     assert message.get_body(("plain",)) is not None
     assert message.get_body(("html",)) is not None
     assert "http://shop/catalog" in message.get_body(("plain",)).get_content()  # type: ignore[union-attr]
+
+
+# ------------------------------------------------------------------------------------ SMTP-параметры
+@pytest.mark.parametrize(
+    ("security", "use_tls", "start_tls"),
+    [("none", False, None), ("starttls", False, True), ("tls", True, None)],
+)
+async def test_smtp_security_mode_is_passed_to_the_client(
+    monkeypatch: pytest.MonkeyPatch, security: str, use_tls: bool, start_tls: bool | None
+) -> None:
+    sent: dict[str, Any] = {}
+
+    async def fake_send(message: EmailMessage, **kwargs: Any) -> None:
+        sent.update(kwargs)
+
+    monkeypatch.setattr(aiosmtplib, "send", fake_send)
+    mailer = SmtpMailer(
+        "smtp.example.com", 587, 5, security=security, username="me@example.com", password="pw"
+    )
+    await mailer.send(EmailMessage())
+
+    assert (sent["use_tls"], sent["start_tls"]) == (use_tls, start_tls)
+    assert (sent["username"], sent["password"]) == ("me@example.com", "pw")
+
+
+async def test_empty_login_is_not_sent_to_the_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: dict[str, Any] = {}
+
+    async def fake_send(message: EmailMessage, **kwargs: Any) -> None:
+        sent.update(kwargs)
+
+    monkeypatch.setattr(aiosmtplib, "send", fake_send)
+    await SmtpMailer("mailpit", 1025, 5, username="", password="").send(EmailMessage())
+
+    assert sent["username"] is None
+    assert sent["password"] is None
+
+
+async def test_wrong_smtp_password_is_a_permanent_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake_send(message: EmailMessage, **kwargs: Any) -> None:
+        raise aiosmtplib.SMTPAuthenticationError(535, "Username and Password not accepted")
+
+    monkeypatch.setattr(aiosmtplib, "send", fake_send)
+    with pytest.raises(PermanentError):
+        await SmtpMailer("smtp.example.com", 587, 5, security="starttls").send(EmailMessage())
