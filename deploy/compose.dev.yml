@@ -114,10 +114,8 @@ services:
       s3: {condition: service_healthy}
       payment_stub: {condition: service_healthy}
 
-  # Воркер шлёт письма в Mailpit: он принимает их вместо реальной отправки.
+  # Воркер по умолчанию шлёт письма в Mailpit (SMTP_HOST в .env не задан): он принимает их вместо реальной отправки.
   worker:
-    environment:
-      SMTP_HOST: mailpit
     depends_on:
       mailpit: {condition: service_healthy}
 
