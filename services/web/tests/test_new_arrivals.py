@@ -3,6 +3,7 @@
 from typing import Any
 
 import httpx
+import pytest
 from httpx import Response
 
 from tests.conftest import csrf_of
@@ -142,3 +143,31 @@ async def test_admin_list_shows_new_badge(admin: httpx.AsyncClient, api: FakeApi
     )
     page = (await admin.get("/admin/products")).text
     assert ">Новинка</span>" in page
+
+
+# ------------------------------------------------------------------------------------ разделение блоков
+async def test_all_products_heading_separates_blocks_when_new_block_is_shown(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    api.new_items = [new_item(7, "Новая форсунка Bosch")]
+    page = (await client.get("/shop")).text
+    assert page.index('id="new-title"') < page.index('id="all-title"') < page.index('id="results"')
+    assert "Все товары" in page
+
+
+async def test_all_products_heading_is_absent_without_new_block(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    page = (await client.get("/shop")).text
+    assert 'id="all-title"' not in page  # без новинок отдельный заголовок не нужен
+    assert 'id="results"' in page
+
+
+async def test_new_item_stays_in_main_list_with_badge(
+    client: httpx.AsyncClient, api: FakeApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api.new_items = [new_item(7, "Новая форсунка Bosch")]
+    monkeypatch.setitem(INJECTORS, 1, {**INJECTORS[1], "is_new": True})
+    page = (await client.get("/shop")).text
+    results = page[page.index('id="results"') :]
+    assert "Новинка</span>" in results  # бейдж и в основном списке
