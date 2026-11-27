@@ -53,6 +53,8 @@ class InjectorListItem(BaseModel):
     cash_price_kopecks: int | None = None  # цена при оплате при получении; None: отдельной цены нет
     stock: int
     is_new: bool = False  # отмечен администратором как новинка
+    is_analog: bool = False  # аналог (копия) оригинала; False: оригинал
+    analogs_count: int = 0  # сколько товаров связано с этим как аналоги (в обе стороны)
     vehicle_categories: list[VehicleCategoryOut] = Field(default_factory=list)  # типы техники
     image_url: str | None = None  # временная ссылка на картинку, строится при каждом ответе
 
@@ -67,6 +69,8 @@ class InjectorCard(InjectorListItem):
     engines: list[EngineOut]
     # Все изображения по порядку показа (первое главное, оно же image_url).
     images: list[InjectorImageOut] = Field(default_factory=list)
+    # Связанные товары (активные): сначала оригиналы, затем аналоги. Страница карточки делит их на «Оригинал» и «Аналоги».
+    analogs: list[InjectorListItem] = Field(default_factory=list)
 
 
 class InjectorPage(BaseModel):
@@ -109,6 +113,7 @@ class InjectorCreate(BaseModel):
     stock: int = Field(ge=0, le=100_000)
     is_active: bool = True
     is_new: bool = False
+    is_analog: bool = False
     vehicle_category_ids: list[int] = Field(default_factory=list, max_length=20)
     # Двигатели названиями: отсутствующие создаются, существующие переиспользуются.
     engines: list[str] = Field(default_factory=list, max_length=50)
@@ -134,6 +139,7 @@ class InjectorUpdate(BaseModel):
     cash_price_kopecks: int | None = Field(default=None, ge=0, le=100_000_000)  # null очищает
     stock: int | None = Field(default=None, ge=0, le=100_000)
     is_active: bool | None = None
+    is_analog: bool | None = None
     # None: не менять; [] убирает все типы техники.
     vehicle_category_ids: list[int] | None = Field(default=None, max_length=20)
     is_new: bool | None = (
@@ -167,3 +173,14 @@ class DictionaryIn(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     # Класс товаров: обязателен для типов и приводов (у каждого класса свои), у производителей привязывает к классу.
     class_id: int | None = None
+
+
+class AnalogLinkOut(BaseModel):
+    """Связанный товар для редактирования аналогов в админке (видны и скрытые товары)."""
+
+    id: int
+    oem_number: str
+    title: str
+    manufacturer: ManufacturerOut
+    is_analog: bool
+    is_active: bool
