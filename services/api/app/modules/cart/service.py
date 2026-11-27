@@ -7,7 +7,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ConflictError, NotFoundError
 from app.modules.cart.repository import CartRepository
 from app.modules.cart.schemas import CartLine, CartOut
+from app.modules.catalog.models import Injector
 from app.modules.catalog.repository import CatalogRepository
+
+
+def _cash_price(injector: Injector) -> int:
+    """Цена при оплате при получении; без отдельной цены платят обычную."""
+    if injector.cash_price_kopecks is None:
+        return injector.price_kopecks
+    return injector.cash_price_kopecks
 
 
 class CartService:
@@ -49,6 +57,8 @@ class CartService:
                     unit_price_kopecks=injector.price_kopecks,
                     quantity=item.quantity,
                     line_total_kopecks=injector.price_kopecks * item.quantity,
+                    cash_unit_price_kopecks=_cash_price(injector),
+                    cash_line_total_kopecks=_cash_price(injector) * item.quantity,
                     stock=injector.stock,
                     available=available,
                 )
@@ -56,5 +66,6 @@ class CartService:
         return CartOut(
             items=lines,
             total_kopecks=sum(line.line_total_kopecks for line in lines),
+            cash_total_kopecks=sum(line.cash_line_total_kopecks for line in lines),
             can_checkout=bool(lines) and all(line.available for line in lines),
         )

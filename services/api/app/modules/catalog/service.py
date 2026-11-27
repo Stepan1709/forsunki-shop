@@ -68,6 +68,7 @@ def _injector_to_dict(injector: Injector, *, details: bool) -> dict[str, Any]:
         "condition": injector.condition.value,
         "actuator": injector.actuator.value if injector.actuator else None,
         "price_kopecks": injector.price_kopecks,
+        "cash_price_kopecks": injector.cash_price_kopecks,
         "stock": injector.stock,
         "is_new": injector.new_at is not None,
         "vehicle_categories": [{"id": c.id, "name": c.name} for c in injector.vehicle_categories],

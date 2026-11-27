@@ -37,7 +37,7 @@
     </div>
     <aside class="card h-fit p-5">
       <div class="flex items-baseline justify-between">
-        <span class="text-slate-600 dark:text-slate-400">Итого</span>
+        <span class="text-slate-600 dark:text-slate-400">Итого онлайн</span>
         <span class="text-2xl font-bold">{{ cart["total_kopecks"] | money }}</span>
       </div>
       <form method="post" action="/checkout" class="mt-4">
@@ -47,11 +47,11 @@
           <legend class="label">Способ оплаты</legend>
           <label class="flex items-start gap-2 text-sm">
             <input type="radio" name="payment_method" value="online" checked class="mt-1 h-4 w-4">
-            <span><span class="font-medium">Картой онлайн</span><br><span class="text-xs text-slate-500">Товар резервируется, на оплату даётся 60 минут.</span></span>
+            <span><span class="font-medium">Картой онлайн: {{ cart["total_kopecks"] | money }}</span><br><span class="text-xs text-slate-500">Товар резервируется, на оплату даётся 60 минут.</span></span>
           </label>
           <label class="flex items-start gap-2 text-sm">
             <input type="radio" name="payment_method" value="cash" class="mt-1 h-4 w-4">
-            <span><span class="font-medium">При получении</span><br><span class="text-xs text-slate-500">Наличными или переводом. Товар хранится несколько дней, менеджер свяжется с вами.</span></span>
+            <span><span class="font-medium">При получении: {{ cart["cash_total_kopecks"] | money }}</span>{% if cart["cash_total_kopecks"] < cart["total_kopecks"] %} <span class="text-xs font-semibold text-green-700 dark:text-green-400">выгода {{ (cart["total_kopecks"] - cart["cash_total_kopecks"]) | money }}</span>{% endif %}<br><span class="text-xs text-slate-500">Наличными или переводом. Товар хранится несколько дней, менеджер свяжется с вами.</span></span>
           </label>
         </fieldset>
         <button class="btn-primary w-full" type="submit" {{ 'disabled' if not cart["can_checkout"] }}>Оформить заказ</button>
