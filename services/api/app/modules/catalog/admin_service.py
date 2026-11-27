@@ -17,7 +17,9 @@ from app.modules.catalog.models import (
     InjectorActuator,
     InjectorType,
     Manufacturer,
+    ProductClass,
     VehicleCategory,
+    class_manufacturers,
     injector_vehicle_categories,
 )
 from app.modules.catalog.repository import CatalogRepository, InjectorFilter, normalize_oem
@@ -53,6 +55,11 @@ class CatalogAdminService:
             "id": injector.id,
             "oem_number": injector.oem_number,
             "title": injector.title,
+            "product_class": {
+                "id": injector.product_class.id,
+                "name": injector.product_class.name,
+                "slug": injector.product_class.slug,
+            },
             "manufacturer": {
                 "id": injector.manufacturer.id,
                 "name": injector.manufacturer.name,
@@ -113,15 +120,18 @@ class CatalogAdminService:
         return InjectorAdminCard.model_validate(await self._to_dict(injector, details=True))
 
     async def create(self, data: InjectorCreate) -> InjectorAdminCard:
+        if await self._session.get(ProductClass, data.class_id) is None:
+            raise NotFoundError("Класс товара не найден")
         if await self._session.get(Manufacturer, data.manufacturer_id) is None:
             raise NotFoundError("Производитель не найден")
-        await self._check_type_and_actuator(data.type_id, data.actuator_id)
+        await self._check_refs(data.class_id, data.manufacturer_id, data.type_id, data.actuator_id)
         injector = Injector(
             oem_number=data.oem_number.strip(),
             oem_normalized=normalize_oem(data.oem_number),
             title=data.title.strip(),
             description=data.description,
             manufacturer_id=data.manufacturer_id,
+            class_id=data.class_id,
             type_id=data.type_id,
             condition=data.condition,
             actuator_id=data.actuator_id,
@@ -152,7 +162,12 @@ class CatalogAdminService:
         # несуществующий атрибут. Повторное «True» время не меняет: новинка не «подскакивает» наверх блока.
         is_new = changes.pop("is_new", None)
         manufacturer_id = changes.get("manufacturer_id")
-        await self._check_type_and_actuator(changes.get("type_id"), changes.get("actuator_id"))
+        await self._check_refs(
+            injector.class_id,
+            changes.get("manufacturer_id"),
+            changes.get("type_id"),
+            changes.get("actuator_id"),
+        )
         if (
             manufacturer_id is not None
             and await self._session.get(Manufacturer, manufacturer_id) is None
@@ -187,15 +202,40 @@ class CatalogAdminService:
         self._session.expire_all()
         return await self.get(injector_id)
 
-    async def _check_type_and_actuator(self, type_id: int | None, actuator_id: int | None) -> None:
-        """Тип и привод должны существовать в справочниках (иначе внешний ключ дал бы непонятную ошибку)."""
-        if type_id is not None and await self._session.get(InjectorType, type_id) is None:
-            raise NotFoundError("Тип форсунки не найден")
-        if (
-            actuator_id is not None
-            and await self._session.get(InjectorActuator, actuator_id) is None
-        ):
-            raise NotFoundError("Привод не найден")
+    async def _check_refs(
+        self,
+        class_id: int,
+        manufacturer_id: int | None,
+        type_id: int | None,
+        actuator_id: int | None,
+    ) -> None:
+        """Тип, привод и производитель должны существовать и относиться к классу товара: типы форсунок не нужны
+        ТНВД, а производитель попадает в класс только через страницу «Расширение»."""
+        if type_id is not None:
+            type_ = await self._session.get(InjectorType, type_id)
+            if type_ is None:
+                raise NotFoundError("Тип не найден")
+            if type_.class_id != class_id:
+                raise AppError("Этот тип относится к другому классу товаров", status_code=422)
+        if actuator_id is not None:
+            actuator = await self._session.get(InjectorActuator, actuator_id)
+            if actuator is None:
+                raise NotFoundError("Привод не найден")
+            if actuator.class_id != class_id:
+                raise AppError("Этот привод относится к другому классу товаров", status_code=422)
+        if manufacturer_id is not None:
+            if await self._session.get(Manufacturer, manufacturer_id) is None:
+                raise NotFoundError("Производитель не найден")
+            linked = await self._session.execute(
+                select(class_manufacturers.c.class_id).where(
+                    class_manufacturers.c.class_id == class_id,
+                    class_manufacturers.c.manufacturer_id == manufacturer_id,
+                )
+            )
+            if linked.first() is None:
+                raise AppError(
+                    "Этот производитель не относится к выбранному классу товаров", status_code=422
+                )
 
     async def _engines(self, names: list[str]) -> list[Engine]:
         result: list[Engine] = []

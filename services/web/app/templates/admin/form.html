@@ -3,10 +3,20 @@
 {% block content %}
 <nav class="mb-4 text-sm text-slate-500" aria-label="Навигация"><a href="/admin/products" class="hover:text-brand-600">← Все товары</a></nav>
 <h1 class="text-2xl font-bold">{{ 'Изменение товара' if item else 'Новый товар' }}</h1>
+{# Класс выбирается при создании (вкладки), а у готового товара не меняется: у каждого класса свои типы и привод. #}
+{% if item %}
+  <p class="mt-1 text-sm text-slate-500">Класс товара: <span class="font-medium">{{ item.product_class.name }}</span></p>
+{% elif classes | length > 1 %}
+  <nav class="mt-3 flex flex-wrap items-center gap-2" aria-label="Класс товара">
+    <span class="text-sm text-slate-500">Класс:</span>
+    {% for c in classes %}<a href="/admin/products/new?class={{ c.slug }}" class="{{ 'btn-primary' if current_class and c.id == current_class.id else 'btn-secondary' }}">{{ c.name }}</a>{% endfor %}
+  </nav>
+{% endif %}
 
 <div class="mt-4 grid gap-6 lg:grid-cols-3">
   <form method="post" action="{{ '/admin/products/' ~ item.id if item else '/admin/products' }}" class="card space-y-4 p-5 lg:col-span-2">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="class_id" value="{{ values.class_id }}">
     {% if form_errors and form_errors.get('_') %}<div class="rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200" role="alert">{{ form_errors['_'] }}</div>{% endif %}
     <div class="grid gap-4 sm:grid-cols-2">
       <div>

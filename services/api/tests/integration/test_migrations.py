@@ -1,6 +1,7 @@
 import asyncio
 from pathlib import Path
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
@@ -222,3 +223,75 @@ def test_types_and_actuators_move_to_dictionaries_and_back(tmp_path: Path) -> No
             _run(settings, "SELECT id, type::text, actuator::text FROM injectors ORDER BY id")
         )
         assert restored == [(1, "common_rail", None), (2, "pump_injector", None)]
+
+
+def test_product_classes_migration_moves_data_and_blocks_unsafe_downgrade(tmp_path: Path) -> None:
+    """Миграция 0022: всё существующее переходит в класс «Форсунки»; откат невозможен при нескольких классах."""
+    with PostgresContainer(
+        "postgres:16.6-alpine", username="forsunki", password="test-pg", dbname="forsunki"
+    ) as pg:
+        settings = make_settings(
+            tmp_path,
+            postgres_host=pg.get_container_host_ip(),
+            postgres_port=int(pg.get_exposed_port(5432)),
+        )
+        cfg = Config(str(API_ROOT / "alembic.ini"))
+        cfg.attributes["settings"] = settings
+
+        command.upgrade(cfg, "0021")
+        asyncio.run(
+            _run(
+                settings, "INSERT INTO manufacturers (id, name, slug) VALUES (1, 'Bosch', 'bosch')"
+            )
+        )
+        asyncio.run(
+            _run(
+                settings,
+                "INSERT INTO injectors (id, oem_number, oem_normalized, title, description, "
+                "manufacturer_id, type_id, condition, price_kopecks, stock, is_active) "
+                "VALUES (1, 'A1', 'A1', 'T', '', 1, 1, 'new', 100, 1, true)",
+            )
+        )
+
+        command.upgrade(cfg, "0022")
+        classes = asyncio.run(_run(settings, "SELECT id, name, slug FROM product_classes"))
+        assert classes == [(1, "Форсунки", "injectors")]
+        owners = asyncio.run(
+            _run(
+                settings,
+                "SELECT (SELECT class_id FROM injectors WHERE id = 1), "
+                "(SELECT count(*) FROM injector_types WHERE class_id = 1), "
+                "(SELECT count(*) FROM injector_actuators WHERE class_id = 1), "
+                "(SELECT count(*) FROM class_manufacturers WHERE class_id = 1 AND manufacturer_id = 1)",
+            )
+        )
+        assert owners == [(1, 2, 2, 1)]
+
+        # Название типа теперь уникально в пределах класса: во втором классе можно такое же.
+        asyncio.run(
+            _run(
+                settings,
+                "INSERT INTO product_classes (name, slug, position) VALUES ('ТНВД', 'tnvd', 1)",
+            )
+        )
+        asyncio.run(
+            _run(
+                settings,
+                "INSERT INTO injector_types (class_id, name, slug, position) "
+                "VALUES (2, 'Common Rail', 'common_rail', 0)",
+            )
+        )
+        with pytest.raises(RuntimeError, match="больше одного класса"):
+            command.downgrade(cfg, "0021")
+
+        asyncio.run(_run(settings, "DELETE FROM injector_types WHERE class_id = 2"))
+        asyncio.run(_run(settings, "DELETE FROM product_classes WHERE id = 2"))
+        command.downgrade(cfg, "0021")
+        columns = asyncio.run(
+            _run(
+                settings,
+                "SELECT table_name FROM information_schema.columns "
+                "WHERE column_name = 'class_id' AND table_name IN ('injectors', 'injector_types')",
+            )
+        )
+        assert columns == []
