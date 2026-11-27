@@ -5,7 +5,10 @@ from app.core.cache import Cache
 from app.core.deps import get_cache, get_session, get_storage
 from app.core.storage import ImageStorage
 from app.modules.catalog.admin_service import CatalogAdminService
+from app.modules.catalog.dictionaries import SPECS, DictionaryAdminService, DictionarySpec
 from app.modules.catalog.schemas import (
+    DictionaryAdminOut,
+    DictionaryIn,
     InjectorAdminCard,
     InjectorAdminPage,
     InjectorCreate,
@@ -105,3 +108,56 @@ async def move_vehicle_category(
 ) -> Response:
     await service.move_vehicle_category(category_id, direction)
     return Response(status_code=204)
+
+
+# ----------------------------------------------------------------------------------- справочники
+def _register_dictionary(spec: DictionarySpec) -> None:
+    """Четыре одинаковых действия для каждого справочника (производители, типы, приводы)."""
+
+    def service(
+        session: AsyncSession = Depends(get_session), cache: Cache = Depends(get_cache)
+    ) -> DictionaryAdminService:
+        return DictionaryAdminService(session, cache, spec)
+
+    path = f"/{spec.key}"
+
+    @router.get(path, response_model=list[DictionaryAdminOut], name=f"list_{spec.key}")
+    async def list_items(
+        svc: DictionaryAdminService = Depends(service),
+    ) -> list[DictionaryAdminOut]:
+        return await svc.list()
+
+    @router.post(
+        path, response_model=DictionaryAdminOut, status_code=201, name=f"create_{spec.key}"
+    )
+    async def create_item(
+        body: DictionaryIn, svc: DictionaryAdminService = Depends(service)
+    ) -> DictionaryAdminOut:
+        return await svc.create(body.name)
+
+    @router.patch(path + "/{item_id}", status_code=204, name=f"rename_{spec.key}")
+    async def rename_item(
+        item_id: int, body: DictionaryIn, svc: DictionaryAdminService = Depends(service)
+    ) -> Response:
+        await svc.rename(item_id, body.name)
+        return Response(status_code=204)
+
+    @router.delete(path + "/{item_id}", status_code=204, name=f"delete_{spec.key}")
+    async def delete_item(item_id: int, svc: DictionaryAdminService = Depends(service)) -> Response:
+        await svc.delete(item_id)
+        return Response(status_code=204)
+
+    if spec.ordered:
+
+        @router.post(path + "/{item_id}/move", status_code=204, name=f"move_{spec.key}")
+        async def move_item(
+            item_id: int,
+            direction: MoveDirection = Query(description="up или down"),
+            svc: DictionaryAdminService = Depends(service),
+        ) -> Response:
+            await svc.move(item_id, direction)
+            return Response(status_code=204)
+
+
+for _spec in SPECS.values():
+    _register_dictionary(_spec)

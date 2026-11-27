@@ -28,9 +28,9 @@ def normalize_oem(value: str) -> str:
 @dataclass(frozen=True)
 class InjectorFilter:
     manufacturer: str | None = None  # slug производителя
-    type: InjectorType | None = None
+    type: str | None = None  # slug типа форсунки
     condition: InjectorCondition | None = None
-    actuator: InjectorActuator | None = None  # привод клапана
+    actuator: str | None = None  # slug привода клапана
     vehicle_categories: tuple[int, ...] = ()  # любой из указанных типов техники
     q: str | None = None  # поиск по артикулу или применимости
     include_inactive: bool = False  # только для администратора: показывать и снятые с продажи
@@ -65,7 +65,10 @@ class CatalogRepository:
                 .scalar_subquery()
             )
         if flt.type:
-            stmt = stmt.where(Injector.type == flt.type)
+            stmt = stmt.where(
+                Injector.type_id
+                == select(InjectorType.id).where(InjectorType.slug == flt.type).scalar_subquery()
+            )
         if flt.condition:
             stmt = stmt.where(Injector.condition == flt.condition)
         if flt.vehicle_categories:
@@ -73,7 +76,12 @@ class CatalogRepository:
                 Injector.vehicle_categories.any(VehicleCategory.id.in_(flt.vehicle_categories))
             )
         if flt.actuator:
-            stmt = stmt.where(Injector.actuator == flt.actuator)
+            stmt = stmt.where(
+                Injector.actuator_id
+                == select(InjectorActuator.id)
+                .where(InjectorActuator.slug == flt.actuator)
+                .scalar_subquery()
+            )
         if flt.q:
             stmt = stmt.where(self._search_condition(flt.q))
 
@@ -125,6 +133,14 @@ class CatalogRepository:
 
     async def list_vehicle_categories(self) -> list[VehicleCategory]:
         stmt = select(VehicleCategory).order_by(VehicleCategory.position, VehicleCategory.id)
+        return list((await self._session.execute(stmt)).scalars())
+
+    async def list_types(self) -> list[InjectorType]:
+        stmt = select(InjectorType).order_by(InjectorType.position, InjectorType.id)
+        return list((await self._session.execute(stmt)).scalars())
+
+    async def list_actuators(self) -> list[InjectorActuator]:
+        stmt = select(InjectorActuator).order_by(InjectorActuator.position, InjectorActuator.id)
         return list((await self._session.execute(stmt)).scalars())
 
     async def list_manufacturers(self) -> list[Manufacturer]:

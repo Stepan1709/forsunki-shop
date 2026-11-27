@@ -4,9 +4,7 @@ from sqlalchemy import func, select
 from app.modules.catalog.models import (
     Engine,
     Injector,
-    InjectorActuator,
     InjectorCondition,
-    InjectorType,
     VehicleCategory,
 )
 from app.modules.catalog.repository import normalize_oem
@@ -35,12 +33,12 @@ async def test_seed_creates_consistent_catalog(app: FastAPI) -> None:
     assert all(i.engines for i in injectors)
     assert all(i.price_kopecks > 0 and i.stock >= 0 for i in injectors)
     assert {i.condition for i in injectors} == set(InjectorCondition)
-    assert {i.type for i in injectors} == set(InjectorType)
+    assert {i.type.slug for i in injectors} == {"common_rail", "pump_injector"}
     # У каждой демо-форсунки есть хотя бы один тип техники, встречаются разные.
     assert all(i.vehicle_categories for i in injectors)
     assert len({c.id for i in injectors for c in i.vehicle_categories}) == 3
     # Привод задан у всех демо-товаров, встречаются оба вида.
-    assert {i.actuator for i in injectors} == set(InjectorActuator)
+    assert {i.actuator.slug for i in injectors if i.actuator} == {"electromagnetic", "piezo"}
     reman = [i for i in injectors if i.condition == InjectorCondition.REMANUFACTURED]
     assert reman  # восстановленные дешевле новых аналогов, но не бесплатны
     assert all(i.price_kopecks > 0 for i in reman)

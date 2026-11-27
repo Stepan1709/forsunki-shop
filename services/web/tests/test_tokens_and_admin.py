@@ -137,9 +137,9 @@ async def test_admin_create_converts_rubles_to_kopecks(
             "oem_number": "0 445 120 077",
             "title": "Bosch 0445120077",
             "manufacturer_id": "1",
-            "type": "common_rail",
+            "type_id": "1",
             "condition": "new",
-            "actuator": "electromagnetic",
+            "actuator_id": "1",
             "price": "45 000,50",
             "stock": "3",
             "description": "Описание",
@@ -153,7 +153,8 @@ async def test_admin_create_converts_rubles_to_kopecks(
     assert sent["engines"] == ["Cummins ISF 2.8", "Renault K9K"]
     assert sent["is_active"] is True
     assert sent["stock"] == 3
-    assert sent["actuator"] == "electromagnetic"
+    assert sent["actuator_id"] == 1
+    assert sent["type_id"] == 1
 
 
 async def test_admin_invalid_price_is_reported_without_calling_api(
@@ -167,7 +168,7 @@ async def test_admin_invalid_price_is_reported_without_calling_api(
             "oem_number": "X-1234",
             "title": "Товар",
             "manufacturer_id": "1",
-            "type": "common_rail",
+            "type_id": "1",
             "condition": "new",
             "price": "дорого",
             "stock": "-1",
@@ -188,7 +189,7 @@ async def test_admin_duplicate_article_error_is_shown(admin: httpx.AsyncClient) 
             "oem_number": "DUP-001",
             "title": "Товар",
             "manufacturer_id": "1",
-            "type": "common_rail",
+            "type_id": "1",
             "condition": "new",
             "price": "100",
             "stock": "1",
@@ -210,7 +211,7 @@ async def test_admin_edit_and_hide_product(admin: httpx.AsyncClient, api: FakeAp
             "oem_number": "0 445 110 183",
             "title": "Новое название",
             "manufacturer_id": "1",
-            "type": "common_rail",
+            "type_id": "1",
             "condition": "new",
             "price": "46000",
             "stock": "7",

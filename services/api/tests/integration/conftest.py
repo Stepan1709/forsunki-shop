@@ -145,7 +145,22 @@ async def app(infra_settings: Settings, migrated_db: None) -> AsyncIterator[Fast
                     "TRUNCATE users, refresh_tokens, injector_engines, injectors, engines,"
                     " manufacturers, outbox, processed_messages, provider_events, repair_requests,"
                     " site_pages, faq_items, site_stats_daily, product_views_daily, vehicle_categories,"
-                    " repair_jobs, repair_clients RESTART IDENTITY CASCADE"
+                    " repair_jobs, repair_clients, injector_types, injector_actuators"
+                    " RESTART IDENTITY CASCADE"
+                )
+            )
+            # Начальные значения справочников, как после миграции: тип 1 Common Rail, 2 насос-форсунка;
+            # привод 1 электромагнитный, 2 пьезо. Тесты ссылаются на них по id.
+            await conn.execute(
+                text(
+                    "INSERT INTO injector_types (name, slug, position) VALUES"
+                    " ('Common Rail', 'common_rail', 0), ('Насос-форсунка', 'pump_injector', 1)"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO injector_actuators (name, slug, position) VALUES"
+                    " ('Электромагнитная', 'electromagnetic', 0), ('Пьезо', 'piezo', 1)"
                 )
             )
         yield application
@@ -198,9 +213,7 @@ async def catalog(app: FastAPI) -> dict[str, int]:
     from app.modules.catalog.models import (
         Engine,
         Injector,
-        InjectorActuator,
         InjectorCondition,
-        InjectorType,
         Manufacturer,
     )
 
@@ -215,7 +228,7 @@ async def catalog(app: FastAPI) -> dict[str, int]:
         def make(**kwargs: object) -> Injector:
             defaults: dict[str, object] = {
                 "description": "Описание",
-                "type": InjectorType.COMMON_RAIL,
+                "type_id": 1,
                 "condition": InjectorCondition.NEW,
                 "price_kopecks": 4_500_000,
                 "stock": 5,
@@ -227,7 +240,7 @@ async def catalog(app: FastAPI) -> dict[str, int]:
             oem_normalized="0445110183",
             title="Bosch новая",
             manufacturer_id=bosch.id,
-            actuator=InjectorActuator.ELECTROMAGNETIC,
+            actuator_id=1,
             engines=[om651],
         )
         bosch_reman = make(
@@ -244,7 +257,7 @@ async def catalog(app: FastAPI) -> dict[str, int]:
             oem_normalized="0950005550",
             title="Denso новая",
             manufacturer_id=denso.id,
-            actuator=InjectorActuator.PIEZO,
+            actuator_id=2,
             engines=[cbab],
         )
         bosch_pd = make(
@@ -252,7 +265,7 @@ async def catalog(app: FastAPI) -> dict[str, int]:
             oem_normalized="0414720001",
             title="Bosch насос-форсунка",
             manufacturer_id=bosch.id,
-            type=InjectorType.PUMP_INJECTOR,
+            type_id=2,
             engines=[cbab],
         )
         hidden = make(
