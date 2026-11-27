@@ -1,4 +1,6 @@
-<a href="/shop/{{ i.id }}" class="card group flex flex-col overflow-hidden transition hover:shadow-md">
+{# Плитка товара. Вся плитка ссылка на карточку (растянутая ссылка), а кнопка «Аналоги» отдельная: вложить ссылку в ссылку нельзя. #}
+<div class="card group relative flex flex-col overflow-hidden transition hover:shadow-md">
+  <a href="/shop/{{ i.id }}" class="absolute inset-0 z-0" aria-label="{{ i.title }}"></a>
   <div class="aspect-[4/3] bg-slate-100 p-4 dark:bg-slate-700/40">
     {% if i.image_url %}
       <img src="{{ i.image_url }}" alt="{{ i.title }}" loading="lazy" class="h-full w-full object-contain">
@@ -9,6 +11,7 @@
   <div class="flex flex-1 flex-col gap-2 p-4">
     <div class="flex flex-wrap gap-1.5">
       {% if i.is_new %}<span class="badge bg-brand-600 text-white">Новинка</span>{% endif %}
+      {% if i.is_analog %}<span class="badge bg-violet-100 text-violet-800 dark:bg-violet-900 dark:text-violet-200">Аналог</span>{% endif %}
       <span class="badge bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ i.manufacturer.name }}</span>
       <span class="badge {% if i.condition == 'new' %}bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200{% else %}bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200{% endif %}">{{ condition_labels[i.condition] }}</span>
       {% if i.actuator %}<span class="badge bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200">{{ i.actuator.name }}</span>{% endif %}
@@ -26,5 +29,8 @@
         <span class="text-xs text-slate-500">Нет в наличии</span>
       {% endif %}
     </div>
+    {% if i.analogs_count > 0 %}
+      <a href="/shop/{{ i.id }}#analogs" class="btn-secondary relative z-10 mt-1 w-full justify-center text-sm">{{ 'Оригинал и аналоги' if i.is_analog else 'Аналоги' }} ({{ i.analogs_count }})</a>
+    {% endif %}
   </div>
-</a>
+</div>

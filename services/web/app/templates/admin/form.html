@@ -102,11 +102,16 @@
         <input type="checkbox" name="is_new" value="1" {{ 'checked' if values.is_new }} class="h-4 w-4 rounded border-slate-300">
         <span>Новинка (показывать в разделе «Новинки» магазина)</span>
       </label>
+      <label class="flex items-center gap-2 text-sm sm:col-span-2">
+        <input type="checkbox" name="is_analog" value="1" {{ 'checked' if values.is_analog }} class="h-4 w-4 rounded border-slate-300">
+        <span>Аналог (копия оригинала): на карточке будет кнопка «Посмотреть оригинал»</span>
+      </label>
     </div>
     <button class="btn-primary" type="submit">Сохранить</button>
   </form>
 
   {% if item %}
+  <div class="space-y-6">
   <aside class="card h-fit space-y-3 p-5">
     <h2 class="font-semibold">Изображения <span class="text-sm font-normal text-slate-500">({{ item.images | length }} из {{ shop.image_max_per_product }})</span></h2>
     {# Первое изображение главное: его видно в списке магазина. Порядок меняется кнопками (работают без JavaScript). #}
@@ -158,6 +163,43 @@
     {% endif %}
     <a href="/shop/{{ item.id }}" class="text-sm text-brand-600 hover:underline">Открыть в магазине</a>
   </aside>
+
+  {# Аналоги: связь симметричная и только в пределах класса. Найдите товар по артикулу и добавьте; из этого списка связь убирается. #}
+  <aside id="analogs" class="card h-fit space-y-3 p-5">
+    <h2 class="font-semibold">Аналоги и оригинал</h2>
+    <p class="text-xs text-slate-500">Связь работает в обе стороны: на карточке второго товара этот тоже появится. Отметьте галочкой «Аналог», если этот товар копия оригинала.</p>
+    {% if analogs %}
+      <ul class="space-y-2">
+        {% for a in analogs %}
+          <li class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-2 text-sm dark:border-slate-700">
+            <span><a href="/admin/products/{{ a.id }}" class="font-medium hover:text-brand-600">{{ a.title }}</a>
+              <span class="block text-xs text-slate-500">Арт. {{ a.oem_number }}{% if a.is_analog %} · аналог{% else %} · оригинал{% endif %}{% if not a.is_active %} · скрыт{% endif %}</span></span>
+            <form method="post" action="/admin/products/{{ item.id }}/analogs/{{ a.id }}/remove">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn-secondary px-2 py-1 text-xs" type="submit">Убрать</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-sm text-slate-500">Связанных товаров пока нет.</p>
+    {% endif %}
+    <form method="get" action="/admin/products/{{ item.id }}#analogs" class="flex gap-2">
+      <label class="sr-only" for="analog_q">Найти товар по артикулу</label>
+      <input id="analog_q" name="analog_q" type="search" value="{{ analog_q }}" class="input" placeholder="Артикул товара (от 3 символов)">
+      <button class="btn-secondary" type="submit">Найти</button>
+    </form>
+    {% if analog_notice %}<p class="text-sm text-amber-700 dark:text-amber-400">{{ analog_notice }}</p>{% endif %}
+    {% if analog_q and not analog_notice and not analog_candidates %}<p class="text-sm text-slate-500">Подходящих товаров этого класса не найдено.</p>{% endif %}
+    {% for c in analog_candidates %}
+      <form method="post" action="/admin/products/{{ item.id }}/analogs/{{ c.id }}" class="flex items-center justify-between gap-2 rounded-lg bg-slate-50 p-2 text-sm dark:bg-slate-700/40">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <span>{{ c.title }}<span class="block text-xs text-slate-500">Арт. {{ c.oem_number }}</span></span>
+        <button class="btn-primary px-2 py-1 text-xs" type="submit">Добавить</button>
+      </form>
+    {% endfor %}
+  </aside>
+  </div>
   {% endif %}
 </div>
 {% endblock %}

@@ -125,6 +125,9 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "image_url": None,
         "images": [],
         "is_new": False,
+        "is_analog": False,
+        "analogs_count": 0,
+        "analogs": [],
         "vehicle_categories": [{"id": 1, "name": "Легковые"}],
         "description": "Для Mercedes OM651",
         "engines": [{"id": 1, "name": "Mercedes-Benz OM651 2.1 CDI"}],
@@ -138,6 +141,9 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "manufacturer": {"id": 2, "name": "Denso", "slug": "denso"},
         "type": {"id": 1, "name": "Common Rail", "slug": "common_rail"},
         "condition": "remanufactured",
+        "is_analog": False,
+        "analogs_count": 0,
+        "analogs": [],
         "price_kopecks": 2_700_000,
         "cash_price_kopecks": None,
         "stock": 0,
@@ -190,6 +196,8 @@ class FakeApi:
     vehicle_categories: list[dict[str, Any]] = field(
         default_factory=lambda: [{"id": 1, "name": "Легковые"}, {"id": 2, "name": "Грузовые"}]
     )
+    # связанные товары, которые api отдаёт админке на GET /admin/catalog/injectors/{id}/analogs
+    analog_links: list[dict[str, Any]] = field(default_factory=list)
     down: bool = False
     overrides: dict[str, Callable[[Call], httpx.Response]] = field(default_factory=dict)
     _tokens: dict[str, str] = field(default_factory=dict)  # access -> email
@@ -600,6 +608,19 @@ class FakeApi:
             return httpx.Response(204)
         return self._problem(404, "Не найдено")
 
+    def _admin_analogs(self, call: Call, injector_id: int, other: str | None) -> httpx.Response:
+        """Связанные товары для админки: чтение, добавление, удаление (как в api, с запретом связи с собой)."""
+        m = call.method
+        if m == "GET":
+            return httpx.Response(200, json=self.analog_links)
+        if other is None:
+            return self._problem(404, "Не найдено")
+        if int(other) == injector_id:
+            return self._problem(422, "Товар не может быть аналогом самого себя")
+        if int(other) == 9999:
+            return self._problem(422, "Аналогом может быть только товар того же класса")
+        return httpx.Response(204)
+
     def _admin_dictionaries(self, call: Call) -> httpx.Response:
         """Производители, типы форсунок, приводы: заглушка админского API справочников."""
         m, p = call.method, call.path
@@ -727,6 +748,8 @@ class FakeApi:
             return self._admin_dictionaries(call)
         if p.startswith("/admin/content"):
             return self._admin_content(call)
+        if found := re.fullmatch(r"/admin/catalog/injectors/(\d+)/analogs(?:/(\d+))?", p):
+            return self._admin_analogs(call, int(found.group(1)), found.group(2))
         if (m, p) == ("GET", "/admin/catalog/injectors"):
             return httpx.Response(
                 200, json={"items": list(INJECTORS.values()), "next_cursor": None}

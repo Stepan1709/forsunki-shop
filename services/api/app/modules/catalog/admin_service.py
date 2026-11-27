@@ -24,11 +24,13 @@ from app.modules.catalog.models import (
 )
 from app.modules.catalog.repository import CatalogRepository, InjectorFilter, normalize_oem
 from app.modules.catalog.schemas import (
+    AnalogLinkOut,
     InjectorAdminCard,
     InjectorAdminItem,
     InjectorAdminPage,
     InjectorCreate,
     InjectorUpdate,
+    ManufacturerOut,
     MoveDirection,
     VehicleCategoryAdminOut,
 )
@@ -84,6 +86,8 @@ class CatalogAdminService:
             "cash_price_kopecks": injector.cash_price_kopecks,
             "stock": injector.stock,
             "is_new": injector.new_at is not None,
+            "is_analog": injector.is_analog,
+            "analogs_count": injector.analogs_count,
             "vehicle_categories": [
                 {"id": c.id, "name": c.name} for c in injector.vehicle_categories
             ],
@@ -140,6 +144,7 @@ class CatalogAdminService:
             stock=data.stock,
             is_active=data.is_active,
             new_at=datetime.now(UTC) if data.is_new else None,
+            is_analog=data.is_analog,
         )
         injector.engines = await self._engines(data.engines)
         injector.vehicle_categories = await self._vehicle_categories(data.vehicle_category_ids)
@@ -236,6 +241,45 @@ class CatalogAdminService:
                 raise AppError(
                     "Этот производитель не относится к выбранному классу товаров", status_code=422
                 )
+
+    # ----------------------------------------------------------------------------------- аналоги
+    async def list_analogs(self, injector_id: int) -> list[AnalogLinkOut]:
+        """Связанные товары для формы товара (в том числе скрытые): оригиналы первыми."""
+        if await self._repo.get_injector(injector_id, only_active=False) is None:
+            raise NotFoundError("Товар не найден")
+        related = await self._repo.analogs_of(injector_id, only_active=False)
+        return [
+            AnalogLinkOut(
+                id=i.id,
+                oem_number=i.oem_number,
+                title=i.title,
+                manufacturer=ManufacturerOut.model_validate(i.manufacturer),
+                is_analog=i.is_analog,
+                is_active=i.is_active,
+            )
+            for i in related
+        ]
+
+    async def add_analog(self, injector_id: int, other_id: int) -> None:
+        """Связывает два товара как оригинал и аналог. Связь симметрична, повтор безопасен."""
+        if injector_id == other_id:
+            raise AppError("Товар не может быть аналогом самого себя", status_code=422)
+        first = await self._repo.get_injector(injector_id, only_active=False)
+        second = await self._repo.get_injector(other_id, only_active=False)
+        if first is None or second is None:
+            raise NotFoundError("Товар не найден")
+        if first.class_id != second.class_id:
+            raise AppError("Аналогом может быть только товар того же класса", status_code=422)
+        await self._repo.add_analog_pair(injector_id, other_id)
+        await self._session.commit()
+        await self._cache.bump_version()
+        log.info("analog_linked", injector_id=injector_id, other_id=other_id)
+
+    async def remove_analog(self, injector_id: int, other_id: int) -> None:
+        await self._repo.remove_analog_pair(injector_id, other_id)
+        await self._session.commit()
+        await self._cache.bump_version()
+        log.info("analog_unlinked", injector_id=injector_id, other_id=other_id)
 
     async def _engines(self, names: list[str]) -> list[Engine]:
         result: list[Engine] = []

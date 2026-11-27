@@ -83,6 +83,7 @@ async def product_new(
             "cash_price": "",
             "is_active": True,
             "is_new": False,
+            "is_analog": False,
             "vehicle_category_ids": [],
             "type_id": "",
             "condition": "new",
@@ -95,7 +96,11 @@ async def product_new(
 
 @router.get("/products/{injector_id}")
 async def product_edit(
-    request: Request, api: ApiDep, _admin: AdminDep, injector_id: int
+    request: Request,
+    api: ApiDep,
+    _admin: AdminDep,
+    injector_id: int,
+    analog_q: Annotated[str, Query(max_length=64)] = "",
 ) -> Response:
     item = await api.get(f"/admin/catalog/injectors/{injector_id}", auth=True)
     values = {
@@ -116,10 +121,31 @@ async def product_edit(
         "stock": item["stock"],
         "is_active": item["is_active"],
         "is_new": item.get("is_new", False),
+        "is_analog": item.get("is_analog", False),
         "vehicle_category_ids": [str(c["id"]) for c in item.get("vehicle_categories", [])],
         "engines": "\n".join(e["name"] for e in item["engines"]),
     }
     context = await _form_context(api, item["product_class"]["slug"], item=item, values=values)
+    # Аналоги: уже связанные товары и (при поиске по артикулу) кандидаты того же класса, которых ещё нет в связях.
+    linked = await api.get(f"/admin/catalog/injectors/{injector_id}/analogs", auth=True)
+    candidates: list[dict[str, Any]] = []
+    analog_notice = None
+    if analog_q.strip():
+        if len(analog_q.strip()) < 3:
+            analog_notice = "Для поиска введите не менее 3 символов."
+        else:
+            found = await api.get(
+                "/admin/catalog/injectors", auth=True, params={"q": analog_q.strip(), "limit": 10}
+            )
+            taken = {injector_id, *(a["id"] for a in linked)}
+            candidates = [
+                c
+                for c in found["items"]
+                if c["id"] not in taken and c["product_class"]["id"] == item["product_class"]["id"]
+            ]
+    context.update(
+        analogs=linked, analog_q=analog_q, analog_candidates=candidates, analog_notice=analog_notice
+    )
     return render(request, "admin/form.html", context)
 
 
@@ -176,6 +202,7 @@ def _payload(form: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
         "stock": stock,
         "is_active": bool(form["is_active"]),
         "is_new": bool(form["is_new"]),
+        "is_analog": bool(form["is_analog"]),
         "vehicle_category_ids": [int(v) for v in form["vehicle_category_ids"] if str(v).isdigit()],
         "engines": engines,
     }
@@ -234,6 +261,7 @@ def _form(
     stock: str,
     is_active: str | None,
     is_new: str | None,
+    is_analog: str | None,
     vehicle_category_ids: list[str],
     engines: str,
     class_id: str,
@@ -251,6 +279,7 @@ def _form(
         "stock": stock,
         "is_active": is_active is not None,
         "is_new": is_new is not None,
+        "is_analog": is_analog is not None,
         "vehicle_category_ids": vehicle_category_ids,
         "engines": engines,
         "class_id": class_id,
@@ -274,6 +303,7 @@ async def product_create(
     description: Annotated[str, Form()] = "",
     is_active: Annotated[str | None, Form()] = None,
     is_new: Annotated[str | None, Form()] = None,
+    is_analog: Annotated[str | None, Form()] = None,
     vehicle: Annotated[list[str], Form()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
     engines: Annotated[str, Form()] = "",
     class_id: Annotated[str, Form()] = "",
@@ -291,6 +321,7 @@ async def product_create(
         stock,
         is_active,
         is_new,
+        is_analog,
         vehicle,
         engines,
         class_id,
@@ -316,6 +347,7 @@ async def product_update(
     description: Annotated[str, Form()] = "",
     is_active: Annotated[str | None, Form()] = None,
     is_new: Annotated[str | None, Form()] = None,
+    is_analog: Annotated[str | None, Form()] = None,
     vehicle: Annotated[list[str], Form()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
     engines: Annotated[str, Form()] = "",
     class_id: Annotated[str, Form()] = "",
@@ -333,11 +365,36 @@ async def product_update(
         stock,
         is_active,
         is_new,
+        is_analog,
         vehicle,
         engines,
         class_id,
     )
     return await _save(request, api, injector_id, form)
+
+
+@router.post("/products/{injector_id}/analogs/{other_id}")
+async def analog_add(
+    request: Request, api: ApiDep, _admin: AdminDep, injector_id: int, other_id: int
+) -> Response:
+    """Связывает товары как оригинал и аналог (симметрично; повтор безопасен)."""
+    try:
+        await api.post(f"/admin/catalog/injectors/{injector_id}/analogs/{other_id}", auth=True)
+        request.state.session.flash("Аналог добавлен.", "success")
+    except ApiError as exc:
+        if exc.status not in (404, 422):
+            raise
+        request.state.session.flash(exc.detail, "error")
+    return RedirectResponse(f"/admin/products/{injector_id}#analogs", status_code=303)
+
+
+@router.post("/products/{injector_id}/analogs/{other_id}/remove")
+async def analog_remove(
+    request: Request, api: ApiDep, _admin: AdminDep, injector_id: int, other_id: int
+) -> Response:
+    await api.delete(f"/admin/catalog/injectors/{injector_id}/analogs/{other_id}", auth=True)
+    request.state.session.flash("Связь убрана.", "success")
+    return RedirectResponse(f"/admin/products/{injector_id}#analogs", status_code=303)
 
 
 def _product_page(injector_id: int) -> Response:
