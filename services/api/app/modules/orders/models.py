@@ -15,7 +15,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
-from app.modules.orders.state import OrderStatus
+from app.modules.orders.state import OrderStatus, PaymentMethod
 
 
 class Order(Base):
@@ -27,6 +27,15 @@ class Order(Base):
     status: Mapped[OrderStatus] = mapped_column(
         Enum(OrderStatus, name="order_status", values_callable=lambda e: [m.value for m in e]),
         default=OrderStatus.PENDING_PAYMENT,
+    )
+    payment_method: Mapped[PaymentMethod] = mapped_column(
+        Enum(PaymentMethod, name="payment_method", values_callable=lambda e: [m.value for m in e]),
+        default=PaymentMethod.ONLINE,
+        server_default=PaymentMethod.ONLINE.value,
+    )
+    # Кто из администраторов подтвердил получение денег при получении товара (аудит); у онлайн-заказов пусто.
+    confirmed_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), default=None
     )
     total_kopecks: Mapped[int] = mapped_column(BigInteger)
     currency: Mapped[str] = mapped_column(String(3), default="RUB")

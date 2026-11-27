@@ -40,10 +40,20 @@
         <span class="text-slate-600 dark:text-slate-400">Итого</span>
         <span class="text-2xl font-bold">{{ cart["total_kopecks"] | money }}</span>
       </div>
-      <p class="mt-2 text-xs text-slate-500">После оформления товар резервируется, на оплату даётся 60 минут.</p>
       <form method="post" action="/checkout" class="mt-4">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="idem" value="{{ idem }}">
+        <fieldset class="space-y-2">
+          <legend class="label">Способ оплаты</legend>
+          <label class="flex items-start gap-2 text-sm">
+            <input type="radio" name="payment_method" value="online" checked class="mt-1 h-4 w-4">
+            <span><span class="font-medium">Картой онлайн</span><br><span class="text-xs text-slate-500">Товар резервируется, на оплату даётся 60 минут.</span></span>
+          </label>
+          <label class="flex items-start gap-2 text-sm">
+            <input type="radio" name="payment_method" value="cash" class="mt-1 h-4 w-4">
+            <span><span class="font-medium">При получении</span><br><span class="text-xs text-slate-500">Наличными или переводом. Товар хранится несколько дней, менеджер свяжется с вами.</span></span>
+          </label>
+        </fieldset>
         <button class="btn-primary w-full" type="submit" {{ 'disabled' if not cart["can_checkout"] }}>Оформить заказ</button>
       </form>
     </aside>

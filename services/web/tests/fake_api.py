@@ -329,7 +329,8 @@ class FakeApi:
             if not cart:
                 return self._problem(409, "Корзина пуста")
             order_id = str(uuid.uuid5(uuid.NAMESPACE_URL, call.headers["idempotency-key"]))
-            order = self._order(order_id, cart)
+            method = (call.json or {}).get("payment_method", "online")
+            order = self._order(order_id, cart, method)
             self.orders[order_id] = order
             cart.clear()
             return httpx.Response(201, json=order)
@@ -351,6 +352,8 @@ class FakeApi:
             return httpx.Response(200, json=self.orders[found.group(1)])
         if p.startswith("/admin/repair"):
             return self._admin_repair(call, email)
+        if p.startswith("/admin/orders"):
+            return self._admin_orders(call, email)
         if p.startswith(("/admin/catalog", "/admin/content", "/admin/stats")) or (
             m in ("POST", "PUT", "DELETE") and re.match(r"/catalog/injectors/\d+/images", p)
         ):
@@ -379,11 +382,12 @@ class FakeApi:
             "can_checkout": bool(lines),
         }
 
-    def _order(self, order_id: str, cart: dict[int, int]) -> dict[str, Any]:
+    def _order(self, order_id: str, cart: dict[int, int], method: str = "online") -> dict[str, Any]:
         out = self._cart_out(cart)
         return {
             "id": order_id,
             "status": "PENDING_PAYMENT",
+            "payment_method": method,
             "total_kopecks": out["total_kopecks"],
             "currency": "RUB",
             "created_at": "2026-11-10T10:00:00Z",
@@ -401,6 +405,46 @@ class FakeApi:
                 for line in out["items"]
             ],
         }
+
+    def _admin_orders(self, call: Call, email: str) -> httpx.Response:
+        """Раздел «Заказы»: только администратор. Продление и подтверждение оплаты только у заказа при получении."""
+        m, p = call.method, call.path
+        if USERS[email][1] != "admin":
+            return self._problem(403, "Недостаточно прав")
+
+        def admin_view(order: dict[str, Any]) -> dict[str, Any]:
+            return {
+                **order,
+                "status": self.order_status,
+                "paid_at": "2026-11-10T12:00:00Z" if self.order_status == "PAID" else None,
+                "user_id": "44444444-4444-4444-8444-444444444444",
+                "user_email": email,
+                "confirmed_by_email": email if self.order_status == "PAID" else None,
+            }
+
+        if (m, p) == ("GET", "/admin/orders"):
+            wanted = call.params.get("payment_method")
+            items = [
+                admin_view(o)
+                for o in self.orders.values()
+                if not wanted or o["payment_method"] == wanted
+            ]
+            return httpx.Response(200, json={"items": items, "next_cursor": None})
+        found = re.fullmatch(r"/admin/orders/([0-9a-f-]+)(?:/(extend|confirm-payment))?", p)
+        if found is None or found.group(1) not in self.orders:
+            return self._problem(404, "Заказ не найден")
+        order = self.orders[found.group(1)]
+        if m == "GET":
+            return httpx.Response(200, json=admin_view(order))
+        if order["payment_method"] != "cash":
+            return self._problem(409, "Только для заказа с оплатой при получении")
+        if self.order_status != "PENDING_PAYMENT":
+            return self._problem(409, "Заказ уже не ожидает оплаты")
+        if found.group(2) == "confirm-payment":
+            self.order_status = "PAID"
+        elif call.json.get("add_days", 1) > 400:
+            return self._problem(422, "Срок слишком большой")
+        return httpx.Response(200, json=admin_view(order))
 
     def _admin_repair(self, call: Call, email: str) -> httpx.Response:
         """Раздел «Клиенты»: чтение доступно мастеру, изменения только администратору (как в api)."""

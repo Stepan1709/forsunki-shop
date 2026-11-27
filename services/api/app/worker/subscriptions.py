@@ -7,6 +7,7 @@ from app.core.messaging.topology import DelayQueueSpec, QueueSpec
 from app.modules.orders.service import EXPIRE_DELAY_KEY
 from app.modules.payments.gateway import PaymentGateway
 from app.worker.notification_handlers import (
+    make_order_cash_mail_handler,
     make_order_closed_mail_handler,
     make_order_mail_handler,
     make_repair_mail_handler,
@@ -39,6 +40,11 @@ def build_subscriptions(
             "notifications.order_paid",
             "order.paid",
             make_order_mail_handler(settings, mailer, paid=True),
+        ),
+        notification(
+            "notifications.order_cash_created",
+            "order.created",
+            make_order_cash_mail_handler(settings, mailer),
         ),
         notification(
             "notifications.order_expired",

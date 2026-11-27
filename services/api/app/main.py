@@ -14,6 +14,7 @@ from app.modules.catalog.admin_router import router as catalog_admin_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.content.router import admin_router as content_admin_router
 from app.modules.content.router import router as content_router
+from app.modules.orders.router import admin_router as orders_admin_router
 from app.modules.orders.router import router as orders_router
 from app.modules.payments.router import router as payments_router
 from app.modules.repair.router import router as repair_router
@@ -57,6 +58,7 @@ def create_app(
     app.include_router(repair_admin_router)
     app.include_router(cart_router)
     app.include_router(orders_router)
+    app.include_router(orders_admin_router)
     app.include_router(payments_router)
     app.include_router(repair_router)
     if settings.env != "prod":
