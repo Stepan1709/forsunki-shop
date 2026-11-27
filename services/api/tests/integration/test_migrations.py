@@ -136,3 +136,89 @@ def test_existing_image_keys_move_to_injector_images_and_back(tmp_path: Path) ->
         command.downgrade(cfg, "0013")
         restored = asyncio.run(_run(settings, "SELECT id, image_key FROM injectors ORDER BY id"))
         assert restored == [(1, "injectors/1/old.png"), (2, None)]
+
+
+def test_types_and_actuators_move_to_dictionaries_and_back(tmp_path: Path) -> None:
+    """Миграция 0021: enum типа и привода становятся справочниками, данные товаров переносятся и откатываются."""
+    with PostgresContainer(
+        "postgres:16.6-alpine", username="forsunki", password="test-pg", dbname="forsunki"
+    ) as pg:
+        settings = make_settings(
+            tmp_path,
+            postgres_host=pg.get_container_host_ip(),
+            postgres_port=int(pg.get_exposed_port(5432)),
+        )
+        cfg = Config(str(API_ROOT / "alembic.ini"))
+        cfg.attributes["settings"] = settings
+
+        command.upgrade(cfg, "0020")
+        asyncio.run(
+            _run(
+                settings, "INSERT INTO manufacturers (id, name, slug) VALUES (1, 'Bosch', 'bosch')"
+            )
+        )
+        insert = (
+            "INSERT INTO injectors (id, oem_number, oem_normalized, title, description, "
+            "manufacturer_id, type, condition, price_kopecks, stock, actuator, is_active) "
+            "VALUES (:id, :oem, :oem, 'T', '', 1, CAST(:type AS injector_type), 'new', 100, 1, "
+            "CAST(:actuator AS injector_actuator), true)"
+        )
+        asyncio.run(
+            _run(
+                settings,
+                insert,
+                {"id": 1, "oem": "A1", "type": "common_rail", "actuator": "piezo"},
+            )
+        )
+        asyncio.run(
+            _run(
+                settings,
+                insert,
+                {"id": 2, "oem": "A2", "type": "pump_injector", "actuator": None},
+            )
+        )
+
+        command.upgrade(cfg, "0021")
+        rows = asyncio.run(
+            _run(
+                settings,
+                "SELECT i.id, t.slug, a.slug FROM injectors i "
+                "JOIN injector_types t ON t.id = i.type_id "
+                "LEFT JOIN injector_actuators a ON a.id = i.actuator_id ORDER BY i.id",
+            )
+        )
+        assert rows == [(1, "common_rail", "piezo"), (2, "pump_injector", None)]
+        old_columns = asyncio.run(
+            _run(
+                settings,
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = 'injectors' AND column_name IN ('type', 'actuator')",
+            )
+        )
+        assert old_columns == []  # прежние колонки с enum удалены
+
+        # Администратор добавил значения вне исходного набора: при откате тип заменяется, привод очищается.
+        asyncio.run(
+            _run(
+                settings,
+                "INSERT INTO injector_types (name, slug, position) VALUES ('Свой', 'own', 9)",
+            )
+        )
+        asyncio.run(
+            _run(
+                settings,
+                "INSERT INTO injector_actuators (name, slug, position) VALUES ('Свой', 'own', 9)",
+            )
+        )
+        asyncio.run(
+            _run(
+                settings,
+                "UPDATE injectors SET type_id = (SELECT id FROM injector_types WHERE slug = 'own'), "
+                "actuator_id = (SELECT id FROM injector_actuators WHERE slug = 'own') WHERE id = 1",
+            )
+        )
+        command.downgrade(cfg, "0020")
+        restored = asyncio.run(
+            _run(settings, "SELECT id, type::text, actuator::text FROM injectors ORDER BY id")
+        )
+        assert restored == [(1, "common_rail", None), (2, "pump_injector", None)]

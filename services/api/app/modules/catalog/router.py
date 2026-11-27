@@ -7,9 +7,10 @@ from app.core.deps import get_cache, get_session, get_settings, get_storage
 from app.core.storage import ImageStorage
 from app.modules.catalog.admin_router import get_admin_service
 from app.modules.catalog.admin_service import CatalogAdminService
-from app.modules.catalog.models import InjectorActuator, InjectorCondition, InjectorType
+from app.modules.catalog.models import InjectorCondition
 from app.modules.catalog.repository import MIN_SEARCH_LENGTH, InjectorFilter
 from app.modules.catalog.schemas import (
+    DictionaryItemOut,
     ImageOrderIn,
     InjectorAdminCard,
     InjectorCard,
@@ -46,6 +47,22 @@ async def manufacturers(
     return await service.list_manufacturers()
 
 
+@router.get("/types", response_model=list[DictionaryItemOut])
+async def injector_types(
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[DictionaryItemOut]:
+    """Типы форсунок для фильтра и формы (по порядку списка)."""
+    return await service.list_types()
+
+
+@router.get("/actuators", response_model=list[DictionaryItemOut])
+async def injector_actuators(
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[DictionaryItemOut]:
+    """Приводы клапана для фильтра и формы (по порядку списка)."""
+    return await service.list_actuators()
+
+
 @router.get("/vehicle-categories", response_model=list[VehicleCategoryOut])
 async def vehicle_categories(
     service: CatalogService = Depends(get_catalog_service),
@@ -58,11 +75,11 @@ async def vehicle_categories(
 async def list_injectors(
     response: Response,
     manufacturer: str | None = Query(None, description="slug производителя, например bosch"),
-    type_: InjectorType | None = Query(None, alias="type"),
-    condition: InjectorCondition | None = None,
-    actuator: InjectorActuator | None = Query(
-        None, description="привод: electromagnetic или piezo"
+    type_: str | None = Query(
+        None, alias="type", max_length=100, description="slug типа, например common_rail"
     ),
+    condition: InjectorCondition | None = None,
+    actuator: str | None = Query(None, max_length=100, description="slug привода, например piezo"),
     vehicle: list[int] = Query(
         default_factory=list,
         description="id типов техники (можно несколько: подходит любой из них)",

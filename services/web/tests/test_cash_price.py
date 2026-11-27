@@ -18,7 +18,7 @@ def _form(**overrides: str) -> dict[str, str]:
         "oem_number": "0 445 110 999",
         "title": "Форсунка тестовая",
         "manufacturer_id": "1",
-        "type": "common_rail",
+        "type_id": "1",
         "condition": "new",
         "price": "45000",
         "cash_price": "43000",

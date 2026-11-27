@@ -100,6 +100,8 @@ async def shop_list(
     manufacturers = await api.get("/catalog/manufacturers")
     context.update(
         manufacturers=manufacturers,
+        types=await api.get("/catalog/types"),
+        actuators=await api.get("/catalog/actuators"),
         vehicle_categories=await _vehicle_categories(api),
         values={**filters, "q": q, "vehicle": vehicle},
     )

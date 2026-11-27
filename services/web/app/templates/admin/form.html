@@ -29,9 +29,10 @@
       </div>
       <div>
         <label class="label" for="type">Тип *</label>
-        <select id="type" name="type" class="input">
-          {% for key, label in type_labels.items() %}<option value="{{ key }}" {{ 'selected' if values.type == key }}>{{ label }}</option>{% endfor %}
+        <select id="type" name="type_id" class="input" required>
+          {% for t in types %}<option value="{{ t.id }}" {{ 'selected' if values.type_id|string == t.id|string }}>{{ t.name }}</option>{% endfor %}
         </select>
+        {% if form_errors.type_id %}<p class="field-error">{{ form_errors.type_id }}</p>{% endif %}
       </div>
       <div>
         <label class="label" for="condition">Состояние *</label>
@@ -41,9 +42,9 @@
       </div>
       <div>
         <label class="label" for="actuator">Привод</label>
-        <select id="actuator" name="actuator" class="input">
+        <select id="actuator" name="actuator_id" class="input">
           <option value="">Не указан</option>
-          {% for key, label in actuator_labels.items() %}<option value="{{ key }}" {{ 'selected' if values.actuator == key }}>{{ label }}</option>{% endfor %}
+          {% for a in actuators %}<option value="{{ a.id }}" {{ 'selected' if values.actuator_id|string == a.id|string }}>{{ a.name }}</option>{% endfor %}
         </select>
       </div>
       <div>

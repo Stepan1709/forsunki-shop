@@ -27,7 +27,7 @@
         {% if user and user.is_admin %}<a href="/admin/products" class="hover:text-brand-600">Товары</a>{% endif %}
         {% if user and user.is_admin %}<a href="/admin/about" class="hover:text-brand-600">Тексты</a>{% endif %}
         {% if user and user.is_admin %}<a href="/admin/stats" class="hover:text-brand-600">Статистика</a>{% endif %}
-        {% if user and user.is_admin %}<a href="/admin/categories" class="hover:text-brand-600">Типы техники</a>{% endif %}
+        {% if user and user.is_admin %}<a href="/admin/extensions" class="hover:text-brand-600">Расширение</a>{% endif %}
       </nav>
       <div class="hidden items-center gap-3 md:flex">
         {% if user %}
@@ -56,7 +56,7 @@
         <a href="/about">О нас</a>
         {% if user %}
           {% if user.is_staff %}<a href="/admin/repair">Клиенты</a>{% endif %}
-          {% if user.is_admin %}<a href="/admin/orders">Заказы</a><a href="/admin/products">Товары</a><a href="/admin/about">Тексты</a><a href="/admin/stats">Статистика</a><a href="/admin/categories">Типы техники</a>{% endif %}
+          {% if user.is_admin %}<a href="/admin/orders">Заказы</a><a href="/admin/products">Товары</a><a href="/admin/about">Тексты</a><a href="/admin/stats">Статистика</a><a href="/admin/extensions">Расширение</a>{% endif %}
           <a href="/cart">Корзина</a>
           <a href="/profile">Профиль</a>
           <form method="post" action="/logout">
