@@ -6,7 +6,7 @@ import pytest
 from tests.conftest import csrf_of
 from tests.fake_api import FakeApi
 
-KEYS = ["manufacturers", "types", "actuators"]
+KEYS = ["classes", "manufacturers", "types", "actuators"]
 
 
 async def _token(admin: httpx.AsyncClient) -> str:
@@ -36,7 +36,7 @@ async def test_vehicle_categories_page_links_back_to_hub(admin: httpx.AsyncClien
 @pytest.mark.parametrize("key", KEYS)
 async def test_dictionary_page_lists_values_with_counts(admin: httpx.AsyncClient, key: str) -> None:
     page = (await admin.get(f"/admin/extensions/{key}")).text
-    assert "Товаров:" in page
+    assert "Товаров" in page
     assert f'action="/admin/extensions/{key}"' in page  # форма добавления
     assert f'action="/admin/extensions/{key}/1/delete"' in page
 

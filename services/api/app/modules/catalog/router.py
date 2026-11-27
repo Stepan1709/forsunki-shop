@@ -40,27 +40,39 @@ def _cache_header(response: Response, hit: bool) -> None:
     response.headers["X-Cache"] = "HIT" if hit else "MISS"
 
 
+@router.get("/classes", response_model=list[DictionaryItemOut])
+async def product_classes(
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[DictionaryItemOut]:
+    """Классы товаров (форсунки, ТНВД...) по порядку списка."""
+    return await service.list_classes()
+
+
 @router.get("/manufacturers", response_model=list[ManufacturerOut])
 async def manufacturers(
+    class_: str | None = Query(None, alias="class", max_length=100, description="slug класса"),
     service: CatalogService = Depends(get_catalog_service),
 ) -> list[ManufacturerOut]:
-    return await service.list_manufacturers()
+    """Производители; с `class` только те, что относятся к классу."""
+    return await service.list_manufacturers(class_)
 
 
 @router.get("/types", response_model=list[DictionaryItemOut])
 async def injector_types(
+    class_: str | None = Query(None, alias="class", max_length=100, description="slug класса"),
     service: CatalogService = Depends(get_catalog_service),
 ) -> list[DictionaryItemOut]:
-    """Типы форсунок для фильтра и формы (по порядку списка)."""
-    return await service.list_types()
+    """Типы для фильтра и формы (по порядку списка); с `class` только типы этого класса."""
+    return await service.list_types(class_)
 
 
 @router.get("/actuators", response_model=list[DictionaryItemOut])
 async def injector_actuators(
+    class_: str | None = Query(None, alias="class", max_length=100, description="slug класса"),
     service: CatalogService = Depends(get_catalog_service),
 ) -> list[DictionaryItemOut]:
-    """Приводы клапана для фильтра и формы (по порядку списка)."""
-    return await service.list_actuators()
+    """Приводы клапана для фильтра и формы (по порядку списка); с `class` только этого класса."""
+    return await service.list_actuators(class_)
 
 
 @router.get("/vehicle-categories", response_model=list[VehicleCategoryOut])
@@ -74,6 +86,9 @@ async def vehicle_categories(
 @router.get("/injectors", response_model=InjectorPage)
 async def list_injectors(
     response: Response,
+    class_: str | None = Query(
+        None, alias="class", max_length=100, description="slug класса товаров"
+    ),
     manufacturer: str | None = Query(None, description="slug производителя, например bosch"),
     type_: str | None = Query(
         None, alias="type", max_length=100, description="slug типа, например common_rail"
@@ -92,6 +107,7 @@ async def list_injectors(
     service: CatalogService = Depends(get_catalog_service),
 ) -> InjectorPage:
     flt = InjectorFilter(
+        product_class=class_,
         manufacturer=manufacturer,
         type=type_,
         condition=condition,
@@ -106,10 +122,12 @@ async def list_injectors(
 
 @router.get("/new", response_model=list[InjectorListItem])
 async def new_injectors(
-    response: Response, service: CatalogService = Depends(get_catalog_service)
+    response: Response,
+    class_: str | None = Query(None, alias="class", max_length=100, description="slug класса"),
+    service: CatalogService = Depends(get_catalog_service),
 ) -> list[InjectorListItem]:
-    """Новинки (до 8), недавно отмеченные первыми; только активные товары."""
-    items, hit = await service.list_new()
+    """Новинки (до 8), недавно отмеченные первыми; только активные товары (с `class` одного класса)."""
+    items, hit = await service.list_new(class_)
     _cache_header(response, hit)
     return items
 
