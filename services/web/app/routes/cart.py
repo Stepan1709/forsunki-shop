@@ -116,7 +116,11 @@ async def cart_remove(request: Request, api: ApiDep, _user: UserDep, injector_id
 
 @router.post("/checkout")
 async def checkout(
-    request: Request, api: ApiDep, _user: UserDep, idem: Annotated[str, Form()] = ""
+    request: Request,
+    api: ApiDep,
+    _user: UserDep,
+    idem: Annotated[str, Form()] = "",
+    payment_method: Annotated[str, Form()] = "online",
 ) -> Response:
     """Оформление заказа. Ключ идемпотентности создан при показе корзины: двойной клик даёт один заказ."""
     try:
@@ -124,7 +128,9 @@ async def checkout(
     except ValueError:
         key = str(uuid.uuid4())
     try:
-        order = await api.post("/orders", auth=True, headers={"Idempotency-Key": key})
+        # Онлайн-заказ уходит без тела, как раньше; «при получении» передаёт способ оплаты явно.
+        body = {"json": {"payment_method": "cash"}} if payment_method == "cash" else {}
+        order = await api.post("/orders", auth=True, headers={"Idempotency-Key": key}, **body)
     except ApiError as exc:
         if exc.status not in (409, 422):
             raise

@@ -15,7 +15,7 @@
     <a href="/orders/{{ o.id }}" class="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-slate-50 dark:hover:bg-slate-700/40">
       <div>
         <div class="font-semibold">№ {{ o.id[:8] | upper }}</div>
-        <div class="text-xs text-slate-500">{{ o.created_at | dt }} · {{ o["items"] | length }} поз.</div>
+        <div class="text-xs text-slate-500">{{ o.created_at | dt }} · {{ o["items"] | length }} поз.{% if o.payment_method == 'cash' %} · при получении{% endif %}</div>
       </div>
       <div class="flex items-center gap-4">
         <span class="badge

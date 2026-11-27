@@ -5,6 +5,7 @@
 """
 
 import uuid
+from datetime import datetime
 from email.message import EmailMessage
 from pathlib import Path
 
@@ -79,6 +80,19 @@ class NotificationService:
             user_id, order_id, total_kopecks, "order_paid", "Заказ № {number} оплачен"
         )
 
+    async def order_cash_accepted(
+        self, user_id: uuid.UUID, order_id: uuid.UUID, total_kopecks: int, expires_at: datetime
+    ) -> None:
+        """Заказ с оплатой при получении принят: менеджер свяжется с клиентом, заказ действует до даты."""
+        await self._order_mail(
+            user_id,
+            order_id,
+            total_kopecks,
+            "order_cash_accepted",
+            "Заказ № {number} принят",
+            deadline=expires_at.strftime("%d.%m.%Y"),
+        )
+
     async def order_expired(
         self, user_id: uuid.UUID, order_id: uuid.UUID, total_kopecks: int
     ) -> None:
@@ -111,6 +125,7 @@ class NotificationService:
         total_kopecks: int,
         template: str,
         subject: str,
+        **extra: object,
     ) -> None:
         user = await UserRepository(self._session).get_by_id(user_id)
         if user is None:
@@ -126,6 +141,7 @@ class NotificationService:
                 number=number,
                 order_id=str(order_id),
                 total=format_money(total_kopecks),
+                **extra,
             )
         )
 

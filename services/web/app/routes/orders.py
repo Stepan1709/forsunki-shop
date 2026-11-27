@@ -31,7 +31,8 @@ async def profile(request: Request, api: ApiDep, user: UserDep, cursor: str = ""
 async def _status_context(api: ApiDep, order_id: uuid.UUID) -> dict[str, object]:
     order = await api.get(f"/orders/{order_id}", auth=True)
     payment: dict[str, object] | None = None
-    if order["status"] == "PENDING_PAYMENT":
+    # У заказа с оплатой при получении платежа у провайдера нет: его не запрашиваем и не ждём.
+    if order["status"] == "PENDING_PAYMENT" and order["payment_method"] == "online":
         try:
             payment = await api.get(f"/orders/{order_id}/payment", auth=True)
         except ApiError as exc:
