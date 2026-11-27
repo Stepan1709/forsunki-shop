@@ -21,6 +21,14 @@ class OrderStatus(enum.StrEnum):
     EXPIRED = "EXPIRED"
 
 
+class PaymentMethod(enum.StrEnum):
+    """Как клиент платит. Онлайн: через платёжный сервис (заказ живёт `order_payment_ttl_minutes`).
+    Наличными или переводом при получении: платежа у провайдера нет, срок заказа в днях, оплату подтверждает админ."""
+
+    ONLINE = "online"
+    CASH = "cash"
+
+
 # Единственное место, где записано, какие переходы допустимы.
 TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
     OrderStatus.PENDING_PAYMENT: frozenset(

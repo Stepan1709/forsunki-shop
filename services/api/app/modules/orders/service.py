@@ -17,12 +17,19 @@ from app.modules.cart.repository import CartRepository
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.orders.models import Order, OrderItem
 from app.modules.orders.repository import OrderRepository
-from app.modules.orders.schemas import OrderOut, OrderPage
+from app.modules.orders.schemas import (
+    AdminOrderOut,
+    AdminOrderPage,
+    ExtendIn,
+    OrderOut,
+    OrderPage,
+)
 from app.modules.orders.state import (
     EVENT_FOR_STATUS,
     STOCK_RELEASING,
     InvalidTransitionError,
     OrderStatus,
+    PaymentMethod,
     sources_for,
 )
 
@@ -53,6 +60,8 @@ def _event_payload(order: Order, *, with_items: bool = False) -> dict[str, Any]:
         "status": order.status.value,
         "total_kopecks": order.total_kopecks,
         "currency": order.currency,
+        "payment_method": order.payment_method.value,
+        "expires_at": order.expires_at.isoformat(),
     }
     if with_items:
         payload["items"] = [
@@ -71,16 +80,25 @@ class OrderService:
         self._catalog = CatalogRepository(session)
 
     # ------------------------------------------------------------------------------------ оформление
-    async def checkout(self, user_id: uuid.UUID, key: str) -> IdempotentResult:
+    async def checkout(
+        self, user_id: uuid.UUID, key: str, method: PaymentMethod = PaymentMethod.ONLINE
+    ) -> IdempotentResult:
+        # Онлайн-заказ считает отпечаток как раньше (старые ключи остаются валидными); способ «при получении»
+        # входит в отпечаток, поэтому тот же ключ с другим способом оплаты даёт ошибку, а не чужой заказ.
+        parts: tuple[object, ...] = ("POST", "/orders", user_id)
+        if method is not PaymentMethod.ONLINE:
+            parts += (method.value,)
         return await run_idempotent(
             self._session,
             user_id=user_id,
             key=key,
-            request_hash=fingerprint("POST", "/orders", user_id),
-            operation=lambda: self._create_order(user_id),
+            request_hash=fingerprint(*parts),
+            operation=lambda: self._create_order(user_id, method),
         )
 
-    async def _create_order(self, user_id: uuid.UUID) -> tuple[int, dict[str, Any]]:
+    async def _create_order(
+        self, user_id: uuid.UUID, method: PaymentMethod
+    ) -> tuple[int, dict[str, Any]]:
         """Всё в одной транзакции: резерв, заказ, очистка корзины, событие. Любая ошибка откатывает всё."""
         lines = await self._cart.lines(user_id)
         if not lines:
@@ -106,14 +124,21 @@ class OrderService:
             )
 
         now = datetime.now(UTC)
+        # Срок: онлайн это минуты на оплату, при получении это дни (менеджер связывается с клиентом).
+        lifetime = (
+            timedelta(days=self._settings.order_cash_ttl_days)
+            if method is PaymentMethod.CASH
+            else timedelta(minutes=self._settings.order_payment_ttl_minutes)
+        )
         order = Order(
             user_id=user_id,
+            payment_method=method,
             status=OrderStatus.PENDING_PAYMENT,
             total_kopecks=sum(i.unit_price_kopecks * i.quantity for i in items),
             currency="RUB",
             created_at=now,
             updated_at=now,
-            expires_at=now + timedelta(minutes=self._settings.order_payment_ttl_minutes),
+            expires_at=now + lifetime,
             items=items,
         )
         self._orders.add(order)
@@ -121,7 +146,10 @@ class OrderService:
         await self._events.publish("order.created", _event_payload(order, with_items=True))
         # Отложенное истечение: событие попадёт в очередь с TTL (см. worker), по истечении срока оплаты вернётся
         # как order.expire, и неоплаченный заказ будет закрыт, а товар возвращён на склад.
-        await self._events.publish(EXPIRE_DELAY_KEY, {"order_id": str(order.id)})
+        # Для оплаты при получении отложенного сообщения нет: срок в днях и его можно продлить, поэтому заказ закрывает
+        # страховочный обход (sweeper) по текущему expires_at из БД.
+        if method is PaymentMethod.ONLINE:
+            await self._events.publish(EXPIRE_DELAY_KEY, {"order_id": str(order.id)})
         await self._cart.clear(user_id)
         await self._session.flush()
         log.info("order_created", order_id=str(order.id), user_id=str(user_id))
@@ -200,6 +228,15 @@ class OrderService:
 
         Заказ мог уже быть оплачен, отменён или закрыт: это не ошибка, истечение просто ничего не делает.
         """
+        order = await self._orders.get(order_id)
+        if (
+            order is not None
+            and order.payment_method is PaymentMethod.CASH
+            and order.expires_at > datetime.now(UTC)
+        ):
+            # Срок заказа с оплатой при получении продлили: преждевременное истечение не выполняем.
+            log.info("order_expiry_postponed", order_id=str(order_id))
+            return False
         try:
             changed = await self.change_status(order_id, OrderStatus.EXPIRED)
         except InvalidTransitionError as exc:
@@ -215,3 +252,89 @@ class OrderService:
         return await self._orders.expired_pending_ids(
             datetime.now(UTC) - timedelta(seconds=grace_seconds), limit
         )
+
+    # ------------------------------------------------------------------------------------ администратор
+    async def admin_list(
+        self,
+        cursor: str | None,
+        limit: int,
+        *,
+        status: OrderStatus | None,
+        method: PaymentMethod | None,
+    ) -> AdminOrderPage:
+        after = decode_cursor(cursor) if cursor else None
+        rows = await self._orders.list_admin(after, limit + 1, status=status, method=method)
+        page = rows[:limit]
+        next_cursor = (
+            encode_cursor(page[-1][0].created_at, page[-1][0].id) if len(rows) > limit else None
+        )
+        return AdminOrderPage(items=[_admin_out(*row) for row in page], next_cursor=next_cursor)
+
+    async def admin_get(self, order_id: uuid.UUID) -> AdminOrderOut:
+        row = await self._orders.get_admin(order_id)
+        if row is None:
+            raise NotFoundError("Заказ не найден")
+        return _admin_out(*row)
+
+    async def extend(self, order_id: uuid.UUID, payload: ExtendIn) -> AdminOrderOut:
+        """Продлевает срок заказа с оплатой при получении: на N дней от текущего срока или до даты."""
+        order = await self._orders.get(order_id)
+        if order is None:
+            raise NotFoundError("Заказ не найден")
+        if order.payment_method is not PaymentMethod.CASH:
+            raise ConflictError("Срок можно менять только у заказа с оплатой при получении")
+        now = datetime.now(UTC)
+        if payload.until is not None:
+            target = payload.until if payload.until.tzinfo else payload.until.replace(tzinfo=UTC)
+        elif payload.add_days is not None:
+            target = order.expires_at + timedelta(days=payload.add_days)
+        else:  # валидатор ExtendIn этого не допускает; ветка нужна для типов
+            raise AppError("Укажите add_days или until", status_code=422)
+        limit = order.created_at + timedelta(days=self._settings.order_cash_max_days)
+        if target <= now:
+            raise AppError("Срок должен быть в будущем", status_code=422)
+        if target > limit:
+            raise AppError(
+                f"Срок не может быть позже {self._settings.order_cash_max_days} дней от создания заказа",
+                status_code=422,
+            )
+        if not await self._orders.extend_expiry(order_id, target, now):
+            raise ConflictError("Заказ уже не ожидает оплаты")
+        await self._session.commit()
+        log.info("order_extended", order_id=str(order_id), expires_at=target.isoformat())
+        return await self.admin_get(order_id)
+
+    async def confirm_cash_payment(self, order_id: uuid.UUID, admin_id: uuid.UUID) -> AdminOrderOut:
+        """Администратор подтверждает, что деньги получены при передаче товара. Заказ становится PAID."""
+        order = await self._orders.get(order_id)
+        if order is None:
+            raise NotFoundError("Заказ не найден")
+        if order.payment_method is not PaymentMethod.CASH:
+            raise ConflictError("Вручную подтверждается только оплата при получении")
+        now = datetime.now(UTC)
+        # Условный UPDATE: оплачен ровно один раз, а закрытый заказ (истёк, отменён) оплатить нельзя (409).
+        if await self._orders.transition(
+            order_id,
+            sources_for(OrderStatus.PAID),
+            OrderStatus.PAID,
+            now,
+            {"confirmed_by_id": admin_id},
+        ):
+            refreshed = await self._orders.get(order_id)
+            if refreshed is not None:
+                await self._events.publish("order.paid", _event_payload(refreshed))
+            log.info("order_cash_confirmed", order_id=str(order_id), admin_id=str(admin_id))
+        elif order.status is not OrderStatus.PAID:
+            raise InvalidTransitionError(order.status, OrderStatus.PAID)
+        await self._session.commit()
+        return await self.admin_get(order_id)
+
+
+def _admin_out(order: Order, user_email: str, confirmed_by_email: str | None) -> AdminOrderOut:
+    base = OrderOut.model_validate(order).model_dump()
+    return AdminOrderOut(
+        **base,
+        user_id=order.user_id,
+        user_email=user_email,
+        confirmed_by_email=confirmed_by_email,
+    )
