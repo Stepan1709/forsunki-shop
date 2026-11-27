@@ -58,6 +58,7 @@ async def product_new(request: Request, api: ApiDep, _admin: AdminDep) -> Respon
         values={
             "stock": "0",
             "price": "",
+            "cash_price": "",
             "is_active": True,
             "is_new": False,
             "vehicle_category_ids": [],
@@ -82,6 +83,11 @@ async def product_edit(
         "condition": item["condition"],
         "actuator": item.get("actuator") or "",
         "price": f"{item['price_kopecks'] / 100:.2f}",
+        "cash_price": (
+            f"{item['cash_price_kopecks'] / 100:.2f}"
+            if item.get("cash_price_kopecks") is not None
+            else ""
+        ),
         "stock": item["stock"],
         "is_active": item["is_active"],
         "is_new": item.get("is_new", False),
@@ -97,6 +103,15 @@ def _payload(form: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
     price = parse_rubles(str(form["price"]))
     if price is None:
         errors["price"] = "Введите цену в рублях, например 45000 или 45000,50"
+    # Цена при получении необязательна: пусто значит «отдельной цены нет» (при правке это очищает её).
+    cash_price: int | None = None
+    cash_raw = str(form.get("cash_price", "")).strip()
+    if cash_raw:
+        cash_price = parse_rubles(cash_raw)
+        if cash_price is None:
+            errors["cash_price"] = "Введите цену в рублях или оставьте поле пустым"
+        elif price is not None and cash_price > price:
+            errors["cash_price"] = "Цена при получении не может быть выше обычной"
     try:
         stock = int(str(form["stock"]))
         if stock < 0:
@@ -120,6 +135,7 @@ def _payload(form: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
         "actuator": form["actuator"]
         or None,  # пустой выбор = «не указан»; при правке null очищает привод
         "price_kopecks": price if price is not None else 0,
+        "cash_price_kopecks": cash_price,
         "stock": stock,
         "is_active": bool(form["is_active"]),
         "is_new": bool(form["is_new"]),
@@ -169,6 +185,7 @@ def _form(
     condition: str,
     actuator: str,
     price: str,
+    cash_price: str,
     stock: str,
     is_active: str | None,
     is_new: str | None,
@@ -184,6 +201,7 @@ def _form(
         "condition": condition,
         "actuator": actuator,
         "price": price,
+        "cash_price": cash_price,
         "stock": stock,
         "is_active": is_active is not None,
         "is_new": is_new is not None,
@@ -204,6 +222,7 @@ async def product_create(
     condition: Annotated[str, Form()],
     price: Annotated[str, Form()],
     stock: Annotated[str, Form()],
+    cash_price: Annotated[str, Form()] = "",
     actuator: Annotated[str, Form()] = "",
     description: Annotated[str, Form()] = "",
     is_active: Annotated[str | None, Form()] = None,
@@ -220,6 +239,7 @@ async def product_create(
         condition,
         actuator,
         price,
+        cash_price,
         stock,
         is_active,
         is_new,
@@ -242,6 +262,7 @@ async def product_update(
     condition: Annotated[str, Form()],
     price: Annotated[str, Form()],
     stock: Annotated[str, Form()],
+    cash_price: Annotated[str, Form()] = "",
     actuator: Annotated[str, Form()] = "",
     description: Annotated[str, Form()] = "",
     is_active: Annotated[str | None, Form()] = None,
@@ -258,6 +279,7 @@ async def product_update(
         condition,
         actuator,
         price,
+        cash_price,
         stock,
         is_active,
         is_new,

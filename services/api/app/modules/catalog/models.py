@@ -162,6 +162,9 @@ class Injector(Base):
     )
     # Деньги только целыми копейками: float даёт ошибки округления (0.1 + 0.2 != 0.3).
     price_kopecks: Mapped[int] = mapped_column(Integer)
+    # Цена при оплате при получении (наличными или переводом): ниже обычной, потому что нет комиссии эквайринга.
+    # NULL: отдельной цены нет, при любом способе оплаты платят обычную. Администратор вводит обе цены вручную.
+    cash_price_kopecks: Mapped[int | None] = mapped_column(Integer, default=None)
     stock: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
     # Когда админ отметил товар как новинку; NULL значит «не новинка». Время нужно для порядка в блоке «Новинки»:
@@ -196,6 +199,11 @@ class Injector(Base):
         # Защита на уровне БД: даже ошибка в коде не запишет отрицательный остаток или цену.
         CheckConstraint("stock >= 0", name="stock_non_negative"),
         CheckConstraint("price_kopecks >= 0", name="price_non_negative"),
+        # Цена за наличные не выше обычной: иначе «скидка» работала бы наоборот.
+        CheckConstraint(
+            "cash_price_kopecks IS NULL OR (cash_price_kopecks >= 0 AND cash_price_kopecks <= price_kopecks)",
+            name="cash_price_valid",
+        ),
         Index("ix_injectors_manufacturer_id", "manufacturer_id"),
         Index("ix_injectors_type", "type"),
         Index("ix_injectors_condition", "condition"),

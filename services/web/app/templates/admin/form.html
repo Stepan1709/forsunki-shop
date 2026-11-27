@@ -52,6 +52,12 @@
         {% if form_errors.price or form_errors.price_kopecks %}<p class="field-error">{{ form_errors.price or form_errors.price_kopecks }}</p>{% endif %}
       </div>
       <div>
+        <label class="label" for="cash_price">Цена при получении, ₽</label>
+        <input id="cash_price" name="cash_price" inputmode="decimal" class="input" value="{{ values.cash_price }}" placeholder="пусто: отдельной цены нет">
+        <p class="mt-1 text-xs text-slate-500">Для оплаты наличными или переводом при получении, не выше обычной цены (без комиссии эквайринга).</p>
+        {% if form_errors.cash_price or form_errors.cash_price_kopecks %}<p class="field-error">{{ form_errors.cash_price or form_errors.cash_price_kopecks }}</p>{% endif %}
+      </div>
+      <div>
         <label class="label" for="stock">Остаток, шт. *</label>
         <input id="stock" name="stock" type="number" min="0" class="input" required value="{{ values.stock }}">
         {% if form_errors.stock %}<p class="field-error">{{ form_errors.stock }}</p>{% endif %}

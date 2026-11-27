@@ -43,6 +43,7 @@ class StockSnapshot:
     oem_number: str
     title: str
     price_kopecks: int
+    cash_price_kopecks: int | None = None
 
 
 class CatalogRepository:
@@ -145,13 +146,21 @@ class CatalogRepository:
                 Injector.stock >= quantity,
             )
             .values(stock=Injector.stock - quantity)
-            .returning(Injector.oem_number, Injector.title, Injector.price_kopecks)
+            .returning(
+                Injector.oem_number,
+                Injector.title,
+                Injector.price_kopecks,
+                Injector.cash_price_kopecks,
+            )
         )
         row = result.one_or_none()
         if row is None:
             return None
         return StockSnapshot(
-            oem_number=row.oem_number, title=row.title, price_kopecks=row.price_kopecks
+            oem_number=row.oem_number,
+            title=row.title,
+            price_kopecks=row.price_kopecks,
+            cash_price_kopecks=row.cash_price_kopecks,
         )
 
     async def release_stock(self, injector_id: int, quantity: int) -> None:
