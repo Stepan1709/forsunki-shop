@@ -16,7 +16,7 @@ from app.core.events import EventSink
 from app.core.messaging.errors import PermanentError, TemporaryError
 from app.modules.orders.repository import OrderRepository
 from app.modules.orders.service import OrderService
-from app.modules.orders.state import InvalidTransitionError, OrderStatus
+from app.modules.orders.state import InvalidTransitionError, OrderStatus, PaymentMethod
 from app.modules.payments.gateway import (
     InvalidSignatureError,
     MalformedEventError,
@@ -67,6 +67,10 @@ class PaymentService:
         order = await self._order_repo.get(order_id)
         if order is None:
             raise PermanentError(f"заказ {order_id} не найден")
+        if order.payment_method is PaymentMethod.CASH:
+            # Оплата при получении: у провайдера платежа нет, деньги принимает менеджер при передаче товара.
+            log.info("payment_skipped_cash_order", order_id=str(order_id))
+            return None
         if order.status != OrderStatus.PENDING_PAYMENT:
             # Заказ успели отменить или он истёк, пока событие ждало в очереди: платить уже нечего.
             log.info(
