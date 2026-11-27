@@ -9,8 +9,9 @@ from app.modules.catalog.dictionaries import slugify
 from tests.integration.test_catalog_admin import new_injector
 
 ADMIN = "/admin/catalog"
-DICTIONARIES = ["manufacturers", "types", "actuators"]
+DICTIONARIES = ["classes", "manufacturers", "types", "actuators"]
 PUBLIC = {
+    "classes": "/catalog/classes",
     "manufacturers": "/catalog/manufacturers",
     "types": "/catalog/types",
     "actuators": "/catalog/actuators",
@@ -20,7 +21,8 @@ PUBLIC = {
 async def items(
     client: httpx.AsyncClient, headers: dict[str, str], key: str
 ) -> list[dict[str, Any]]:
-    response = await client.get(f"{ADMIN}/{key}", headers=headers)
+    # Класс 1 это «Форсунки»: типы, приводы и производители смотрим в его пределах.
+    response = await client.get(f"{ADMIN}/{key}", params={"class_id": 1}, headers=headers)
     assert response.status_code == 200, response.text
     body: list[dict[str, Any]] = response.json()
     return body
@@ -29,7 +31,7 @@ async def items(
 async def add(
     client: httpx.AsyncClient, headers: dict[str, str], key: str, name: str
 ) -> httpx.Response:
-    return await client.post(f"{ADMIN}/{key}", json={"name": name}, headers=headers)
+    return await client.post(f"{ADMIN}/{key}", json={"name": name, "class_id": 1}, headers=headers)
 
 
 # ------------------------------------------------------------------------------------ slug

@@ -199,8 +199,8 @@ def test_random_order_lifecycle_keeps_stock_and_statuses_consistent(
                 await conn.execute(
                     text(
                         "INSERT INTO injectors (oem_number, oem_normalized, title, description,"
-                        " manufacturer_id, type_id, condition, price_kopecks, stock) VALUES"
-                        " (:o, :o, 'T', '', 1, 1, 'new', 100000, :s)"
+                        " manufacturer_id, class_id, type_id, condition, price_kopecks, stock) VALUES"
+                        " (:o, :o, 'T', '', 1, 1, 1, 'new', 100000, :s)"
                     ).bindparams(o=f"OEM{n}", s=initial)
                 )
         async with app.state.resources.session_factory() as session:

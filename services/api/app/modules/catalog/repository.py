@@ -13,7 +13,9 @@ from app.modules.catalog.models import (
     InjectorCondition,
     InjectorType,
     Manufacturer,
+    ProductClass,
     VehicleCategory,
+    class_manufacturers,
 )
 
 _NON_ALNUM = re.compile(r"[^0-9A-Za-z]")
@@ -27,6 +29,7 @@ def normalize_oem(value: str) -> str:
 
 @dataclass(frozen=True)
 class InjectorFilter:
+    product_class: str | None = None  # slug класса товаров
     manufacturer: str | None = None  # slug производителя
     type: str | None = None  # slug типа форсунки
     condition: InjectorCondition | None = None
@@ -57,6 +60,13 @@ class CatalogRepository:
         if not flt.include_inactive:
             stmt = stmt.where(Injector.is_active.is_(True))
 
+        if flt.product_class:
+            stmt = stmt.where(
+                Injector.class_id
+                == select(ProductClass.id)
+                .where(ProductClass.slug == flt.product_class)
+                .scalar_subquery()
+            )
         if flt.manufacturer:
             stmt = stmt.where(
                 Injector.manufacturer_id
@@ -109,14 +119,17 @@ class CatalogRepository:
         # Короткий запрос ничего не находит: возвращаем заведомо ложное условие, а не весь каталог.
         return or_(*conditions) if conditions else Injector.id < 0
 
-    async def list_new(self, limit: int) -> list[Injector]:
-        """Новинки: активные товары с отметкой, недавно отмеченные первыми."""
-        stmt = (
-            select(Injector)
-            .where(Injector.is_active.is_(True), Injector.new_at.is_not(None))
-            .order_by(Injector.new_at.desc(), Injector.id.desc())
-            .limit(limit)
-        )
+    async def list_new(self, limit: int, product_class: str | None = None) -> list[Injector]:
+        """Новинки: активные товары с отметкой, недавно отмеченные первыми (при желании только одного класса)."""
+        stmt = select(Injector).where(Injector.is_active.is_(True), Injector.new_at.is_not(None))
+        if product_class:
+            stmt = stmt.where(
+                Injector.class_id
+                == select(ProductClass.id)
+                .where(ProductClass.slug == product_class)
+                .scalar_subquery()
+            )
+        stmt = stmt.order_by(Injector.new_at.desc(), Injector.id.desc()).limit(limit)
         return list((await self._session.execute(stmt)).scalars().unique())
 
     async def get_injector(
@@ -135,17 +148,37 @@ class CatalogRepository:
         stmt = select(VehicleCategory).order_by(VehicleCategory.position, VehicleCategory.id)
         return list((await self._session.execute(stmt)).scalars())
 
-    async def list_types(self) -> list[InjectorType]:
+    async def list_classes(self) -> list[ProductClass]:
+        stmt = select(ProductClass).order_by(ProductClass.position, ProductClass.id)
+        return list((await self._session.execute(stmt)).scalars())
+
+    async def list_types(self, product_class: str | None = None) -> list[InjectorType]:
         stmt = select(InjectorType).order_by(InjectorType.position, InjectorType.id)
+        if product_class:
+            stmt = stmt.join(ProductClass, ProductClass.id == InjectorType.class_id).where(
+                ProductClass.slug == product_class
+            )
         return list((await self._session.execute(stmt)).scalars())
 
-    async def list_actuators(self) -> list[InjectorActuator]:
+    async def list_actuators(self, product_class: str | None = None) -> list[InjectorActuator]:
         stmt = select(InjectorActuator).order_by(InjectorActuator.position, InjectorActuator.id)
+        if product_class:
+            stmt = stmt.join(ProductClass, ProductClass.id == InjectorActuator.class_id).where(
+                ProductClass.slug == product_class
+            )
         return list((await self._session.execute(stmt)).scalars())
 
-    async def list_manufacturers(self) -> list[Manufacturer]:
-        result = await self._session.execute(select(Manufacturer).order_by(Manufacturer.name))
-        return list(result.scalars())
+    async def list_manufacturers(self, product_class: str | None = None) -> list[Manufacturer]:
+        stmt = select(Manufacturer).order_by(Manufacturer.name)
+        if product_class:
+            stmt = (
+                stmt.join(
+                    class_manufacturers, class_manufacturers.c.manufacturer_id == Manufacturer.id
+                )
+                .join(ProductClass, ProductClass.id == class_manufacturers.c.class_id)
+                .where(ProductClass.slug == product_class)
+            )
+        return list((await self._session.execute(stmt)).scalars())
 
     async def reserve_stock(self, injector_id: int, quantity: int) -> StockSnapshot | None:
         """Резервирует товар одним условным UPDATE. None, если товара нет, он снят с продажи или не хватает.

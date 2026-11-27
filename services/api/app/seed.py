@@ -10,7 +10,7 @@ import random
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.models import (
@@ -20,7 +20,9 @@ from app.modules.catalog.models import (
     InjectorCondition,
     InjectorType,
     Manufacturer,
+    ProductClass,
     VehicleCategory,
+    class_manufacturers,
 )
 from app.modules.catalog.repository import normalize_oem
 
@@ -76,6 +78,7 @@ COMMON_RAIL = "common_rail"
 PUMP_INJECTOR = "pump_injector"
 ELECTROMAGNETIC = "electromagnetic"
 PIEZO = "piezo"
+CLASS_SLUG = "injectors"
 TYPE_NAMES = {COMMON_RAIL: "Common Rail", PUMP_INJECTOR: "Насос-форсунка"}
 ACTUATOR_NAMES = {ELECTROMAGNETIC: "Электромагнитная", PIEZO: "Пьезо"}
 
@@ -133,16 +136,33 @@ def _description(series: _Series, condition: InjectorCondition, oem: str) -> str
     )
 
 
+async def _injectors_class(session: AsyncSession) -> ProductClass:
+    """Класс «Форсунки»: его создаёт миграция; если его нет (пустая база), создаём."""
+    found = (
+        await session.execute(select(ProductClass).where(ProductClass.slug == CLASS_SLUG))
+    ).scalar_one_or_none()
+    if found is None:
+        found = ProductClass(name="Форсунки", slug=CLASS_SLUG, position=0)
+        session.add(found)
+        await session.flush()
+    return found
+
+
 async def _dictionary_by_slug(
-    session: AsyncSession, model: Any, wanted: dict[str, str]
+    session: AsyncSession, model: Any, class_id: int, wanted: dict[str, str]
 ) -> dict[str, Any]:
-    """Значения справочника по slug; недостающие создаются (миграция обычно уже создала начальные)."""
+    """Значения справочника класса по slug; недостающие создаются (миграция обычно уже создала начальные)."""
     found = {
-        row.slug: row for row in (await session.execute(select(model).order_by(model.id))).scalars()
+        row.slug: row
+        for row in (
+            await session.execute(
+                select(model).where(model.class_id == class_id).order_by(model.id)
+            )
+        ).scalars()
     }
     for slug, name in wanted.items():
         if slug not in found:
-            found[slug] = model(name=name, slug=slug, position=len(found))
+            found[slug] = model(class_id=class_id, name=name, slug=slug, position=len(found))
             session.add(found[slug])
     await session.flush()
     return found
@@ -152,13 +172,21 @@ async def seed_catalog(session: AsyncSession, count: int, *, seed: int = 42) -> 
     """Создаёт около `count` форсунок. Возвращает, сколько создано."""
     rng = random.Random(seed)  # noqa: S311  (детерминированный генератор для демо-данных, не криптография)
 
-    types = await _dictionary_by_slug(session, InjectorType, TYPE_NAMES)
-    actuators = await _dictionary_by_slug(session, InjectorActuator, ACTUATOR_NAMES)
+    product_class = await _injectors_class(session)
+    types = await _dictionary_by_slug(session, InjectorType, product_class.id, TYPE_NAMES)
+    actuators = await _dictionary_by_slug(
+        session, InjectorActuator, product_class.id, ACTUATOR_NAMES
+    )
     manufacturers = {slug: Manufacturer(name=name, slug=slug) for name, slug in MANUFACTURERS}
     cr_engines = [Engine(name=n) for n in COMMON_RAIL_ENGINES]
     pd_engines = [Engine(name=n) for n in PUMP_INJECTOR_ENGINES]
     session.add_all([*manufacturers.values(), *cr_engines, *pd_engines])
     await session.flush()
+    # Производители относятся к классу «Форсунки»: только через эту связь они видны в форме товара и фильтре.
+    await session.execute(
+        insert(class_manufacturers),
+        [{"class_id": product_class.id, "manufacturer_id": m.id} for m in manufacturers.values()],
+    )
     # Типы техники создаёт миграция (администратор может их менять), сид их только назначает: если типов нет,
     # форсунки остаются без них. Первые три по порядку: легковые, лёгкие коммерческие, грузовые.
     categories = list(
@@ -210,6 +238,7 @@ async def seed_catalog(session: AsyncSession, count: int, *, seed: int = 42) -> 
                     title=f"Форсунка {brand} {oem}{suffix}",
                     description=_description(series, condition, oem),
                     manufacturer_id=manufacturers[series.manufacturer].id,
+                    class_id=product_class.id,
                     type_id=types[series.type].id,
                     condition=condition,
                     actuator_id=actuators[series.actuator].id,

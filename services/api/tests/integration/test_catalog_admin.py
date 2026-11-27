@@ -13,6 +13,7 @@ def new_injector(manufacturer_id: int, **overrides: Any) -> dict[str, Any]:
         "title": "Bosch 0445120077",
         "description": "Для Cummins ISF",
         "manufacturer_id": manufacturer_id,
+        "class_id": 1,
         "type_id": 1,
         "condition": "new",
         "price_kopecks": 3_000_000,

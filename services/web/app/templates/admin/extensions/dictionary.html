@@ -5,11 +5,22 @@
 <h1 class="text-2xl font-bold">{{ section.title }}</h1>
 <p class="mt-1 text-sm text-slate-500">{{ section.description }} Значение, которое используется у товаров, удалить нельзя: сначала смените его у этих товаров.</p>
 
+{# Вкладки классов: типы, приводы и производители у каждого класса свои. #}
+{% if section.scoped %}
+  <nav class="mt-4 flex flex-wrap items-center gap-2" aria-label="Класс товаров">
+    <span class="text-sm text-slate-500">Класс:</span>
+    {% for c in classes %}<a href="/admin/extensions/{{ key }}?class={{ c.slug }}" class="{{ 'btn-primary' if current and c.id == current.id else 'btn-secondary' }}">{{ c.name }}</a>{% else %}
+      <span class="text-sm text-slate-500">Классов пока нет: <a href="/admin/extensions/classes" class="text-brand-600 underline">добавьте класс</a>.</span>
+    {% endfor %}
+  </nav>
+{% endif %}
+
 <div class="mt-4 space-y-3">
   {% for item in items %}
     <div class="card p-4">
       <form method="post" action="/admin/extensions/{{ key }}/{{ item.id }}" class="flex flex-wrap items-end gap-3">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {% if section.scoped and current %}<input type="hidden" name="class_slug" value="{{ current.slug }}">{% endif %}
         <div class="min-w-[14rem] flex-1">
           <label class="label" for="name-{{ item.id }}">Название</label>
           <input id="name-{{ item.id }}" name="name" class="input" required minlength="2" maxlength="100" value="{{ item.name }}">
@@ -21,17 +32,20 @@
         {% if item.position is not none %}
         <form method="post" action="/admin/extensions/{{ key }}/{{ item.id }}/move">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% if section.scoped and current %}<input type="hidden" name="class_slug" value="{{ current.slug }}">{% endif %}
           <input type="hidden" name="direction" value="up">
           <button class="btn-secondary" type="submit" {{ 'disabled' if loop.first }} aria-label="Поднять выше">↑ Выше</button>
         </form>
         <form method="post" action="/admin/extensions/{{ key }}/{{ item.id }}/move">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% if section.scoped and current %}<input type="hidden" name="class_slug" value="{{ current.slug }}">{% endif %}
           <input type="hidden" name="direction" value="down">
           <button class="btn-secondary" type="submit" {{ 'disabled' if loop.last }} aria-label="Опустить ниже">↓ Ниже</button>
         </form>
         {% endif %}
         <form method="post" action="/admin/extensions/{{ key }}/{{ item.id }}/delete">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% if section.scoped and current %}<input type="hidden" name="class_slug" value="{{ current.slug }}">{% endif %}
           <button class="btn-danger" type="submit">Удалить</button>
         </form>
       </div>
@@ -41,13 +55,16 @@
   {% endfor %}
 </div>
 
+{% if not section.scoped or current %}
 <h2 class="mt-8 text-lg font-semibold">{{ section.add_title }}</h2>
 <form method="post" action="/admin/extensions/{{ key }}" class="card mt-3 flex flex-wrap items-end gap-3 p-4">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if section.scoped %}<input type="hidden" name="class_id" value="{{ current.id }}"><input type="hidden" name="class_slug" value="{{ current.slug }}">{% endif %}
   <div class="min-w-[14rem] flex-1">
     <label class="label" for="new-name">Название</label>
     <input id="new-name" name="name" class="input" required minlength="2" maxlength="100" placeholder="{{ section.placeholder }}">
   </div>
   <button class="btn-primary" type="submit">Добавить</button>
 </form>
+{% endif %}
 {% endblock %}

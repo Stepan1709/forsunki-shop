@@ -136,6 +136,7 @@ async def test_cursor_pagination_walks_every_item_exactly_once(
                     title=f"Тест {i}",
                     description="",
                     manufacturer_id=1,
+                    class_id=1,
                     type_id=1,
                     condition=InjectorCondition.NEW,
                     price_kopecks=100,

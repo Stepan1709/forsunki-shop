@@ -14,7 +14,7 @@ from aio_pika.abc import AbstractChannel, AbstractRobustConnection
 from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.rabbitmq import RabbitMqContainer
 from testcontainers.community.redis import RedisContainer
@@ -145,22 +145,28 @@ async def app(infra_settings: Settings, migrated_db: None) -> AsyncIterator[Fast
                     "TRUNCATE users, refresh_tokens, injector_engines, injectors, engines,"
                     " manufacturers, outbox, processed_messages, provider_events, repair_requests,"
                     " site_pages, faq_items, site_stats_daily, product_views_daily, vehicle_categories,"
-                    " repair_jobs, repair_clients, injector_types, injector_actuators"
+                    " repair_jobs, repair_clients, injector_types, injector_actuators,"
+                    " product_classes, class_manufacturers"
                     " RESTART IDENTITY CASCADE"
                 )
             )
-            # Начальные значения справочников, как после миграции: тип 1 Common Rail, 2 насос-форсунка;
-            # привод 1 электромагнитный, 2 пьезо. Тесты ссылаются на них по id.
+            # Начальные значения справочников, как после миграции: класс 1 «Форсунки»; в нём тип 1 Common Rail,
+            # 2 насос-форсунка; привод 1 электромагнитный, 2 пьезо. Тесты ссылаются на них по id.
             await conn.execute(
                 text(
-                    "INSERT INTO injector_types (name, slug, position) VALUES"
-                    " ('Common Rail', 'common_rail', 0), ('Насос-форсунка', 'pump_injector', 1)"
+                    "INSERT INTO product_classes (name, slug, position) VALUES ('Форсунки', 'injectors', 0)"
                 )
             )
             await conn.execute(
                 text(
-                    "INSERT INTO injector_actuators (name, slug, position) VALUES"
-                    " ('Электромагнитная', 'electromagnetic', 0), ('Пьезо', 'piezo', 1)"
+                    "INSERT INTO injector_types (class_id, name, slug, position) VALUES"
+                    " (1, 'Common Rail', 'common_rail', 0), (1, 'Насос-форсунка', 'pump_injector', 1)"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO injector_actuators (class_id, name, slug, position) VALUES"
+                    " (1, 'Электромагнитная', 'electromagnetic', 0), (1, 'Пьезо', 'piezo', 1)"
                 )
             )
         yield application
@@ -215,6 +221,7 @@ async def catalog(app: FastAPI) -> dict[str, int]:
         Injector,
         InjectorCondition,
         Manufacturer,
+        class_manufacturers,
     )
 
     async with app.state.resources.session_factory() as session:
@@ -224,10 +231,19 @@ async def catalog(app: FastAPI) -> dict[str, int]:
         cbab = Engine(name="VW CBAB 2.0 TDI CR")
         session.add_all([bosch, denso, om651, cbab])
         await session.flush()
+        # Производители относятся к классу «Форсунки»: только так они допустимы в товарах этого класса.
+        await session.execute(
+            insert(class_manufacturers),
+            [
+                {"class_id": 1, "manufacturer_id": bosch.id},
+                {"class_id": 1, "manufacturer_id": denso.id},
+            ],
+        )
 
         def make(**kwargs: object) -> Injector:
             defaults: dict[str, object] = {
                 "description": "Описание",
+                "class_id": 1,
                 "type_id": 1,
                 "condition": InjectorCondition.NEW,
                 "price_kopecks": 4_500_000,

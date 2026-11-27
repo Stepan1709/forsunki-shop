@@ -96,6 +96,10 @@ def request_item(request_id: str, status: str, **extra: Any) -> dict[str, Any]:
 
 
 # Справочники, которые api отдаёт в фильтры и формы (id и slug как после миграции).
+DICT_CLASSES = [
+    {"id": 1, "name": "Форсунки", "slug": "injectors"},
+    {"id": 2, "name": "ТНВД", "slug": "tnvd"},
+]
 DICT_TYPES = [
     {"id": 1, "name": "Common Rail", "slug": "common_rail"},
     {"id": 2, "name": "Насос-форсунка", "slug": "pump_injector"},
@@ -110,6 +114,7 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "id": 1,
         "oem_number": "0 445 110 183",
         "title": "Форсунка Bosch 0445110183",
+        "product_class": {"id": 1, "name": "Форсунки", "slug": "injectors"},
         "manufacturer": {"id": 1, "name": "Bosch", "slug": "bosch"},
         "type": {"id": 1, "name": "Common Rail", "slug": "common_rail"},
         "condition": "new",
@@ -129,6 +134,7 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "id": 2,
         "oem_number": "095000-5550",
         "title": "Форсунка Denso <b>095000</b>",
+        "product_class": {"id": 1, "name": "Форсунки", "slug": "injectors"},
         "manufacturer": {"id": 2, "name": "Denso", "slug": "denso"},
         "type": {"id": 1, "name": "Common Rail", "slug": "common_rail"},
         "condition": "remanufactured",
@@ -274,6 +280,8 @@ class FakeApi:
             if me is None:
                 return self._problem(401, "Требуется авторизация")
             return httpx.Response(200, json={"id": "u-" + me, "email": me, "role": USERS[me][1]})
+        if (m, p) == ("GET", "/catalog/classes"):
+            return httpx.Response(200, json=DICT_CLASSES)
         if (m, p) == ("GET", "/catalog/types"):
             return httpx.Response(200, json=DICT_TYPES)
         if (m, p) == ("GET", "/catalog/actuators"):
@@ -597,8 +605,15 @@ class FakeApi:
         m, p = call.method, call.path
         key = p.split("/")[3]
         base = f"/admin/catalog/{key}"
+        if "/manufacturers/" in p and key == "classes":  # привязка производителя к классу
+            if m == "DELETE" and p.endswith("/manufacturers/1"):
+                return self._problem(409, "У производителя есть товары этого класса (3)")
+            if p.endswith("/manufacturers/9999"):
+                return self._problem(404, "Производитель: значение не найдено")
+            return httpx.Response(204)
         if (m, p) == ("GET", base):
             source = {
+                "classes": DICT_CLASSES,
                 "manufacturers": [
                     {"id": 1, "name": "Bosch", "slug": "bosch"},
                     {"id": 2, "name": "Denso", "slug": "denso"},
@@ -708,7 +723,7 @@ class FakeApi:
             return self._admin_stats(call)
         if p.startswith("/admin/catalog/vehicle-categories"):
             return self._admin_categories(call)
-        if re.match(r"/admin/catalog/(manufacturers|types|actuators)", p):
+        if re.match(r"/admin/catalog/(classes|manufacturers|types|actuators)", p):
             return self._admin_dictionaries(call)
         if p.startswith("/admin/content"):
             return self._admin_content(call)

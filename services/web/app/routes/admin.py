@@ -6,7 +6,7 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 
 from app.api_client import ApiError
@@ -39,23 +39,43 @@ async def products(
     return render(request, "admin/list.html", context)
 
 
-async def _form_context(api: ApiDep, **extra: Any) -> dict[str, Any]:
-    manufacturers = await api.get("/catalog/manufacturers")
-    categories = await api.get("/catalog/vehicle-categories")
+async def _form_context(
+    api: ApiDep, class_slug: str = "", class_id: int | None = None, **extra: Any
+) -> dict[str, Any]:
+    """Данные формы товара. Типы, приводы и производители берутся только выбранного класса: типы форсунок не нужны
+    ТНВД, а производитель попадает в класс через страницу «Расширение»."""
+    classes = await api.get("/catalog/classes")
+    current = next(
+        (
+            c
+            for c in classes
+            if (c["id"] == class_id if class_id is not None else c["slug"] == class_slug)
+        ),
+        classes[0] if classes else None,
+    )
+    scope = {"class": current["slug"]} if current else {}
     return {
-        "types": await api.get("/catalog/types"),
-        "actuators": await api.get("/catalog/actuators"),
-        "manufacturers": manufacturers,
-        "vehicle_categories": categories,
+        "classes": classes,
+        "current_class": current,
+        "types": await api.get("/catalog/types", params=scope),
+        "actuators": await api.get("/catalog/actuators", params=scope),
+        "manufacturers": await api.get("/catalog/manufacturers", params=scope),
+        "vehicle_categories": await api.get("/catalog/vehicle-categories"),
         "form_errors": {},
         **extra,
     }
 
 
 @router.get("/products/new")
-async def product_new(request: Request, api: ApiDep, _admin: AdminDep) -> Response:
+async def product_new(
+    request: Request,
+    api: ApiDep,
+    _admin: AdminDep,
+    class_: Annotated[str, Query(alias="class", max_length=100)] = "",
+) -> Response:
     context = await _form_context(
         api,
+        class_,
         item=None,
         values={
             "stock": "0",
@@ -68,6 +88,8 @@ async def product_new(request: Request, api: ApiDep, _admin: AdminDep) -> Respon
             "condition": "new",
         },
     )
+    current = context["current_class"]
+    context["values"]["class_id"] = str(current["id"]) if current else ""
     return render(request, "admin/form.html", context)
 
 
@@ -81,6 +103,7 @@ async def product_edit(
         "title": item["title"],
         "description": item["description"],
         "manufacturer_id": item["manufacturer"]["id"],
+        "class_id": str(item["product_class"]["id"]),
         "type_id": str(item["type"]["id"]),
         "condition": item["condition"],
         "actuator_id": str(item["actuator"]["id"]) if item.get("actuator") else "",
@@ -96,7 +119,8 @@ async def product_edit(
         "vehicle_category_ids": [str(c["id"]) for c in item.get("vehicle_categories", [])],
         "engines": "\n".join(e["name"] for e in item["engines"]),
     }
-    return render(request, "admin/form.html", await _form_context(api, item=item, values=values))
+    context = await _form_context(api, item["product_class"]["slug"], item=item, values=values)
+    return render(request, "admin/form.html", context)
 
 
 def _payload(form: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
@@ -121,6 +145,10 @@ def _payload(form: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
     except ValueError:
         stock = 0
         errors["stock"] = "Остаток — целое число от 0"
+    class_raw = str(form["class_id"]).strip()
+    class_id = int(class_raw) if class_raw.isdigit() else 0
+    if not class_id:
+        errors["_"] = "Не выбран класс товара"
     try:
         type_id = int(str(form["type_id"]))
     except ValueError:
@@ -139,6 +167,7 @@ def _payload(form: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
         "title": str(form["title"]).strip(),
         "description": str(form["description"]).strip(),
         "manufacturer_id": manufacturer_id,
+        "class_id": class_id,
         "type_id": type_id,
         "condition": form["condition"],
         "actuator_id": actuator_id,  # пустой выбор = «не указан»; при правке null очищает привод
@@ -180,7 +209,15 @@ async def _save(
             request.state.session.flash("Товар сохранён.", "success")
             return RedirectResponse(f"/admin/products/{saved['id']}", status_code=303)
     values = {**form, "price": form["price"], "engines": form["engines"]}
-    context = await _form_context(api, item=item, values=values, form_errors=errors)
+    class_id_raw = str(form["class_id"])
+    context = await _form_context(
+        api,
+        item["product_class"]["slug"] if item else "",
+        int(class_id_raw) if item is None and class_id_raw.isdigit() else None,
+        item=item,
+        values=values,
+        form_errors=errors,
+    )
     return render(request, "admin/form.html", context, 422)
 
 
@@ -199,6 +236,7 @@ def _form(
     is_new: str | None,
     vehicle_category_ids: list[str],
     engines: str,
+    class_id: str,
 ) -> dict[str, Any]:
     return {
         "oem_number": oem_number,
@@ -215,6 +253,7 @@ def _form(
         "is_new": is_new is not None,
         "vehicle_category_ids": vehicle_category_ids,
         "engines": engines,
+        "class_id": class_id,
     }
 
 
@@ -237,6 +276,7 @@ async def product_create(
     is_new: Annotated[str | None, Form()] = None,
     vehicle: Annotated[list[str], Form()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
     engines: Annotated[str, Form()] = "",
+    class_id: Annotated[str, Form()] = "",
 ) -> Response:
     form = _form(
         oem_number,
@@ -253,6 +293,7 @@ async def product_create(
         is_new,
         vehicle,
         engines,
+        class_id,
     )
     return await _save(request, api, None, form)
 
@@ -277,6 +318,7 @@ async def product_update(
     is_new: Annotated[str | None, Form()] = None,
     vehicle: Annotated[list[str], Form()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
     engines: Annotated[str, Form()] = "",
+    class_id: Annotated[str, Form()] = "",
 ) -> Response:
     form = _form(
         oem_number,
@@ -293,6 +335,7 @@ async def product_update(
         is_new,
         vehicle,
         engines,
+        class_id,
     )
     return await _save(request, api, injector_id, form)
 
