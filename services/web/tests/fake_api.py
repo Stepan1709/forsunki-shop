@@ -105,6 +105,7 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "condition": "new",
         "actuator": "piezo",
         "price_kopecks": 4_500_000,
+        "cash_price_kopecks": 4_300_000,
         "stock": 5,
         "image_url": None,
         "images": [],
@@ -122,6 +123,7 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "type": "common_rail",
         "condition": "remanufactured",
         "price_kopecks": 2_700_000,
+        "cash_price_kopecks": None,
         "stock": 0,
         "image_url": "http://s3.test/img.jpg",
         "images": [
@@ -133,6 +135,11 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "is_active": False,
     },
 }
+
+
+def cash_price(item: dict[str, Any]) -> int:
+    """Цена при получении; без отдельной цены платят обычную (как в api)."""
+    return int(item.get("cash_price_kopecks") or item["price_kopecks"])
 
 
 @dataclass
@@ -372,6 +379,8 @@ class FakeApi:
                     "unit_price_kopecks": item["price_kopecks"],
                     "quantity": quantity,
                     "line_total_kopecks": item["price_kopecks"] * quantity,
+                    "cash_unit_price_kopecks": cash_price(item),
+                    "cash_line_total_kopecks": cash_price(item) * quantity,
                     "stock": item["stock"],
                     "available": quantity <= item["stock"],
                 }
@@ -379,6 +388,7 @@ class FakeApi:
         return {
             "items": lines,
             "total_kopecks": sum(line["line_total_kopecks"] for line in lines),
+            "cash_total_kopecks": sum(line["cash_line_total_kopecks"] for line in lines),
             "can_checkout": bool(lines),
         }
 
@@ -388,7 +398,7 @@ class FakeApi:
             "id": order_id,
             "status": "PENDING_PAYMENT",
             "payment_method": method,
-            "total_kopecks": out["total_kopecks"],
+            "total_kopecks": out["cash_total_kopecks" if method == "cash" else "total_kopecks"],
             "currency": "RUB",
             "created_at": "2026-11-10T10:00:00Z",
             "expires_at": "2026-11-10T11:00:00Z",
@@ -398,9 +408,13 @@ class FakeApi:
                     "injector_id": line["injector_id"],
                     "oem_number": line["oem_number"],
                     "title": line["title"],
-                    "unit_price_kopecks": line["unit_price_kopecks"],
+                    "unit_price_kopecks": line[
+                        "cash_unit_price_kopecks" if method == "cash" else "unit_price_kopecks"
+                    ],
                     "quantity": line["quantity"],
-                    "line_total_kopecks": line["line_total_kopecks"],
+                    "line_total_kopecks": line[
+                        "cash_line_total_kopecks" if method == "cash" else "line_total_kopecks"
+                    ],
                 }
                 for line in out["items"]
             ],

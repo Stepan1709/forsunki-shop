@@ -16,7 +16,10 @@
     <h3 class="font-semibold leading-snug group-hover:text-brand-600">{{ i.title }}</h3>
     <div class="text-xs text-slate-500">Арт. {{ i.oem_number }}</div>
     <div class="mt-auto flex items-end justify-between pt-2">
-      <div class="text-lg font-bold">{{ i.price_kopecks | money }}</div>
+      <div>
+        <div class="text-lg font-bold">{{ i.price_kopecks | money }}</div>
+        {% if i.cash_price_kopecks is not none and i.cash_price_kopecks < i.price_kopecks %}<div class="text-xs text-slate-500">При получении: <span class="font-semibold text-slate-700 dark:text-slate-300">{{ i.cash_price_kopecks | money }}</span></div>{% endif %}
+      </div>
       {% if i.stock > 0 %}
         <span class="text-xs text-green-700 dark:text-green-400">В наличии</span>
       {% else %}

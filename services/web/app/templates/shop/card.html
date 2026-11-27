@@ -40,6 +40,9 @@
     <h1 class="mt-3 text-2xl font-bold">{{ item.title }}</h1>
     <div class="mt-1 text-sm text-slate-500">Артикул (OEM): {{ item.oem_number }}</div>
     <div class="mt-4 text-3xl font-bold">{{ item.price_kopecks | money }}</div>
+    {% if item.cash_price_kopecks is not none and item.cash_price_kopecks < item.price_kopecks %}
+      <div class="mt-1 text-sm text-slate-500">При оплате при получении: <span class="font-semibold text-slate-700 dark:text-slate-300">{{ item.cash_price_kopecks | money }}</span> <span class="text-xs">(наличными или переводом)</span></div>
+    {% endif %}
     <div class="mt-1 text-sm">
       {% if item.stock > 0 %}<span class="text-green-700 dark:text-green-400">В наличии: {{ item.stock }} шт.</span>{% else %}<span class="text-slate-500">Нет в наличии</span>{% endif %}
     </div>

@@ -20,7 +20,12 @@ async def test_cart_requires_authentication(client: httpx.AsyncClient) -> None:
 async def test_empty_cart(client: httpx.AsyncClient, customer_headers: dict[str, str]) -> None:
     body = await cart(client, customer_headers)
 
-    assert body == {"items": [], "total_kopecks": 0, "can_checkout": False}
+    assert body == {
+        "items": [],
+        "total_kopecks": 0,
+        "cash_total_kopecks": 0,
+        "can_checkout": False,
+    }
 
 
 async def test_add_change_and_remove_items(
