@@ -123,9 +123,12 @@ def _register_dictionary(spec: DictionarySpec) -> None:
 
     @router.get(path, response_model=list[DictionaryAdminOut], name=f"list_{spec.key}")
     async def list_items(
+        class_id: int | None = Query(
+            None, description="класс товаров: обязателен для типов и приводов"
+        ),
         svc: DictionaryAdminService = Depends(service),
     ) -> list[DictionaryAdminOut]:
-        return await svc.list()
+        return await svc.list(class_id)
 
     @router.post(
         path, response_model=DictionaryAdminOut, status_code=201, name=f"create_{spec.key}"
@@ -133,7 +136,7 @@ def _register_dictionary(spec: DictionarySpec) -> None:
     async def create_item(
         body: DictionaryIn, svc: DictionaryAdminService = Depends(service)
     ) -> DictionaryAdminOut:
-        return await svc.create(body.name)
+        return await svc.create(body.name, body.class_id)
 
     @router.patch(path + "/{item_id}", status_code=204, name=f"rename_{spec.key}")
     async def rename_item(
@@ -161,3 +164,32 @@ def _register_dictionary(spec: DictionarySpec) -> None:
 
 for _spec in SPECS.values():
     _register_dictionary(_spec)
+
+
+# Привязка производителей к классам: один Bosch может быть и в форсунках, и в ТНВД.
+def _manufacturer_service(
+    session: AsyncSession = Depends(get_session), cache: Cache = Depends(get_cache)
+) -> DictionaryAdminService:
+    return DictionaryAdminService(session, cache, SPECS["manufacturers"])
+
+
+@router.post("/classes/{class_id}/manufacturers/{manufacturer_id}", status_code=204)
+async def link_manufacturer(
+    class_id: int,
+    manufacturer_id: int,
+    svc: DictionaryAdminService = Depends(_manufacturer_service),
+) -> Response:
+    """Относит существующего производителя к классу товаров (повтор безопасен)."""
+    await svc.link_manufacturer(class_id, manufacturer_id)
+    return Response(status_code=204)
+
+
+@router.delete("/classes/{class_id}/manufacturers/{manufacturer_id}", status_code=204)
+async def unlink_manufacturer(
+    class_id: int,
+    manufacturer_id: int,
+    svc: DictionaryAdminService = Depends(_manufacturer_service),
+) -> Response:
+    """Убирает производителя из класса; нельзя, пока в классе есть его товары (409)."""
+    await svc.unlink_manufacturer(class_id, manufacturer_id)
+    return Response(status_code=204)

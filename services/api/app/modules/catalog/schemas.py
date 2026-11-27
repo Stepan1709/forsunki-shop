@@ -45,6 +45,7 @@ class InjectorListItem(BaseModel):
     oem_number: str
     title: str
     manufacturer: ManufacturerOut
+    product_class: DictionaryItemOut  # класс товара (форсунки, ТНВД...)
     type: DictionaryItemOut
     condition: InjectorCondition
     actuator: DictionaryItemOut | None = None  # привод клапана; None, если не указан
@@ -99,6 +100,7 @@ class InjectorCreate(BaseModel):
     title: str = Field(min_length=2, max_length=200)
     description: str = Field(default="", max_length=5000)
     manufacturer_id: int
+    class_id: int  # класс товара; после создания не меняется
     type_id: int
     condition: InjectorCondition
     actuator_id: int | None = None
@@ -163,3 +165,5 @@ class DictionaryAdminOut(BaseModel):
 
 class DictionaryIn(BaseModel):
     name: str = Field(min_length=2, max_length=100)
+    # Класс товаров: обязателен для типов и приводов (у каждого класса свои), у производителей привязывает к классу.
+    class_id: int | None = None

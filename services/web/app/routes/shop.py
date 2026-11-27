@@ -27,9 +27,19 @@ async def _vehicle_categories(api: ApiDep) -> list[dict[str, Any]]:
     return items
 
 
-async def _new_items(api: ApiDep) -> list[dict[str, Any]]:
+async def _classes(api: ApiDep) -> list[dict[str, Any]]:
+    """Классы товаров (форсунки, ТНВД...). Если api не ответил, магазин работает без вкладок классов."""
     try:
-        items: list[dict[str, Any]] = await api.get("/catalog/new")
+        items: list[dict[str, Any]] = await api.get("/catalog/classes")
+    except (ApiError, ApiUnavailable):
+        return []
+    return items
+
+
+async def _new_items(api: ApiDep, product_class: str) -> list[dict[str, Any]]:
+    try:
+        params = {"class": product_class} if product_class else {}
+        items: list[dict[str, Any]] = await api.get("/catalog/new", params=params)
     except (ApiError, ApiUnavailable):
         return []
     return items
@@ -39,6 +49,7 @@ async def _new_items(api: ApiDep) -> list[dict[str, Any]]:
 async def shop_list(
     request: Request,
     api: ApiDep,
+    class_: Annotated[str, Query(alias="class", max_length=100)] = "",
     manufacturer: str = "",
     type: str = "",
     condition: str = "",
@@ -50,7 +61,14 @@ async def shop_list(
 ) -> Response:
     q = q.strip()
     notice: str | None = None
+    # Класс товаров: из адреса, а если его нет или он неизвестен, первый по порядку. Типы, приводы и производители
+    # показываются только выбранного класса, поэтому фильтры и результаты всегда относятся к одному классу.
+    classes = await _classes(api)
+    slugs = [c["slug"] for c in classes]
+    product_class = class_ if class_ in slugs else (slugs[0] if slugs else "")
     params: dict[str, Any] = {"limit": PAGE_SIZE}
+    if product_class:
+        params["class"] = product_class
     filters = {
         "manufacturer": manufacturer,
         "type": type,
@@ -81,7 +99,13 @@ async def shop_list(
 
     # Строка запроса для «Показать ещё»: те же фильтры плюс курсор следующей страницы.
     keep: dict[str, Any] = {
-        k: v for k, v in {**filters, "q": q if len(q) >= MIN_QUERY else ""}.items() if v
+        k: v
+        for k, v in {
+            "class": product_class,
+            **filters,
+            "q": q if len(q) >= MIN_QUERY else "",
+        }.items()
+        if v
     }
     if vehicle:
         keep["vehicle"] = vehicle
@@ -97,18 +121,20 @@ async def shop_list(
         name = "shop/_page.html" if cursor else "shop/_results.html"
         return render(request, name, context)
 
-    manufacturers = await api.get("/catalog/manufacturers")
+    scope = {"class": product_class} if product_class else {}
     context.update(
-        manufacturers=manufacturers,
-        types=await api.get("/catalog/types"),
-        actuators=await api.get("/catalog/actuators"),
+        classes=classes,
+        current_class=product_class,
+        manufacturers=await api.get("/catalog/manufacturers", params=scope),
+        types=await api.get("/catalog/types", params=scope),
+        actuators=await api.get("/catalog/actuators", params=scope),
         vehicle_categories=await _vehicle_categories(api),
         values={**filters, "q": q, "vehicle": vehicle},
     )
     # Блок «Новинки» только на «чистой» странице: без поиска, фильтров и курсора. Иначе он мешал бы результатам и
     # дублировал бы карточки; сбой этого блока не должен ломать магазин, поэтому ошибки api глотаются.
     clean = not (q or cursor or vehicle or any(filters.values()))
-    context["new_items"] = await _new_items(api) if clean else []
+    context["new_items"] = await _new_items(api, product_class) if clean else []
     return render(request, "shop/list.html", context)
 
 

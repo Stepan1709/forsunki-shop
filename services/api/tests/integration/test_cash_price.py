@@ -68,6 +68,7 @@ async def test_create_validates_cash_price(
         "oem_number": "CASH-001",
         "title": "Форсунка для проверки цены",
         "manufacturer_id": manufacturer,
+        "class_id": 1,
         "type_id": 1,
         "condition": "new",
         "price_kopecks": 1_000_00,

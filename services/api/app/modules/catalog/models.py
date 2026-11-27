@@ -94,17 +94,51 @@ class VehicleCategory(Base):
         return self.name
 
 
+class ProductClass(Base):
+    """Класс товаров (форсунки, ТНВД...). У каждого класса свои типы и приводы, а производители привязаны к
+    классам связью «многие ко многим». Список ведёт администратор на странице «Расширение»."""
+
+    __tablename__ = "product_classes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    # Стабильное имя для адресов (`/shop?class=tnvd`); при переименовании не меняется.
+    slug: Mapped[str] = mapped_column(String(100), unique=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    def __str__(self) -> str:
+        return self.name
+
+
+# Какие производители относятся к классу. Один Bosch может быть и в форсунках, и в ТНВД: связь, а не копия записи.
+class_manufacturers = Table(
+    "class_manufacturers",
+    Base.metadata,
+    Column("class_id", ForeignKey("product_classes.id", ondelete="CASCADE"), primary_key=True),
+    Column("manufacturer_id", ForeignKey("manufacturers.id", ondelete="CASCADE"), primary_key=True),
+    Index("ix_class_manufacturers_manufacturer_id", "manufacturer_id"),
+)
+
+
 class InjectorType(Base):
-    """Тип форсунки (Common Rail, насос-форсунка...). Список ведёт администратор на странице «Расширение»."""
+    """Тип товара внутри класса (Common Rail, насос-форсунка...; у ТНВД свои типы). Название и slug уникальны
+    в пределах класса. Список ведёт администратор на странице «Расширение»."""
 
     __tablename__ = "injector_types"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(100), unique=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("product_classes.id", ondelete="RESTRICT"))
+    name: Mapped[str] = mapped_column(String(100))
     # Стабильное имя для адресов и фильтра (`?type=common_rail`); при переименовании не меняется.
-    slug: Mapped[str] = mapped_column(String(100), unique=True)
+    slug: Mapped[str] = mapped_column(String(100))
     position: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("class_id", "name", name="uq_injector_types_class_name"),
+        UniqueConstraint("class_id", "slug", name="uq_injector_types_class_slug"),
+    )
 
     def __str__(self) -> str:
         return self.name
@@ -117,10 +151,16 @@ class InjectorActuator(Base):
     __tablename__ = "injector_actuators"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(100), unique=True)
-    slug: Mapped[str] = mapped_column(String(100), unique=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("product_classes.id", ondelete="RESTRICT"))
+    name: Mapped[str] = mapped_column(String(100))
+    slug: Mapped[str] = mapped_column(String(100))
     position: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("class_id", "name", name="uq_injector_actuators_class_name"),
+        UniqueConstraint("class_id", "slug", name="uq_injector_actuators_class_slug"),
+    )
 
     def __str__(self) -> str:
         return self.name
@@ -172,6 +212,8 @@ class Injector(Base):
     manufacturer_id: Mapped[int] = mapped_column(
         ForeignKey("manufacturers.id", ondelete="RESTRICT")
     )
+    # Класс товара (форсунки, ТНВД...). Таблицу и адреса `injectors` не переименовываем: на них завязаны заказы.
+    class_id: Mapped[int] = mapped_column(ForeignKey("product_classes.id", ondelete="RESTRICT"))
     # RESTRICT: тип и привод, которые используются, удалить нельзя (сначала их меняют у товаров).
     type_id: Mapped[int] = mapped_column(ForeignKey("injector_types.id", ondelete="RESTRICT"))
     condition: Mapped[InjectorCondition] = mapped_column(
@@ -197,6 +239,7 @@ class Injector(Base):
     )
 
     manufacturer: Mapped[Manufacturer] = relationship(lazy="joined")
+    product_class: Mapped[ProductClass] = relationship(lazy="joined")
     type: Mapped[InjectorType] = relationship(lazy="joined")
     actuator: Mapped[InjectorActuator | None] = relationship(lazy="joined")
     # Изображения по порядку показа; первое главное (его видно в списке магазина). Тоже selectin, как engines.
@@ -228,6 +271,7 @@ class Injector(Base):
             name="cash_price_valid",
         ),
         Index("ix_injectors_manufacturer_id", "manufacturer_id"),
+        Index("ix_injectors_class_id", "class_id"),
         Index("ix_injectors_type_id", "type_id"),
         Index("ix_injectors_condition", "condition"),
         Index("ix_injectors_actuator_id", "actuator_id"),

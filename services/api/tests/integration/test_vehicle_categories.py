@@ -183,6 +183,7 @@ async def test_unknown_category_id_is_rejected_on_create_and_update(
         "oem_number": "CAT-0001",
         "title": "С типом техники",
         "manufacturer_id": manufacturer,
+        "class_id": 1,
         "type_id": 1,
         "condition": "new",
         "price_kopecks": 1000,

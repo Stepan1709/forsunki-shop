@@ -60,6 +60,11 @@ def _injector_to_dict(injector: Injector, *, details: bool) -> dict[str, Any]:
         "id": injector.id,
         "oem_number": injector.oem_number,
         "title": injector.title,
+        "product_class": {
+            "id": injector.product_class.id,
+            "name": injector.product_class.name,
+            "slug": injector.product_class.slug,
+        },
         "manufacturer": {
             "id": injector.manufacturer.id,
             "name": injector.manufacturer.name,
@@ -124,6 +129,7 @@ class CatalogService:
         version = await self._cache.version()
         params = json.dumps(
             {
+                "k": flt.product_class,
                 "m": flt.manufacturer,
                 "t": flt.type,
                 "c": flt.condition.value if flt.condition else None,
@@ -154,16 +160,20 @@ class CatalogService:
         next_cursor = encode_cursor(data["next_id"]) if data["next_id"] is not None else None
         return InjectorPage(items=items, next_cursor=next_cursor), hit
 
-    async def list_new(self) -> tuple[list[InjectorListItem], bool]:
+    async def list_new(
+        self, product_class: str | None = None
+    ) -> tuple[list[InjectorListItem], bool]:
         """Новинки для блока на странице магазина (без пагинации, не больше NEW_LIMIT). Кэш сбрасывается с версией."""
         version = await self._cache.version()
 
         async def load() -> list[dict[str, Any]]:
-            rows = await self._repo.list_new(NEW_LIMIT)
+            rows = await self._repo.list_new(NEW_LIMIT, product_class)
             return [_injector_to_dict(r, details=False) for r in rows]
 
         data, hit = await self._cache.get_or_load(
-            f"cat:v{version}:new", self._settings.cache_list_ttl_seconds, load
+            f"cat:v{version}:new:{product_class or 'all'}",
+            self._settings.cache_list_ttl_seconds,
+            load,
         )
         items = [InjectorListItem.model_validate(await self._with_image_url(i)) for i in data]
         return items, hit
@@ -185,14 +195,19 @@ class CatalogService:
         rows = await self._repo.list_vehicle_categories()
         return [VehicleCategoryOut.model_validate(r) for r in rows]
 
-    async def list_types(self) -> list[DictionaryItemOut]:
-        return [DictionaryItemOut.model_validate(r) for r in await self._repo.list_types()]
+    async def list_classes(self) -> list[DictionaryItemOut]:
+        return [DictionaryItemOut.model_validate(r) for r in await self._repo.list_classes()]
 
-    async def list_actuators(self) -> list[DictionaryItemOut]:
-        return [DictionaryItemOut.model_validate(r) for r in await self._repo.list_actuators()]
+    async def list_types(self, product_class: str | None = None) -> list[DictionaryItemOut]:
+        rows = await self._repo.list_types(product_class)
+        return [DictionaryItemOut.model_validate(r) for r in rows]
 
-    async def list_manufacturers(self) -> list[ManufacturerOut]:
-        rows = await self._repo.list_manufacturers()
+    async def list_actuators(self, product_class: str | None = None) -> list[DictionaryItemOut]:
+        rows = await self._repo.list_actuators(product_class)
+        return [DictionaryItemOut.model_validate(r) for r in rows]
+
+    async def list_manufacturers(self, product_class: str | None = None) -> list[ManufacturerOut]:
+        rows = await self._repo.list_manufacturers(product_class)
         return [ManufacturerOut.model_validate(r) for r in rows]
 
     # ----------------------------------------------------------------------------------- изображения
