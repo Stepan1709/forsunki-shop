@@ -43,6 +43,8 @@ async def _form_context(api: ApiDep, **extra: Any) -> dict[str, Any]:
     manufacturers = await api.get("/catalog/manufacturers")
     categories = await api.get("/catalog/vehicle-categories")
     return {
+        "types": await api.get("/catalog/types"),
+        "actuators": await api.get("/catalog/actuators"),
         "manufacturers": manufacturers,
         "vehicle_categories": categories,
         "form_errors": {},
@@ -62,7 +64,7 @@ async def product_new(request: Request, api: ApiDep, _admin: AdminDep) -> Respon
             "is_active": True,
             "is_new": False,
             "vehicle_category_ids": [],
-            "type": "common_rail",
+            "type_id": "",
             "condition": "new",
         },
     )
@@ -79,9 +81,9 @@ async def product_edit(
         "title": item["title"],
         "description": item["description"],
         "manufacturer_id": item["manufacturer"]["id"],
-        "type": item["type"],
+        "type_id": str(item["type"]["id"]),
         "condition": item["condition"],
-        "actuator": item.get("actuator") or "",
+        "actuator_id": str(item["actuator"]["id"]) if item.get("actuator") else "",
         "price": f"{item['price_kopecks'] / 100:.2f}",
         "cash_price": (
             f"{item['cash_price_kopecks'] / 100:.2f}"
@@ -120,6 +122,13 @@ def _payload(form: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
         stock = 0
         errors["stock"] = "Остаток — целое число от 0"
     try:
+        type_id = int(str(form["type_id"]))
+    except ValueError:
+        type_id = 0
+        errors["type_id"] = "Выберите тип"
+    actuator_raw = str(form["actuator_id"]).strip()
+    actuator_id = int(actuator_raw) if actuator_raw.isdigit() else None
+    try:
         manufacturer_id = int(str(form["manufacturer_id"]))
     except ValueError:
         manufacturer_id = 0
@@ -130,10 +139,9 @@ def _payload(form: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
         "title": str(form["title"]).strip(),
         "description": str(form["description"]).strip(),
         "manufacturer_id": manufacturer_id,
-        "type": form["type"],
+        "type_id": type_id,
         "condition": form["condition"],
-        "actuator": form["actuator"]
-        or None,  # пустой выбор = «не указан»; при правке null очищает привод
+        "actuator_id": actuator_id,  # пустой выбор = «не указан»; при правке null очищает привод
         "price_kopecks": price if price is not None else 0,
         "cash_price_kopecks": cash_price,
         "stock": stock,
@@ -181,9 +189,9 @@ def _form(
     title: str,
     description: str,
     manufacturer_id: str,
-    type_: str,
+    type_id: str,
     condition: str,
-    actuator: str,
+    actuator_id: str,
     price: str,
     cash_price: str,
     stock: str,
@@ -197,9 +205,9 @@ def _form(
         "title": title,
         "description": description,
         "manufacturer_id": manufacturer_id,
-        "type": type_,
+        "type_id": type_id,
         "condition": condition,
-        "actuator": actuator,
+        "actuator_id": actuator_id,
         "price": price,
         "cash_price": cash_price,
         "stock": stock,
@@ -218,12 +226,12 @@ async def product_create(
     oem_number: Annotated[str, Form()],
     title: Annotated[str, Form()],
     manufacturer_id: Annotated[str, Form()],
-    type: Annotated[str, Form()],
+    type_id: Annotated[str, Form()],
     condition: Annotated[str, Form()],
     price: Annotated[str, Form()],
     stock: Annotated[str, Form()],
     cash_price: Annotated[str, Form()] = "",
-    actuator: Annotated[str, Form()] = "",
+    actuator_id: Annotated[str, Form()] = "",
     description: Annotated[str, Form()] = "",
     is_active: Annotated[str | None, Form()] = None,
     is_new: Annotated[str | None, Form()] = None,
@@ -235,9 +243,9 @@ async def product_create(
         title,
         description,
         manufacturer_id,
-        type,
+        type_id,
         condition,
-        actuator,
+        actuator_id,
         price,
         cash_price,
         stock,
@@ -258,12 +266,12 @@ async def product_update(
     oem_number: Annotated[str, Form()],
     title: Annotated[str, Form()],
     manufacturer_id: Annotated[str, Form()],
-    type: Annotated[str, Form()],
+    type_id: Annotated[str, Form()],
     condition: Annotated[str, Form()],
     price: Annotated[str, Form()],
     stock: Annotated[str, Form()],
     cash_price: Annotated[str, Form()] = "",
-    actuator: Annotated[str, Form()] = "",
+    actuator_id: Annotated[str, Form()] = "",
     description: Annotated[str, Form()] = "",
     is_active: Annotated[str | None, Form()] = None,
     is_new: Annotated[str | None, Form()] = None,
@@ -275,9 +283,9 @@ async def product_update(
         title,
         description,
         manufacturer_id,
-        type,
+        type_id,
         condition,
-        actuator,
+        actuator_id,
         price,
         cash_price,
         stock,

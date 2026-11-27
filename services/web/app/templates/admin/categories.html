@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Типы техники: {{ shop.shop_name }}{% endblock %}
 {% block content %}
+<nav class="mb-4 text-sm text-slate-500" aria-label="Навигация"><a href="/admin/extensions" class="hover:text-brand-600">← Расширение</a></nav>
 <h1 class="text-2xl font-bold">Типы техники</h1>
 <p class="mt-1 text-sm text-slate-500">Список показывается покупателям как фильтр в магазине, а у каждой форсунки можно отметить несколько типов в форме товара. Порядок здесь это порядок в фильтре. Удаление типа убирает его у всех форсунок; сами форсунки остаются.</p>
 

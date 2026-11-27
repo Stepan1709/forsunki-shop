@@ -95,15 +95,25 @@ def request_item(request_id: str, status: str, **extra: Any) -> dict[str, Any]:
     }
 
 
+# Справочники, которые api отдаёт в фильтры и формы (id и slug как после миграции).
+DICT_TYPES = [
+    {"id": 1, "name": "Common Rail", "slug": "common_rail"},
+    {"id": 2, "name": "Насос-форсунка", "slug": "pump_injector"},
+]
+DICT_ACTUATORS = [
+    {"id": 1, "name": "Электромагнитная", "slug": "electromagnetic"},
+    {"id": 2, "name": "Пьезо", "slug": "piezo"},
+]
+
 INJECTORS: dict[int, dict[str, Any]] = {
     1: {
         "id": 1,
         "oem_number": "0 445 110 183",
         "title": "Форсунка Bosch 0445110183",
         "manufacturer": {"id": 1, "name": "Bosch", "slug": "bosch"},
-        "type": "common_rail",
+        "type": {"id": 1, "name": "Common Rail", "slug": "common_rail"},
         "condition": "new",
-        "actuator": "piezo",
+        "actuator": {"id": 2, "name": "Пьезо", "slug": "piezo"},
         "price_kopecks": 4_500_000,
         "cash_price_kopecks": 4_300_000,
         "stock": 5,
@@ -120,7 +130,7 @@ INJECTORS: dict[int, dict[str, Any]] = {
         "oem_number": "095000-5550",
         "title": "Форсунка Denso <b>095000</b>",
         "manufacturer": {"id": 2, "name": "Denso", "slug": "denso"},
-        "type": "common_rail",
+        "type": {"id": 1, "name": "Common Rail", "slug": "common_rail"},
         "condition": "remanufactured",
         "price_kopecks": 2_700_000,
         "cash_price_kopecks": None,
@@ -264,6 +274,10 @@ class FakeApi:
             if me is None:
                 return self._problem(401, "Требуется авторизация")
             return httpx.Response(200, json={"id": "u-" + me, "email": me, "role": USERS[me][1]})
+        if (m, p) == ("GET", "/catalog/types"):
+            return httpx.Response(200, json=DICT_TYPES)
+        if (m, p) == ("GET", "/catalog/actuators"):
+            return httpx.Response(200, json=DICT_ACTUATORS)
         if (m, p) == ("GET", "/catalog/vehicle-categories"):
             return httpx.Response(200, json=self.vehicle_categories)
         if (m, p) == ("GET", "/catalog/new"):
@@ -578,6 +592,46 @@ class FakeApi:
             return httpx.Response(204)
         return self._problem(404, "Не найдено")
 
+    def _admin_dictionaries(self, call: Call) -> httpx.Response:
+        """Производители, типы форсунок, приводы: заглушка админского API справочников."""
+        m, p = call.method, call.path
+        key = p.split("/")[3]
+        base = f"/admin/catalog/{key}"
+        if (m, p) == ("GET", base):
+            source = {
+                "manufacturers": [
+                    {"id": 1, "name": "Bosch", "slug": "bosch"},
+                    {"id": 2, "name": "Denso", "slug": "denso"},
+                ],
+                "types": DICT_TYPES,
+                "actuators": DICT_ACTUATORS,
+            }[key]
+            rows = [
+                {
+                    **row,
+                    "position": None if key == "manufacturers" else n,
+                    "injectors_count": 3 - n,
+                }
+                for n, row in enumerate(source, 1)
+            ]
+            return httpx.Response(200, json=rows)
+        if (m, p) == ("POST", base):
+            if call.json["name"].lower() == "дубль":
+                return self._problem(409, "Значение с таким названием уже есть в списке")
+            return httpx.Response(
+                201,
+                json={"id": 50, "slug": "new", "position": 9, "injectors_count": 0, **call.json},
+            )
+        if p.endswith("/9999") or "/9999/" in p:
+            return self._problem(404, "Значение не найдено")
+        if m == "PATCH" and call.json["name"].lower() == "дубль":
+            return self._problem(409, "Значение с таким названием уже есть в списке")
+        if m == "DELETE" and p.endswith("/1"):
+            return self._problem(409, "Значение используется у товаров (3): сначала смените его")
+        if m in ("PATCH", "DELETE", "POST"):
+            return httpx.Response(204)
+        return self._problem(404, "Не найдено")
+
     def _admin_stats(self, call: Call) -> httpx.Response:
         """Отчёт по присланному периоду: по точке на день (или неделю, месяц), просмотры только в первой."""
         start = date.fromisoformat(call.params["from"])
@@ -654,6 +708,8 @@ class FakeApi:
             return self._admin_stats(call)
         if p.startswith("/admin/catalog/vehicle-categories"):
             return self._admin_categories(call)
+        if re.match(r"/admin/catalog/(manufacturers|types|actuators)", p):
+            return self._admin_dictionaries(call)
         if p.startswith("/admin/content"):
             return self._admin_content(call)
         if (m, p) == ("GET", "/admin/catalog/injectors"):

@@ -93,7 +93,7 @@ async def test_saving_product_sends_chosen_category_ids(
         "oem_number": "0 445 110 183",
         "title": "Форсунка",
         "manufacturer_id": "1",
-        "type": "common_rail",
+        "type_id": "1",
         "condition": "new",
         "price": "45000",
         "stock": "5",
@@ -122,11 +122,17 @@ async def test_categories_page_shows_list_with_counts_and_forms(admin: httpx.Asy
 
 
 async def test_guest_menu_has_no_categories_link(client: httpx.AsyncClient) -> None:
-    assert 'href="/admin/categories"' not in (await client.get("/")).text
+    page = (await client.get("/")).text
+    assert 'href="/admin/categories"' not in page
+    assert 'href="/admin/extensions"' not in page
 
 
-async def test_admin_menu_has_categories_link(admin: httpx.AsyncClient) -> None:
-    assert 'href="/admin/categories"' in (await admin.get("/")).text
+async def test_admin_menu_links_to_extensions_hub_with_categories_inside(
+    admin: httpx.AsyncClient,
+) -> None:
+    # Пункт меню «Расширение»; типы техники открываются кнопкой на его странице.
+    assert 'href="/admin/extensions"' in (await admin.get("/")).text
+    assert 'href="/admin/categories"' in (await admin.get("/admin/extensions")).text
 
 
 async def test_admin_creates_renames_moves_and_deletes(

@@ -2,7 +2,7 @@ import httpx
 from fastapi import FastAPI
 
 from app.core.cache import Cache
-from app.modules.catalog.models import Injector, InjectorCondition, InjectorType
+from app.modules.catalog.models import Injector, InjectorCondition
 
 
 async def list_ids(client: httpx.AsyncClient, **params: object) -> list[int]:
@@ -47,10 +47,10 @@ async def test_filter_by_actuator_and_actuator_in_response(
 
     items = (await client.get("/catalog/injectors")).json()["items"]
     by_id = {i["id"]: i for i in items}
-    assert by_id[catalog["denso_new"]]["actuator"] == "piezo"
+    assert by_id[catalog["denso_new"]]["actuator"]["slug"] == "piezo"
     assert by_id[catalog["bosch_pd"]]["actuator"] is None  # у товара привод не указан
     card = (await client.get(f"/catalog/injectors/{catalog['bosch_new']}")).json()
-    assert card["actuator"] == "electromagnetic"
+    assert card["actuator"]["slug"] == "electromagnetic"
 
 
 async def test_actuator_filter_is_part_of_cache_key(
@@ -63,10 +63,28 @@ async def test_actuator_filter_is_part_of_cache_key(
     assert await list_ids(client) == all_ids
 
 
-async def test_unknown_filter_value_is_validation_error(client: httpx.AsyncClient) -> None:
-    response = await client.get("/catalog/injectors", params={"type": "rocket"})
+async def test_unknown_filter_value_gives_empty_list(
+    client: httpx.AsyncClient, catalog: dict[str, int]
+) -> None:
+    # Тип и привод теперь значения справочников: неизвестный slug просто ничего не находит.
+    assert await list_ids(client, type="rocket") == []
+    assert await list_ids(client, actuator="steam") == []
 
-    assert response.status_code == 422
+
+async def test_type_and_actuator_are_objects_with_name_and_slug(
+    client: httpx.AsyncClient, catalog: dict[str, int]
+) -> None:
+    card = (await client.get(f"/catalog/injectors/{catalog['bosch_pd']}")).json()
+    assert card["type"] == {"id": 2, "name": "Насос-форсунка", "slug": "pump_injector"}
+    assert card["actuator"] is None
+    assert [t["slug"] for t in (await client.get("/catalog/types")).json()] == [
+        "common_rail",
+        "pump_injector",
+    ]
+    assert [a["slug"] for a in (await client.get("/catalog/actuators")).json()] == [
+        "electromagnetic",
+        "piezo",
+    ]
 
 
 # --- Поиск ---
@@ -118,7 +136,7 @@ async def test_cursor_pagination_walks_every_item_exactly_once(
                     title=f"Тест {i}",
                     description="",
                     manufacturer_id=1,
-                    type=InjectorType.COMMON_RAIL,
+                    type_id=1,
                     condition=InjectorCondition.NEW,
                     price_kopecks=100,
                     stock=1,
