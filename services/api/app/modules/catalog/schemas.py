@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.catalog.models import InjectorActuator, InjectorCondition, InjectorType
 
@@ -39,6 +39,7 @@ class InjectorListItem(BaseModel):
     condition: InjectorCondition
     actuator: InjectorActuator | None = None  # привод клапана; None, если не указан
     price_kopecks: int  # цена в копейках (целое число: без ошибок округления)
+    cash_price_kopecks: int | None = None  # цена при оплате при получении; None: отдельной цены нет
     stock: int
     is_new: bool = False  # отмечен администратором как новинка
     vehicle_categories: list[VehicleCategoryOut] = Field(default_factory=list)  # типы техники
@@ -92,12 +93,19 @@ class InjectorCreate(BaseModel):
     condition: InjectorCondition
     actuator: InjectorActuator | None = None
     price_kopecks: int = Field(ge=0, le=100_000_000)
+    cash_price_kopecks: int | None = Field(default=None, ge=0, le=100_000_000)
     stock: int = Field(ge=0, le=100_000)
     is_active: bool = True
     is_new: bool = False
     vehicle_category_ids: list[int] = Field(default_factory=list, max_length=20)
     # Двигатели названиями: отсутствующие создаются, существующие переиспользуются.
     engines: list[str] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def _cash_price_not_above_regular(self) -> "InjectorCreate":
+        if self.cash_price_kopecks is not None and self.cash_price_kopecks > self.price_kopecks:
+            raise ValueError("Цена при получении не может быть выше обычной")
+        return self
 
 
 class InjectorUpdate(BaseModel):
@@ -111,6 +119,7 @@ class InjectorUpdate(BaseModel):
     condition: InjectorCondition | None = None
     actuator: InjectorActuator | None = None  # присланный null очищает признак
     price_kopecks: int | None = Field(default=None, ge=0, le=100_000_000)
+    cash_price_kopecks: int | None = Field(default=None, ge=0, le=100_000_000)  # null очищает
     stock: int | None = Field(default=None, ge=0, le=100_000)
     is_active: bool | None = None
     # None: не менять; [] убирает все типы техники.

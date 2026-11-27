@@ -16,6 +16,9 @@ class CartLine(BaseModel):
     )
     quantity: int
     line_total_kopecks: int
+    # Цена и сумма позиции при оплате при получении (если отдельной цены нет, равны обычным).
+    cash_unit_price_kopecks: int
+    cash_line_total_kopecks: int
     stock: int
     available: bool  # False: товар снят с продажи или остатка меньше, чем в корзине
 
@@ -23,4 +26,5 @@ class CartLine(BaseModel):
 class CartOut(BaseModel):
     items: list[CartLine]
     total_kopecks: int
+    cash_total_kopecks: int  # итог при оплате при получении
     can_checkout: bool  # корзина не пуста и все позиции доступны

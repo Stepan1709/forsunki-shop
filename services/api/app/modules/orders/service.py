@@ -118,7 +118,13 @@ class OrderService:
                     injector_id=line.injector_id,
                     oem_number=snapshot.oem_number,
                     title=snapshot.title,
-                    unit_price_kopecks=snapshot.price_kopecks,
+                    # Фиксируем ту цену, которую клиент реально платит: при получении это цена за наличные
+                    # (если она задана), иначе обычная. Позже изменение каталога заказ не затронет.
+                    unit_price_kopecks=(
+                        snapshot.cash_price_kopecks
+                        if method is PaymentMethod.CASH and snapshot.cash_price_kopecks is not None
+                        else snapshot.price_kopecks
+                    ),
                     quantity=line.quantity,
                 )
             )

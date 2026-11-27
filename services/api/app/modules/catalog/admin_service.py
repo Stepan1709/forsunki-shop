@@ -33,7 +33,7 @@ from app.modules.catalog.service import decode_cursor, encode_cursor
 log = structlog.get_logger("catalog_admin")
 
 # Поля, которые можно очистить, прислав null (все остальные обязательны, null для них значит «не менять»).
-_CLEARABLE_FIELDS = frozenset({"actuator"})
+_CLEARABLE_FIELDS = frozenset({"actuator", "cash_price_kopecks"})
 
 
 class CatalogAdminService:
@@ -60,6 +60,7 @@ class CatalogAdminService:
             "condition": injector.condition,
             "actuator": injector.actuator,
             "price_kopecks": injector.price_kopecks,
+            "cash_price_kopecks": injector.cash_price_kopecks,
             "stock": injector.stock,
             "is_new": injector.new_at is not None,
             "vehicle_categories": [
@@ -110,6 +111,7 @@ class CatalogAdminService:
             condition=data.condition,
             actuator=data.actuator,
             price_kopecks=data.price_kopecks,
+            cash_price_kopecks=data.cash_price_kopecks,
             stock=data.stock,
             is_active=data.is_active,
             new_at=datetime.now(UTC) if data.is_new else None,
@@ -145,6 +147,13 @@ class CatalogAdminService:
             # необязателен, поэтому присланный null его очищает (поле присутствует в запросе явно).
             if value is not None or field in _CLEARABLE_FIELDS:
                 setattr(injector, field, value)
+        # Итоговая пара цен проверяется после применения изменений: нельзя поднять цену за наличные выше обычной
+        # и опустить обычную ниже цены за наличные (ограничение БД поймало бы это позже и менее понятно).
+        if (
+            injector.cash_price_kopecks is not None
+            and injector.cash_price_kopecks > injector.price_kopecks
+        ):
+            raise AppError("Цена при получении не может быть выше обычной", status_code=422)
         if is_new is True and injector.new_at is None:
             injector.new_at = datetime.now(UTC)
         elif is_new is False:
