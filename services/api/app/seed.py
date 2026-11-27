@@ -8,6 +8,7 @@
 
 import random
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,40 +71,45 @@ COMMON_RAIL_ENGINES = [
 PUMP_INJECTOR_ENGINES = ["VW BKC 1.9 TDI PD", "VW BMM 2.0 TDI PD", "VW BXE 1.9 TDI PD"]
 
 
+# Slug значений справочников «тип форсунки» и «привод»: справочники ведёт администратор, а сид опирается на slug.
+COMMON_RAIL = "common_rail"
+PUMP_INJECTOR = "pump_injector"
+ELECTROMAGNETIC = "electromagnetic"
+PIEZO = "piezo"
+TYPE_NAMES = {COMMON_RAIL: "Common Rail", PUMP_INJECTOR: "Насос-форсунка"}
+ACTUATOR_NAMES = {ELECTROMAGNETIC: "Электромагнитная", PIEZO: "Пьезо"}
+
+
 @dataclass(frozen=True)
 class _Series:
     manufacturer: str
-    type: InjectorType
+    type: str  # slug типа форсунки
     price_rub: tuple[int, int]  # диапазон цены новой форсунки, рубли
-    actuator: InjectorActuator  # привод клапана
+    actuator: str  # slug привода клапана
 
 
 # Форматы артикулов: Bosch "0 445 110 183" (Common Rail) и "0 414 720 xxx" (насос-форсунки),
 # Denso "095000-5550", Delphi "EJBR0xxxxD", Siemens "A2C59513554" / "5WS40xxx-Z".
 SERIES = [
-    _Series("bosch", InjectorType.COMMON_RAIL, (18_000, 65_000), InjectorActuator.ELECTROMAGNETIC),
-    _Series("bosch", InjectorType.COMMON_RAIL, (35_000, 75_000), InjectorActuator.PIEZO),
-    _Series("denso", InjectorType.COMMON_RAIL, (22_000, 70_000), InjectorActuator.ELECTROMAGNETIC),
-    _Series("denso", InjectorType.COMMON_RAIL, (40_000, 80_000), InjectorActuator.PIEZO),
-    _Series("delphi", InjectorType.COMMON_RAIL, (15_000, 48_000), InjectorActuator.ELECTROMAGNETIC),
-    _Series("siemens", InjectorType.COMMON_RAIL, (25_000, 60_000), InjectorActuator.PIEZO),
-    _Series(
-        "bosch", InjectorType.PUMP_INJECTOR, (12_000, 30_000), InjectorActuator.ELECTROMAGNETIC
-    ),
-    _Series(
-        "delphi", InjectorType.PUMP_INJECTOR, (11_000, 26_000), InjectorActuator.ELECTROMAGNETIC
-    ),
+    _Series("bosch", COMMON_RAIL, (18_000, 65_000), ELECTROMAGNETIC),
+    _Series("bosch", COMMON_RAIL, (35_000, 75_000), PIEZO),
+    _Series("denso", COMMON_RAIL, (22_000, 70_000), ELECTROMAGNETIC),
+    _Series("denso", COMMON_RAIL, (40_000, 80_000), PIEZO),
+    _Series("delphi", COMMON_RAIL, (15_000, 48_000), ELECTROMAGNETIC),
+    _Series("siemens", COMMON_RAIL, (25_000, 60_000), PIEZO),
+    _Series("bosch", PUMP_INJECTOR, (12_000, 30_000), ELECTROMAGNETIC),
+    _Series("delphi", PUMP_INJECTOR, (11_000, 26_000), ELECTROMAGNETIC),
 ]
 
 
 def _oem(series: _Series, rng: random.Random) -> str:
-    if series.manufacturer == "bosch" and series.type == InjectorType.COMMON_RAIL:
+    if series.manufacturer == "bosch" and series.type == COMMON_RAIL:
         return f"0 445 {rng.choice(['110', '115', '116', '120'])} {rng.randint(0, 999):03d}"
     if series.manufacturer == "bosch":
         return f"0 414 720 {rng.randint(0, 999):03d}"
     if series.manufacturer == "denso":
         return f"095000-{rng.randint(5000, 9999)}"
-    if series.manufacturer == "delphi" and series.type == InjectorType.COMMON_RAIL:
+    if series.manufacturer == "delphi" and series.type == COMMON_RAIL:
         return f"EJBR0{rng.randint(1000, 5999)}{rng.choice('DZ')}"
     if series.manufacturer == "delphi":
         return f"BEBE4D{rng.randint(10000, 99999)}"
@@ -113,7 +119,7 @@ def _oem(series: _Series, rng: random.Random) -> str:
 
 
 def _description(series: _Series, condition: InjectorCondition, oem: str) -> str:
-    kind = "Common Rail" if series.type == InjectorType.COMMON_RAIL else "насос-форсунка"
+    kind = "Common Rail" if series.type == COMMON_RAIL else "насос-форсунка"
     if condition == InjectorCondition.NEW:
         state = "Новая оригинальная форсунка, в заводской упаковке."
     else:
@@ -121,16 +127,33 @@ def _description(series: _Series, condition: InjectorCondition, oem: str) -> str
             "Восстановленная форсунка: разобрана, дефектована, заменены изношенные детали, "
             "проверена на стенде."
         )
-    drive = "пьезо" if series.actuator == InjectorActuator.PIEZO else "электромагнитная"
+    drive = "пьезо" if series.actuator == PIEZO else "электромагнитная"
     return (
         f"{state} Тип: {kind}, привод: {drive}. Артикул производителя {oem}. Гарантия 12 месяцев."
     )
+
+
+async def _dictionary_by_slug(
+    session: AsyncSession, model: Any, wanted: dict[str, str]
+) -> dict[str, Any]:
+    """Значения справочника по slug; недостающие создаются (миграция обычно уже создала начальные)."""
+    found = {
+        row.slug: row for row in (await session.execute(select(model).order_by(model.id))).scalars()
+    }
+    for slug, name in wanted.items():
+        if slug not in found:
+            found[slug] = model(name=name, slug=slug, position=len(found))
+            session.add(found[slug])
+    await session.flush()
+    return found
 
 
 async def seed_catalog(session: AsyncSession, count: int, *, seed: int = 42) -> int:
     """Создаёт около `count` форсунок. Возвращает, сколько создано."""
     rng = random.Random(seed)  # noqa: S311  (детерминированный генератор для демо-данных, не криптография)
 
+    types = await _dictionary_by_slug(session, InjectorType, TYPE_NAMES)
+    actuators = await _dictionary_by_slug(session, InjectorActuator, ACTUATOR_NAMES)
     manufacturers = {slug: Manufacturer(name=name, slug=slug) for name, slug in MANUFACTURERS}
     cr_engines = [Engine(name=n) for n in COMMON_RAIL_ENGINES]
     pd_engines = [Engine(name=n) for n in PUMP_INJECTOR_ENGINES]
@@ -161,13 +184,13 @@ async def seed_catalog(session: AsyncSession, count: int, *, seed: int = 42) -> 
             continue
         seen.add(normalized)
 
-        engine_pool = cr_engines if series.type == InjectorType.COMMON_RAIL else pd_engines
+        engine_pool = cr_engines if series.type == COMMON_RAIL else pd_engines
         engines = rng.sample(engine_pool, k=min(len(engine_pool), rng.randint(1, 4)))
         new_price = rng.randint(*series.price_rub) // 100 * 100  # круглые сотни рублей
         # Насос-форсунки ставят на легковые; Common Rail подходит к одному или двум типам техники.
         if not road:
             vehicles: list[VehicleCategory] = []
-        elif series.type == InjectorType.PUMP_INJECTOR:
+        elif series.type == PUMP_INJECTOR:
             vehicles = [road[0]]
         else:
             vehicles = rng.sample(road, k=rng.randint(1, min(2, len(road))))
@@ -187,9 +210,9 @@ async def seed_catalog(session: AsyncSession, count: int, *, seed: int = 42) -> 
                     title=f"Форсунка {brand} {oem}{suffix}",
                     description=_description(series, condition, oem),
                     manufacturer_id=manufacturers[series.manufacturer].id,
-                    type=series.type,
+                    type_id=types[series.type].id,
                     condition=condition,
-                    actuator=series.actuator,
+                    actuator_id=actuators[series.actuator].id,
                     price_kopecks=int(new_price * ratio) // 100 * 100 * 100,
                     stock=0 if rng.random() < 0.1 else rng.randint(1, 12),
                     engines=list(engines),

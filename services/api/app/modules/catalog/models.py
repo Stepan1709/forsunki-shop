@@ -22,18 +22,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.db import Base
 
 
-class InjectorType(enum.StrEnum):
-    COMMON_RAIL = "common_rail"
-    PUMP_INJECTOR = "pump_injector"  # насос-форсунка
-
-
-class InjectorActuator(enum.StrEnum):
-    """Привод клапана форсунки. Это отдельный признак от типа: он бывает и у Common Rail, и у насос-форсунок."""
-
-    ELECTROMAGNETIC = "electromagnetic"  # электромагнитная
-    PIEZO = "piezo"  # пьезофорсунка
-
-
 class InjectorCondition(enum.StrEnum):
     NEW = "new"
     REMANUFACTURED = "remanufactured"  # восстановленная
@@ -106,6 +94,38 @@ class VehicleCategory(Base):
         return self.name
 
 
+class InjectorType(Base):
+    """Тип форсунки (Common Rail, насос-форсунка...). Список ведёт администратор на странице «Расширение»."""
+
+    __tablename__ = "injector_types"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    # Стабильное имя для адресов и фильтра (`?type=common_rail`); при переименовании не меняется.
+    slug: Mapped[str] = mapped_column(String(100), unique=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class InjectorActuator(Base):
+    """Привод клапана (электромагнитный, пьезо...). Отдельный признак от типа: бывает и у Common Rail, и у
+    насос-форсунок. Список ведёт администратор."""
+
+    __tablename__ = "injector_actuators"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    slug: Mapped[str] = mapped_column(String(100), unique=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Manufacturer(Base):
     __tablename__ = "manufacturers"
 
@@ -152,13 +172,14 @@ class Injector(Base):
     manufacturer_id: Mapped[int] = mapped_column(
         ForeignKey("manufacturers.id", ondelete="RESTRICT")
     )
-    type: Mapped[InjectorType] = mapped_column(_enum(InjectorType, "injector_type"))
+    # RESTRICT: тип и привод, которые используются, удалить нельзя (сначала их меняют у товаров).
+    type_id: Mapped[int] = mapped_column(ForeignKey("injector_types.id", ondelete="RESTRICT"))
     condition: Mapped[InjectorCondition] = mapped_column(
         _enum(InjectorCondition, "injector_condition")
     )
     # Необязательный признак: у товаров, добавленных до его появления, он пуст и показывается только когда задан.
-    actuator: Mapped[InjectorActuator | None] = mapped_column(
-        _enum(InjectorActuator, "injector_actuator"), default=None
+    actuator_id: Mapped[int | None] = mapped_column(
+        ForeignKey("injector_actuators.id", ondelete="RESTRICT"), default=None
     )
     # Деньги только целыми копейками: float даёт ошибки округления (0.1 + 0.2 != 0.3).
     price_kopecks: Mapped[int] = mapped_column(Integer)
@@ -176,6 +197,8 @@ class Injector(Base):
     )
 
     manufacturer: Mapped[Manufacturer] = relationship(lazy="joined")
+    type: Mapped[InjectorType] = relationship(lazy="joined")
+    actuator: Mapped[InjectorActuator | None] = relationship(lazy="joined")
     # Изображения по порядку показа; первое главное (его видно в списке магазина). Тоже selectin, как engines.
     images: Mapped[list["InjectorImage"]] = relationship(
         lazy="selectin",
@@ -205,9 +228,9 @@ class Injector(Base):
             name="cash_price_valid",
         ),
         Index("ix_injectors_manufacturer_id", "manufacturer_id"),
-        Index("ix_injectors_type", "type"),
+        Index("ix_injectors_type_id", "type_id"),
         Index("ix_injectors_condition", "condition"),
-        Index("ix_injectors_actuator", "actuator"),
+        Index("ix_injectors_actuator_id", "actuator_id"),
         # Частичный индекс: новинок единицы, обычный индекс по всем товарам был бы почти весь пустым (NULL).
         Index(
             "ix_injectors_new_at",

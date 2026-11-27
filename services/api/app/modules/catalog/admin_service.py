@@ -14,6 +14,8 @@ from app.core.storage import ImageStorage
 from app.modules.catalog.models import (
     Engine,
     Injector,
+    InjectorActuator,
+    InjectorType,
     Manufacturer,
     VehicleCategory,
     injector_vehicle_categories,
@@ -33,7 +35,7 @@ from app.modules.catalog.service import decode_cursor, encode_cursor
 log = structlog.get_logger("catalog_admin")
 
 # Поля, которые можно очистить, прислав null (все остальные обязательны, null для них значит «не менять»).
-_CLEARABLE_FIELDS = frozenset({"actuator", "cash_price_kopecks"})
+_CLEARABLE_FIELDS = frozenset({"actuator_id", "cash_price_kopecks"})
 
 
 class CatalogAdminService:
@@ -56,9 +58,21 @@ class CatalogAdminService:
                 "name": injector.manufacturer.name,
                 "slug": injector.manufacturer.slug,
             },
-            "type": injector.type,
+            "type": {
+                "id": injector.type.id,
+                "name": injector.type.name,
+                "slug": injector.type.slug,
+            },
             "condition": injector.condition,
-            "actuator": injector.actuator,
+            "actuator": (
+                {
+                    "id": injector.actuator.id,
+                    "name": injector.actuator.name,
+                    "slug": injector.actuator.slug,
+                }
+                if injector.actuator
+                else None
+            ),
             "price_kopecks": injector.price_kopecks,
             "cash_price_kopecks": injector.cash_price_kopecks,
             "stock": injector.stock,
@@ -101,15 +115,16 @@ class CatalogAdminService:
     async def create(self, data: InjectorCreate) -> InjectorAdminCard:
         if await self._session.get(Manufacturer, data.manufacturer_id) is None:
             raise NotFoundError("Производитель не найден")
+        await self._check_type_and_actuator(data.type_id, data.actuator_id)
         injector = Injector(
             oem_number=data.oem_number.strip(),
             oem_normalized=normalize_oem(data.oem_number),
             title=data.title.strip(),
             description=data.description,
             manufacturer_id=data.manufacturer_id,
-            type=data.type,
+            type_id=data.type_id,
             condition=data.condition,
-            actuator=data.actuator,
+            actuator_id=data.actuator_id,
             price_kopecks=data.price_kopecks,
             cash_price_kopecks=data.cash_price_kopecks,
             stock=data.stock,
@@ -137,6 +152,7 @@ class CatalogAdminService:
         # несуществующий атрибут. Повторное «True» время не меняет: новинка не «подскакивает» наверх блока.
         is_new = changes.pop("is_new", None)
         manufacturer_id = changes.get("manufacturer_id")
+        await self._check_type_and_actuator(changes.get("type_id"), changes.get("actuator_id"))
         if (
             manufacturer_id is not None
             and await self._session.get(Manufacturer, manufacturer_id) is None
@@ -170,6 +186,16 @@ class CatalogAdminService:
         log.info("injector_updated", injector_id=injector_id, fields=sorted(changes))
         self._session.expire_all()
         return await self.get(injector_id)
+
+    async def _check_type_and_actuator(self, type_id: int | None, actuator_id: int | None) -> None:
+        """Тип и привод должны существовать в справочниках (иначе внешний ключ дал бы непонятную ошибку)."""
+        if type_id is not None and await self._session.get(InjectorType, type_id) is None:
+            raise NotFoundError("Тип форсунки не найден")
+        if (
+            actuator_id is not None
+            and await self._session.get(InjectorActuator, actuator_id) is None
+        ):
+            raise NotFoundError("Привод не найден")
 
     async def _engines(self, names: list[str]) -> list[Engine]:
         result: list[Engine] = []

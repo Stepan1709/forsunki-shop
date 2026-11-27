@@ -13,7 +13,7 @@ def new_injector(manufacturer_id: int, **overrides: Any) -> dict[str, Any]:
         "title": "Bosch 0445120077",
         "description": "Для Cummins ISF",
         "manufacturer_id": manufacturer_id,
-        "type": "common_rail",
+        "type_id": 1,
         "condition": "new",
         "price_kopecks": 3_000_000,
         "stock": 4,
@@ -33,21 +33,21 @@ async def test_actuator_can_be_set_changed_and_cleared(
     created = (
         await client.post(
             BASE,
-            json=new_injector(await manufacturer_id(client), actuator="piezo"),
+            json=new_injector(await manufacturer_id(client), actuator_id=2),
             headers=admin_headers,
         )
     ).json()
-    assert created["actuator"] == "piezo"
+    assert created["actuator"]["slug"] == "piezo"
     url = f"{BASE}/{created['id']}"
 
-    changed = await client.patch(url, json={"actuator": "electromagnetic"}, headers=admin_headers)
-    assert changed.json()["actuator"] == "electromagnetic"
+    changed = await client.patch(url, json={"actuator_id": 1}, headers=admin_headers)
+    assert changed.json()["actuator"]["slug"] == "electromagnetic"
 
     # Присланное поле, не затрагивающее привод, оставляет его как был.
     kept = await client.patch(url, json={"stock": 9}, headers=admin_headers)
-    assert kept.json()["actuator"] == "electromagnetic"
+    assert kept.json()["actuator"]["slug"] == "electromagnetic"
 
-    cleared = await client.patch(url, json={"actuator": None}, headers=admin_headers)
+    cleared = await client.patch(url, json={"actuator_id": None}, headers=admin_headers)
     assert cleared.status_code == 200
     assert cleared.json()["actuator"] is None
     # Очистка видна и покупателям (кэш каталога сброшен).
@@ -57,8 +57,8 @@ async def test_actuator_can_be_set_changed_and_cleared(
 async def test_unknown_actuator_is_rejected(
     client: httpx.AsyncClient, admin_headers: dict[str, str], catalog: dict[str, int]
 ) -> None:
-    body = new_injector(await manufacturer_id(client), actuator="steam")
-    assert (await client.post(BASE, json=body, headers=admin_headers)).status_code == 422
+    body = new_injector(await manufacturer_id(client), actuator_id=999)
+    assert (await client.post(BASE, json=body, headers=admin_headers)).status_code == 404
 
 
 async def test_admin_api_requires_admin_role(
@@ -117,7 +117,7 @@ async def test_create_with_unknown_manufacturer_and_invalid_values(
     mid = await manufacturer_id(client)
     unknown = await client.post(BASE, json=new_injector(99999), headers=admin_headers)
     assert unknown.status_code == 404
-    for patch in ({"price_kopecks": -1}, {"stock": -5}, {"title": ""}, {"type": "rocket"}):
+    for patch in ({"price_kopecks": -1}, {"stock": -5}, {"title": ""}, {"type_id": "rocket"}):
         response = await client.post(BASE, json=new_injector(mid, **patch), headers=admin_headers)
         assert response.status_code == 422, patch
 

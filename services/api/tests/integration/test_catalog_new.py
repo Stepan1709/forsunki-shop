@@ -37,7 +37,7 @@ async def create(
         "oem_number": f"NEW-{n:04d}",
         "title": f"Новинка {n}",
         "manufacturer_id": manufacturer,
-        "type": "common_rail",
+        "type_id": 1,
         "condition": "new",
         "price_kopecks": 100_000,
         "stock": 3,

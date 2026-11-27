@@ -2,10 +2,20 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.modules.catalog.models import InjectorActuator, InjectorCondition, InjectorType
+from app.modules.catalog.models import InjectorCondition
 
 
 class ManufacturerOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    slug: str
+
+
+class DictionaryItemOut(BaseModel):
+    """Значение справочника (тип форсунки, привод): то, что видит покупатель."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -35,9 +45,9 @@ class InjectorListItem(BaseModel):
     oem_number: str
     title: str
     manufacturer: ManufacturerOut
-    type: InjectorType
+    type: DictionaryItemOut
     condition: InjectorCondition
-    actuator: InjectorActuator | None = None  # привод клапана; None, если не указан
+    actuator: DictionaryItemOut | None = None  # привод клапана; None, если не указан
     price_kopecks: int  # цена в копейках (целое число: без ошибок округления)
     cash_price_kopecks: int | None = None  # цена при оплате при получении; None: отдельной цены нет
     stock: int
@@ -89,9 +99,9 @@ class InjectorCreate(BaseModel):
     title: str = Field(min_length=2, max_length=200)
     description: str = Field(default="", max_length=5000)
     manufacturer_id: int
-    type: InjectorType
+    type_id: int
     condition: InjectorCondition
-    actuator: InjectorActuator | None = None
+    actuator_id: int | None = None
     price_kopecks: int = Field(ge=0, le=100_000_000)
     cash_price_kopecks: int | None = Field(default=None, ge=0, le=100_000_000)
     stock: int = Field(ge=0, le=100_000)
@@ -115,9 +125,9 @@ class InjectorUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=2, max_length=200)
     description: str | None = Field(default=None, max_length=5000)
     manufacturer_id: int | None = None
-    type: InjectorType | None = None
+    type_id: int | None = None
     condition: InjectorCondition | None = None
-    actuator: InjectorActuator | None = None  # присланный null очищает признак
+    actuator_id: int | None = None  # присланный null очищает признак
     price_kopecks: int | None = Field(default=None, ge=0, le=100_000_000)
     cash_price_kopecks: int | None = Field(default=None, ge=0, le=100_000_000)  # null очищает
     stock: int | None = Field(default=None, ge=0, le=100_000)
@@ -137,4 +147,19 @@ class VehicleCategoryAdminOut(VehicleCategoryOut):
 
 
 class VehicleCategoryIn(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+
+
+# ----------------------------------------------------------------------------------- справочники (админ)
+class DictionaryAdminOut(BaseModel):
+    """Значение справочника для страницы «Расширение»: с числом товаров, которые его используют."""
+
+    id: int
+    name: str
+    slug: str
+    position: int | None = None  # у справочников без ручного порядка (производители) пусто
+    injectors_count: int
+
+
+class DictionaryIn(BaseModel):
     name: str = Field(min_length=2, max_length=100)

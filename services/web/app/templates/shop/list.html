@@ -22,7 +22,7 @@
     <label class="label" for="type">Тип</label>
     <select id="type" name="type" class="input">
       <option value="">Все</option>
-      {% for key, label in type_labels.items() %}<option value="{{ key }}" {{ 'selected' if values.type == key }}>{{ label }}</option>{% endfor %}
+      {% for t in types %}<option value="{{ t.slug }}" {{ 'selected' if values.type == t.slug }}>{{ t.name }}</option>{% endfor %}
     </select>
   </div>
   <div>
@@ -36,7 +36,7 @@
     <label class="label" for="actuator">Привод</label>
     <select id="actuator" name="actuator" class="input">
       <option value="">Любой</option>
-      {% for key, label in actuator_labels.items() %}<option value="{{ key }}" {{ 'selected' if values.actuator == key }}>{{ label }}</option>{% endfor %}
+      {% for a in actuators %}<option value="{{ a.slug }}" {{ 'selected' if values.actuator == a.slug }}>{{ a.name }}</option>{% endfor %}
     </select>
   </div>
   {% if vehicle_categories %}

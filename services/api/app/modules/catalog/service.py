@@ -17,6 +17,7 @@ from app.core.storage import ImageStorage
 from app.modules.catalog.models import Injector, InjectorImage
 from app.modules.catalog.repository import CatalogRepository, InjectorFilter
 from app.modules.catalog.schemas import (
+    DictionaryItemOut,
     InjectorCard,
     InjectorListItem,
     InjectorPage,
@@ -64,9 +65,17 @@ def _injector_to_dict(injector: Injector, *, details: bool) -> dict[str, Any]:
             "name": injector.manufacturer.name,
             "slug": injector.manufacturer.slug,
         },
-        "type": injector.type.value,
+        "type": {"id": injector.type.id, "name": injector.type.name, "slug": injector.type.slug},
         "condition": injector.condition.value,
-        "actuator": injector.actuator.value if injector.actuator else None,
+        "actuator": (
+            {
+                "id": injector.actuator.id,
+                "name": injector.actuator.name,
+                "slug": injector.actuator.slug,
+            }
+            if injector.actuator
+            else None
+        ),
         "price_kopecks": injector.price_kopecks,
         "cash_price_kopecks": injector.cash_price_kopecks,
         "stock": injector.stock,
@@ -116,9 +125,9 @@ class CatalogService:
         params = json.dumps(
             {
                 "m": flt.manufacturer,
-                "t": flt.type.value if flt.type else None,
+                "t": flt.type,
                 "c": flt.condition.value if flt.condition else None,
-                "a": flt.actuator.value if flt.actuator else None,
+                "a": flt.actuator,
                 "v": sorted(flt.vehicle_categories),
                 "q": flt.q,
                 "after": after_id,
@@ -175,6 +184,12 @@ class CatalogService:
     async def list_vehicle_categories(self) -> list[VehicleCategoryOut]:
         rows = await self._repo.list_vehicle_categories()
         return [VehicleCategoryOut.model_validate(r) for r in rows]
+
+    async def list_types(self) -> list[DictionaryItemOut]:
+        return [DictionaryItemOut.model_validate(r) for r in await self._repo.list_types()]
+
+    async def list_actuators(self) -> list[DictionaryItemOut]:
+        return [DictionaryItemOut.model_validate(r) for r in await self._repo.list_actuators()]
 
     async def list_manufacturers(self) -> list[ManufacturerOut]:
         rows = await self._repo.list_manufacturers()
