@@ -1,0 +1,40 @@
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class VehicleEngineOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
+class VehicleIn(BaseModel):
+    """Марка и модель обязательны, двигатель нет: либо из справочника (`engine_id`), либо текстом."""
+
+    make: str = Field(min_length=2, max_length=60)
+    model: str = Field(min_length=1, max_length=60)
+    engine_id: int | None = None
+    engine_text: str | None = Field(default=None, max_length=100)
+
+    @field_validator("make", "model", mode="before")
+    @classmethod
+    def _strip(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("engine_text", mode="after")
+    @classmethod
+    def _blank_is_none(cls, value: str | None) -> str | None:
+        value = value.strip() if value else None
+        return value or None
+
+
+class VehicleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    make: str
+    model: str
+    engine: VehicleEngineOut | None = (
+        None  # двигатель из справочника: по нему работает подбор товаров
+    )
+    engine_text: str | None = None  # двигатель текстом (вне справочника): подбор не работает

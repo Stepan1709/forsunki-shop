@@ -198,6 +198,14 @@ class FakeApi:
     )
     # связанные товары, которые api отдаёт админке на GET /admin/catalog/injectors/{id}/analogs
     analog_links: list[dict[str, Any]] = field(default_factory=list)
+    # автомобили пользователя (ответ api на GET /garage) и двигатели справочника для автодополнения
+    garage: list[dict[str, Any]] = field(default_factory=list)
+    engines: list[dict[str, Any]] = field(
+        default_factory=lambda: [
+            {"id": 1, "name": "Mercedes-Benz OM651 2.1 CDI"},
+            {"id": 2, "name": "VW CBAB 2.0 TDI CR"},
+        ]
+    )
     down: bool = False
     overrides: dict[str, Callable[[Call], httpx.Response]] = field(default_factory=dict)
     _tokens: dict[str, str] = field(default_factory=dict)  # access -> email
@@ -288,6 +296,11 @@ class FakeApi:
             if me is None:
                 return self._problem(401, "Требуется авторизация")
             return httpx.Response(200, json={"id": "u-" + me, "email": me, "role": USERS[me][1]})
+        if (m, p) == ("GET", "/catalog/engines"):
+            q = call.params.get("q", "").casefold()
+            return httpx.Response(200, json=[e for e in self.engines if q in e["name"].casefold()])
+        if p.startswith("/garage"):
+            return self._garage(call)
         if (m, p) == ("GET", "/catalog/classes"):
             return httpx.Response(200, json=DICT_CLASSES)
         if (m, p) == ("GET", "/catalog/types"):
@@ -605,6 +618,35 @@ class FakeApi:
         if m == "PATCH" and call.json["name"].lower() == "грузовые":
             return self._problem(409, "Тип техники с таким названием уже есть")
         if m in ("PATCH", "DELETE", "POST"):
+            return httpx.Response(204)
+        return self._problem(404, "Не найдено")
+
+    def _garage(self, call: Call) -> httpx.Response:
+        """Автомобили пользователя: как в api (лимит 5, двигатель из справочника или текстом, 404 для чужого)."""
+        if self._user(call) is None:
+            return self._problem(401, "Требуется авторизация")
+        m, p = call.method, call.path
+        if (m, p) == ("GET", "/garage"):
+            return httpx.Response(200, json=self.garage)
+        if (m, p) == ("POST", "/garage"):
+            if len(self.garage) >= 5:
+                return self._problem(409, "Можно сохранить не больше 5 автомобилей")
+            body = call.json
+            engine = next((e for e in self.engines if e["id"] == body.get("engine_id")), None)
+            vehicle = {
+                "id": len(self.garage) + 1,
+                "make": body["make"],
+                "model": body["model"],
+                "engine": engine,
+                "engine_text": None if engine else body.get("engine_text"),
+            }
+            self.garage.append(vehicle)
+            return httpx.Response(201, json=vehicle)
+        if m == "DELETE" and p.startswith("/garage/"):
+            vehicle_id = int(p.rsplit("/", 1)[1])
+            if all(v["id"] != vehicle_id for v in self.garage):
+                return self._problem(404, "Автомобиль не найден")
+            self.garage = [v for v in self.garage if v["id"] != vehicle_id]
             return httpx.Response(204)
         return self._problem(404, "Не найдено")
 

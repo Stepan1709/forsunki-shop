@@ -11,6 +11,7 @@ from app.modules.catalog.models import InjectorCondition
 from app.modules.catalog.repository import MIN_SEARCH_LENGTH, InjectorFilter
 from app.modules.catalog.schemas import (
     DictionaryItemOut,
+    EngineOut,
     ImageOrderIn,
     InjectorAdminCard,
     InjectorCard,
@@ -38,6 +39,15 @@ def get_catalog_service(
 def _cache_header(response: Response, hit: bool) -> None:
     # По заголовку видно, откуда пришёл ответ: удобно для проверки кэша и замеров.
     response.headers["X-Cache"] = "HIT" if hit else "MISS"
+
+
+@router.get("/engines", response_model=list[EngineOut])
+async def search_engines(
+    q: str = Query(min_length=2, max_length=64, description="часть названия двигателя"),
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[EngineOut]:
+    """Поиск двигателей справочника (до 10) для автодополнения в форме «Мой автомобиль»."""
+    return await service.search_engines(q)
 
 
 @router.get("/classes", response_model=list[DictionaryItemOut])
@@ -95,6 +105,9 @@ async def list_injectors(
     ),
     condition: InjectorCondition | None = None,
     actuator: str | None = Query(None, max_length=100, description="slug привода, например piezo"),
+    engine_id: int | None = Query(
+        None, description="подходит к двигателю (id из /catalog/engines)"
+    ),
     vehicle: list[int] = Query(
         default_factory=list,
         description="id типов техники (можно несколько: подходит любой из них)",
@@ -113,6 +126,7 @@ async def list_injectors(
         condition=condition,
         actuator=actuator,
         vehicle_categories=tuple(vehicle),
+        engine_id=engine_id,
         q=q,
     )
     page, hit = await service.list_injectors(flt, cursor, limit)

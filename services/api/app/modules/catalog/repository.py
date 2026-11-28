@@ -37,6 +37,7 @@ class InjectorFilter:
     condition: InjectorCondition | None = None
     actuator: str | None = None  # slug привода клапана
     vehicle_categories: tuple[int, ...] = ()  # любой из указанных типов техники
+    engine_id: int | None = None  # подходит к двигателю (подбор для «моего автомобиля»)
     q: str | None = None  # поиск по артикулу или применимости
     include_inactive: bool = False  # только для администратора: показывать и снятые с продажи
 
@@ -87,6 +88,8 @@ class CatalogRepository:
             stmt = stmt.where(
                 Injector.vehicle_categories.any(VehicleCategory.id.in_(flt.vehicle_categories))
             )
+        if flt.engine_id:
+            stmt = stmt.where(Injector.engines.any(Engine.id == flt.engine_id))
         if flt.actuator:
             stmt = stmt.where(
                 Injector.actuator_id
@@ -177,6 +180,16 @@ class CatalogRepository:
 
     async def list_vehicle_categories(self) -> list[VehicleCategory]:
         stmt = select(VehicleCategory).order_by(VehicleCategory.position, VehicleCategory.id)
+        return list((await self._session.execute(stmt)).scalars())
+
+    async def search_engines(self, q: str, limit: int) -> list[Engine]:
+        """Двигатели справочника по части названия (для автодополнения в форме автомобиля)."""
+        stmt = (
+            select(Engine)
+            .where(Engine.name.icontains(q, autoescape=True))
+            .order_by(Engine.name)
+            .limit(limit)
+        )
         return list((await self._session.execute(stmt)).scalars())
 
     async def list_classes(self) -> list[ProductClass]:
