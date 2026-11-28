@@ -85,6 +85,8 @@ def _injector_to_dict(injector: Injector, *, details: bool) -> dict[str, Any]:
         "cash_price_kopecks": injector.cash_price_kopecks,
         "stock": injector.stock,
         "is_new": injector.new_at is not None,
+        "is_analog": injector.is_analog,
+        "analogs_count": injector.analogs_count,
         "vehicle_categories": [{"id": c.id, "name": c.name} for c in injector.vehicle_categories],
         # В кэш кладутся ключи, а не ссылки: ссылка живёт ограниченное время (см. _with_image_url).
         "image_key": injector.images[0].image_key if injector.images else None,
@@ -114,6 +116,8 @@ class CatalogService:
         key = data.get("image_key")
         url = await self._storage.presigned_url(key) if key else None
         result = {**data, "image_url": url}
+        if "analogs" in data:
+            result["analogs"] = [await self._with_image_url(a) for a in data["analogs"]]
         if "images" in data:
             result["images"] = [
                 {"id": i["id"], "url": await self._storage.presigned_url(i["key"])}
@@ -184,7 +188,12 @@ class CatalogService:
 
         async def load() -> dict[str, Any] | None:
             injector = await self._repo.get_injector(injector_id)
-            return _injector_to_dict(injector, details=True) if injector else None
+            if injector is None:
+                return None
+            data = _injector_to_dict(injector, details=True)
+            related = await self._repo.analogs_of(injector_id)
+            data["analogs"] = [_injector_to_dict(i, details=False) for i in related]
+            return data
 
         data, hit = await self._cache.get_or_load(key, self._settings.cache_card_ttl_seconds, load)
         if data is None:

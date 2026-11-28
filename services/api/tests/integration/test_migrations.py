@@ -295,3 +295,48 @@ def test_product_classes_migration_moves_data_and_blocks_unsafe_downgrade(tmp_pa
             )
         )
         assert columns == []
+
+
+def test_analogs_migration_keeps_products_and_enforces_pair_order(tmp_path: Path) -> None:
+    """Миграция 0023: товары сохраняются как оригиналы, пара хранится один раз (меньший id первым)."""
+    with PostgresContainer(
+        "postgres:16.6-alpine", username="forsunki", password="test-pg", dbname="forsunki"
+    ) as pg:
+        settings = make_settings(
+            tmp_path,
+            postgres_host=pg.get_container_host_ip(),
+            postgres_port=int(pg.get_exposed_port(5432)),
+        )
+        cfg = Config(str(API_ROOT / "alembic.ini"))
+        cfg.attributes["settings"] = settings
+
+        command.upgrade(cfg, "0022")
+        asyncio.run(
+            _run(
+                settings, "INSERT INTO manufacturers (id, name, slug) VALUES (1, 'Bosch', 'bosch')"
+            )
+        )
+        insert = (
+            "INSERT INTO injectors (id, oem_number, oem_normalized, title, description, "
+            "manufacturer_id, class_id, type_id, condition, price_kopecks, stock, is_active) "
+            "VALUES (:id, :oem, :oem, 'T', '', 1, 1, 1, 'new', 100, 1, true)"
+        )
+        asyncio.run(_run(settings, insert, {"id": 1, "oem": "A1"}))
+        asyncio.run(_run(settings, insert, {"id": 2, "oem": "A2"}))
+
+        command.upgrade(cfg, "0023")
+        flags = asyncio.run(_run(settings, "SELECT id, is_analog FROM injectors ORDER BY id"))
+        assert flags == [(1, False), (2, False)]  # существующие товары остаются оригиналами
+
+        asyncio.run(_run(settings, "INSERT INTO injector_analogs VALUES (1, 2)"))
+        with pytest.raises(Exception, match="analog_pair_ordered"):
+            asyncio.run(_run(settings, "INSERT INTO injector_analogs VALUES (2, 1)"))
+
+        command.downgrade(cfg, "0022")
+        tables = asyncio.run(
+            _run(
+                settings,
+                "SELECT table_name FROM information_schema.tables WHERE table_name = 'injector_analogs'",
+            )
+        )
+        assert tables == []
