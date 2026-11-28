@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from app.api_client import ApiError, ApiUnavailable
 from app.deps import ApiDep
 from app.errors import is_htmx
+from app.routes.garage import list_vehicles, selected_vehicle
 from app.stats import record_product_view
 from app.templating import render
 
@@ -57,6 +58,7 @@ async def shop_list(
     # Тип техники можно выбрать несколько раз (?vehicle=1&vehicle=3): подходит любой из выбранных.
     vehicle: Annotated[list[str], Query()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
     q: str = "",
+    fit: str = "",
     cursor: str = "",
 ) -> Response:
     q = q.strip()
@@ -87,6 +89,12 @@ async def shop_list(
             notice = f"Для поиска введите не менее {MIN_QUERY} символов."
     if cursor:
         params["cursor"] = cursor
+    # «Подходит к моему авто»: берём двигатель выбранного автомобиля (только из справочника) и фильтруем по нему.
+    car = await selected_vehicle(api, request.state.session)
+    car_engine = car["engine"]["id"] if car and car.get("engine") else None
+    fit_on = bool(fit) and car_engine is not None
+    if fit_on:
+        params["engine_id"] = car_engine
 
     try:
         page = await api.get("/catalog/injectors", params=params)
@@ -109,6 +117,8 @@ async def shop_list(
     }
     if vehicle:
         keep["vehicle"] = vehicle
+    if fit_on:
+        keep["fit"] = "1"
     next_query = (
         urlencode({**keep, "cursor": page["next_cursor"]}, doseq=True)
         if page["next_cursor"]
@@ -129,11 +139,14 @@ async def shop_list(
         types=await api.get("/catalog/types", params=scope),
         actuators=await api.get("/catalog/actuators", params=scope),
         vehicle_categories=await _vehicle_categories(api),
-        values={**filters, "q": q, "vehicle": vehicle},
+        values={**filters, "q": q, "vehicle": vehicle, "fit": fit_on},
+        car=car,
+        garage=await list_vehicles(api) if request.state.session.is_authenticated else [],
+        current_url=request.url.path + ("?" + request.url.query if request.url.query else ""),
     )
     # Блок «Новинки» только на «чистой» странице: без поиска, фильтров и курсора. Иначе он мешал бы результатам и
     # дублировал бы карточки; сбой этого блока не должен ломать магазин, поэтому ошибки api глотаются.
-    clean = not (q or cursor or vehicle or any(filters.values()))
+    clean = not (q or cursor or vehicle or fit_on or any(filters.values()))
     context["new_items"] = await _new_items(api, product_class) if clean else []
     return render(request, "shop/list.html", context)
 
@@ -144,4 +157,11 @@ async def shop_card(request: Request, api: ApiDep, injector_id: int) -> Response
     await record_product_view(
         request, injector_id
     )  # только после успешного ответа api: 404 не считается
-    return render(request, "shop/card.html", {"item": card})
+    car = await selected_vehicle(api, request.state.session)
+    # Совместимость с выбранным автомобилем: известна, только если у автомобиля двигатель из справочника.
+    fits = bool(
+        car
+        and car.get("engine")
+        and any(e["id"] == car["engine"]["id"] for e in card.get("engines", []))
+    )
+    return render(request, "shop/card.html", {"item": card, "car": car, "fits": fits})
