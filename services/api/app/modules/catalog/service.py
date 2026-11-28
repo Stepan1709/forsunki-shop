@@ -18,6 +18,7 @@ from app.modules.catalog.models import Injector, InjectorImage
 from app.modules.catalog.repository import CatalogRepository, InjectorFilter
 from app.modules.catalog.schemas import (
     DictionaryItemOut,
+    EngineOut,
     InjectorCard,
     InjectorListItem,
     InjectorPage,
@@ -139,6 +140,7 @@ class CatalogService:
                 "c": flt.condition.value if flt.condition else None,
                 "a": flt.actuator,
                 "v": sorted(flt.vehicle_categories),
+                "e": flt.engine_id,
                 "q": flt.q,
                 "after": after_id,
                 "limit": limit,
@@ -203,6 +205,9 @@ class CatalogService:
     async def list_vehicle_categories(self) -> list[VehicleCategoryOut]:
         rows = await self._repo.list_vehicle_categories()
         return [VehicleCategoryOut.model_validate(r) for r in rows]
+
+    async def search_engines(self, q: str) -> list[EngineOut]:
+        return [EngineOut.model_validate(e) for e in await self._repo.search_engines(q, 10)]
 
     async def list_classes(self) -> list[DictionaryItemOut]:
         return [DictionaryItemOut.model_validate(r) for r in await self._repo.list_classes()]

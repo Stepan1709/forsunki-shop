@@ -12,10 +12,27 @@
 </nav>
 {% endif %}
 
+{# Мои автомобили: выбор автомобиля для подбора. Только для вошедших пользователей, у которых есть сохранённые автомобили. #}
+{% if garage %}
+<form method="post" action="/profile/cars/select" class="mt-4 flex flex-wrap items-end gap-3">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="next" value="{{ current_url }}">
+  <div>
+    <label class="label" for="car_id">Мой автомобиль</label>
+    <select id="car_id" name="car_id" class="input">
+      <option value="">Не выбран</option>
+      {% for v in garage %}<option value="{{ v.id }}" {{ 'selected' if car and car.id == v.id }}>{{ v.make }} {{ v.model }}{% if v.engine %}, {{ v.engine.name }}{% endif %}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="btn-secondary" type="submit">Выбрать</button>
+  <a href="/profile#cars" class="pb-2 text-sm text-slate-500 hover:text-brand-600">Управлять автомобилями</a>
+</form>
+{% endif %}
+
 {# Форма работает и без JavaScript (обычный GET). С htmx обновляется только блок результатов, адрес в строке меняется. #}
 <form method="get" action="/shop" class="card mt-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6"
       hx-get="/shop" hx-target="#results" hx-push-url="true" hx-indicator="#loading"
-      hx-trigger="submit, change from:select, change from:input[name=vehicle], input changed delay:400ms from:#q">
+      hx-trigger="submit, change from:select, change from:input[name=vehicle], change from:input[name=fit], input changed delay:400ms from:#q">
   {% if current_class %}<input type="hidden" name="class" value="{{ current_class }}">{% endif %}
   <div class="lg:col-span-2">
     <label class="label" for="q">Артикул или двигатель</label>
@@ -49,6 +66,18 @@
       {% for a in actuators %}<option value="{{ a.slug }}" {{ 'selected' if values.actuator == a.slug }}>{{ a.name }}</option>{% endfor %}
     </select>
   </div>{% endif %}
+  {% if car %}
+  <div class="sm:col-span-2 lg:col-span-6">
+    {% if car.engine %}
+      <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="fit" value="1" {{ 'checked' if values.fit }} class="h-4 w-4 rounded border-slate-300">
+        Подходит к моему авто: {{ car.make }} {{ car.model }}, {{ car.engine.name }}
+      </label>
+    {% else %}
+      <p class="text-sm text-slate-500">Чтобы подбирать товары для {{ car.make }} {{ car.model }}, укажите двигатель из списка в <a href="/profile#cars" class="text-brand-600 underline">профиле</a>.{% if car.engine_text %} Двигатель «{{ car.engine_text }}» вне справочника: подбор по нему не работает.{% endif %}</p>
+    {% endif %}
+  </div>
+  {% endif %}
   {% if vehicle_categories %}
   <fieldset class="sm:col-span-2 lg:col-span-6">
     <legend class="label">Тип техники (подходит любой из выбранных)</legend>
