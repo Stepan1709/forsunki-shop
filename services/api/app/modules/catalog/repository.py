@@ -3,7 +3,8 @@
 import re
 from dataclasses import dataclass
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import case, delete, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.models import (
@@ -16,6 +17,7 @@ from app.modules.catalog.models import (
     ProductClass,
     VehicleCategory,
     class_manufacturers,
+    injector_analogs,
 )
 
 _NON_ALNUM = re.compile(r"[^0-9A-Za-z]")
@@ -131,6 +133,35 @@ class CatalogRepository:
             )
         stmt = stmt.order_by(Injector.new_at.desc(), Injector.id.desc()).limit(limit)
         return list((await self._session.execute(stmt)).scalars().unique())
+
+    async def analogs_of(self, injector_id: int, *, only_active: bool = True) -> list[Injector]:
+        """Товары, связанные с этим как аналоги (в обе стороны): сначала оригиналы, затем аналоги."""
+        pair = injector_analogs
+        neighbors = select(
+            case((pair.c.injector_id == injector_id, pair.c.analog_id), else_=pair.c.injector_id)
+        ).where(or_(pair.c.injector_id == injector_id, pair.c.analog_id == injector_id))
+        stmt = select(Injector).where(Injector.id.in_(neighbors))
+        if only_active:
+            stmt = stmt.where(Injector.is_active.is_(True))
+        stmt = stmt.order_by(Injector.is_analog, Injector.id)
+        return list((await self._session.execute(stmt)).scalars().unique())
+
+    async def add_analog_pair(self, first: int, second: int) -> None:
+        """Связывает два товара; пара хранится один раз (меньший id первым), повтор безопасен."""
+        low, high = sorted((first, second))
+        await self._session.execute(
+            pg_insert(injector_analogs)
+            .values(injector_id=low, analog_id=high)
+            .on_conflict_do_nothing()
+        )
+
+    async def remove_analog_pair(self, first: int, second: int) -> None:
+        low, high = sorted((first, second))
+        await self._session.execute(
+            delete(injector_analogs).where(
+                injector_analogs.c.injector_id == low, injector_analogs.c.analog_id == high
+            )
+        )
 
     async def get_injector(
         self, injector_id: int, *, only_active: bool = True, for_update: bool = False

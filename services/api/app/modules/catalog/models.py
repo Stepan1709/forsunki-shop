@@ -13,11 +13,14 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    false,
     func,
+    or_,
+    select,
     text,
     true,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.core.db import Base
 
@@ -41,6 +44,19 @@ injector_engines = Table(
     Column("engine_id", ForeignKey("engines.id", ondelete="CASCADE"), primary_key=True),
     # Обратный поиск «какие форсунки подходят к двигателю X» идёт по engine_id.
     Index("ix_injector_engines_engine_id", "engine_id"),
+)
+
+
+# Аналоги: симметричная связь «этот товар это аналог (копия) того». Каждая пара хранится ОДИН раз в порядке
+# injector_id < analog_id (CHECK ниже), поэтому дубля «A-B» и «B-A» быть не может; искать нужно в обе стороны.
+# Транзитивность не выводится: A≈B и B≈C не значит A≈C, администратор задаёт пары явно.
+injector_analogs = Table(
+    "injector_analogs",
+    Base.metadata,
+    Column("injector_id", ForeignKey("injectors.id", ondelete="CASCADE"), primary_key=True),
+    Column("analog_id", ForeignKey("injectors.id", ondelete="CASCADE"), primary_key=True),
+    CheckConstraint("injector_id < analog_id", name="analog_pair_ordered"),
+    Index("ix_injector_analogs_analog_id", "analog_id"),
 )
 
 
@@ -229,6 +245,9 @@ class Injector(Base):
     # NULL: отдельной цены нет, при любом способе оплаты платят обычную. Администратор вводит обе цены вручную.
     cash_price_kopecks: Mapped[int | None] = mapped_column(Integer, default=None)
     stock: Mapped[int] = mapped_column(Integer, default=0)
+    # Признак происхождения: оригинал (False) или аналог, копия оригинала (True). По нему карточка аналога показывает
+    # кнопку «Посмотреть оригинал». Связь между товарами хранится в injector_analogs.
+    is_analog: Mapped[bool] = mapped_column(default=False, server_default=false())
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
     # Когда админ отметил товар как новинку; NULL значит «не новинка». Время нужно для порядка в блоке «Новинки»:
     # недавно отмеченные идут первыми.
@@ -236,6 +255,15 @@ class Injector(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    # Сколько аналогов связано с товаром (в обе стороны): по нему список магазина решает, показывать ли «Аналоги».
+    analogs_count: Mapped[int] = column_property(
+        select(func.count())
+        .select_from(injector_analogs)
+        .where(or_(injector_analogs.c.injector_id == id, injector_analogs.c.analog_id == id))
+        .correlate_except(injector_analogs)
+        .scalar_subquery()
     )
 
     manufacturer: Mapped[Manufacturer] = relationship(lazy="joined")

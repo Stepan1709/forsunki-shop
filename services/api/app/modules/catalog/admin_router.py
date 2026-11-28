@@ -7,6 +7,7 @@ from app.core.storage import ImageStorage
 from app.modules.catalog.admin_service import CatalogAdminService
 from app.modules.catalog.dictionaries import SPECS, DictionaryAdminService, DictionarySpec
 from app.modules.catalog.schemas import (
+    AnalogLinkOut,
     DictionaryAdminOut,
     DictionaryIn,
     InjectorAdminCard,
@@ -64,6 +65,36 @@ async def update_injector(
     service: CatalogAdminService = Depends(get_admin_service),
 ) -> InjectorAdminCard:
     return await service.update(injector_id, body)
+
+
+# ----------------------------------------------------------------------------------- аналоги
+@router.get("/injectors/{injector_id}/analogs", response_model=list[AnalogLinkOut])
+async def list_analogs(
+    injector_id: int, service: CatalogAdminService = Depends(get_admin_service)
+) -> list[AnalogLinkOut]:
+    """Товары, связанные с этим как аналоги (в обе стороны), в том числе скрытые."""
+    return await service.list_analogs(injector_id)
+
+
+@router.post("/injectors/{injector_id}/analogs/{other_id}", status_code=204)
+async def add_analog(
+    injector_id: int,
+    other_id: int,
+    service: CatalogAdminService = Depends(get_admin_service),
+) -> Response:
+    """Связывает товары как оригинал и аналог (симметрично, только в пределах класса)."""
+    await service.add_analog(injector_id, other_id)
+    return Response(status_code=204)
+
+
+@router.delete("/injectors/{injector_id}/analogs/{other_id}", status_code=204)
+async def remove_analog(
+    injector_id: int,
+    other_id: int,
+    service: CatalogAdminService = Depends(get_admin_service),
+) -> Response:
+    await service.remove_analog(injector_id, other_id)
+    return Response(status_code=204)
 
 
 # ----------------------------------------------------------------------------------- типы техники
