@@ -7,6 +7,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.api_client import ApiError
 from app.deps import ApiDep, UserDep
+from app.routes.garage import SESSION_KEY, list_vehicles
 from app.templating import render
 
 router = APIRouter()
@@ -23,8 +24,17 @@ async def profile(request: Request, api: ApiDep, user: UserDep, cursor: str = ""
         if exc.status != 422:
             raise
         page = {"items": [], "next_cursor": None}
+    vehicles = await list_vehicles(api)
+    selected = request.state.session.get(SESSION_KEY)
     return render(
-        request, "profile.html", {"orders": page["items"], "next_cursor": page["next_cursor"]}
+        request,
+        "profile.html",
+        {
+            "orders": page["items"],
+            "next_cursor": page["next_cursor"],
+            "vehicles": vehicles,
+            "selected_car_id": selected if any(v["id"] == selected for v in vehicles) else None,
+        },
     )
 
 

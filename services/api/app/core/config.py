@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     image_url_ttl_seconds: int = 3600
     image_max_bytes: int = 2 * 1024 * 1024
     image_max_per_injector: int = 5  # главное и до четырёх дополнительных
+    # Сколько автомобилей пользователь может сохранить в профиле («Мои автомобили»).
+    user_vehicles_max: int = 5
 
     # Кэш каталога (Redis). TTL с «разбросом» (jitter), чтобы ключи не истекали одновременно.
     cache_card_ttl_seconds: int = 600
