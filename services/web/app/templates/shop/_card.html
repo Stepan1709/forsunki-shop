@@ -11,10 +11,10 @@
   <div class="flex flex-1 flex-col gap-2 p-4">
     <div class="flex flex-wrap gap-1.5">
       {% if i.is_new %}<span class="badge bg-brand-600 text-white">Новинка</span>{% endif %}
-      {% if i.is_analog %}<span class="badge border border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300">Аналог</span>{% endif %}
-      <span class="badge bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ i.manufacturer.name }}</span>
-      <span class="badge {% if i.condition == 'new' %}bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200{% else %}bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200{% endif %}">{{ condition_labels[i.condition] }}</span>
-      {% if i.actuator %}<span class="badge bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200">{{ i.actuator.name }}</span>{% endif %}
+      {% if i.is_analog %}<span class="badge bg-tone-3 text-slate-900">Аналог</span>{% endif %}
+      <span class="badge bg-tone-2 text-slate-900">{{ i.manufacturer.name }}</span>
+      <span class="badge {% if i.condition == 'new' %}bg-tone-5 text-slate-900{% else %}bg-tone-1 text-slate-900{% endif %}">{{ condition_labels[i.condition] }}</span>
+      {% if i.actuator %}<span class="badge bg-tone-4 text-slate-900">{{ i.actuator.name }}</span>{% endif %}
     </div>
     <h3 class="font-semibold leading-snug group-hover:text-brand-600">{{ i.title }}</h3>
     <div class="text-xs text-slate-500 dark:text-slate-300">Арт. {{ i.oem_number }}</div>

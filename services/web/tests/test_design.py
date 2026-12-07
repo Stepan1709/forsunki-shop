@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import httpx
+import pytest
 
 WEB = Path(__file__).resolve().parents[1]
 ROOT = WEB.parents[1]
@@ -118,3 +119,40 @@ def test_payment_page_follows_the_same_style() -> None:
     assert not re.search(r"border-radius:\s*(?!0\b|50%|999px)\d", css), (
         "углы страницы оплаты должны быть резкими"
     )
+
+
+# ------------------------------------------------------------------------------------ бейджи
+async def test_condition_badges_are_light_green_and_light_yellow(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.fake_api import INJECTORS
+
+    monkeypatch.setitem(INJECTORS, 2, {**INJECTORS[2], "is_active": True})
+    page = (await client.get("/shop")).text
+    assert 'bg-tone-5 text-slate-900">Новая<' in page  # «новая» светло-зелёная
+    assert 'bg-tone-1 text-slate-900">Восстановленная<' in page  # «восстановленная» светло-жёлтая
+    card = (await client.get("/shop/1")).text
+    assert 'bg-tone-5 text-slate-900">Новая<' in card
+
+
+async def test_other_product_badges_lie_between_yellow_and_green(client: httpx.AsyncClient) -> None:
+    card = (await client.get("/shop/1")).text
+    for label, tone in (("Bosch", 2), ("Common Rail", 3), ("Пьезо", 4)):
+        assert f'bg-tone-{tone} text-slate-900">{label}<' in card, label
+
+
+def test_no_dark_red_or_orange_condition_badges_in_templates() -> None:
+    for name in ("_card.html", "card.html"):
+        text = (WEB / "app" / "templates" / "shop" / name).read_text(encoding="utf-8")
+        condition = next(line for line in text.splitlines() if "condition_labels" in line)
+        assert "amber" not in condition, name
+        assert "brand" not in condition, name
+        assert "bg-tone-1" in condition
+        assert "bg-tone-5" in condition
+
+
+def test_status_badges_use_the_yellow_green_scale() -> None:
+    for template in TEMPLATES:
+        text = template.read_text(encoding="utf-8")
+        assert "bg-amber-100" not in text, template.name  # «ожидание» теперь светло-жёлтое
+        assert "bg-green-100" not in text, template.name  # «хорошо» теперь светло-зелёное

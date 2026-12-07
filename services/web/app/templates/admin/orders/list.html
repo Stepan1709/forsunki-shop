@@ -30,8 +30,8 @@
       </div>
       <div class="flex items-center gap-4">
         <span class="badge
-          {% if color == 'green' %}bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200
-          {% elif color == 'amber' %}bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200
+          {% if color == 'green' %}bg-tone-5 text-slate-900
+          {% elif color == 'amber' %}bg-tone-1 text-slate-900
           {% elif color == 'red' %}bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200
           {% else %}bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200{% endif %}">{{ label }}</span>
         <span class="font-semibold">{{ o.total_kopecks | money }}</span>
