@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Клиенты на ремонт: {{ shop.shop_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold">Клиенты</h1>
+<h1 class="text-2xl font-medium tracking-tight">Клиенты</h1>
 <div class="mt-3">{% set active = "clients" %}{% include "admin/clients/_nav.html" %}</div>
 <form method="get" action="/admin/repair/clients" class="flex gap-3">
   <label class="sr-only" for="q">Поиск</label>
@@ -11,7 +11,7 @@
 {% if notice %}<p class="mt-2 text-sm text-amber-700 dark:text-amber-400">{{ notice }}</p>{% endif %}
 <div class="card mt-4 overflow-x-auto">
   <table class="w-full text-left text-sm">
-    <thead class="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-700 dark:text-slate-400">
+    <thead class="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-700 dark:text-slate-300">
       <tr><th class="p-3">Клиент</th><th class="p-3">Контакты</th><th class="p-3">Откуда</th><th class="p-3 text-right">Ремонтов</th><th class="p-3">Последний</th></tr>
     </thead>
     <tbody class="divide-y divide-slate-200 dark:divide-slate-700">

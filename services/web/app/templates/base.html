@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" class="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,15 +16,15 @@
   <script src="/static/vendor/alpine.min.js" defer></script>
 </head>
 {# Токен CSRF уходит со всеми запросами htmx заголовком; обычные формы содержат его скрытым полем. #}
-<body class="min-h-screen bg-slate-200 font-sans text-slate-800 antialiased dark:bg-slate-900 dark:text-slate-100"
+<body class="min-h-screen bg-slate-900 font-sans text-slate-100 antialiased"
       hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}' hx-boost="false">
-  <header class="sticky top-0 z-30 border-b-[3px] border-brand-500 bg-slate-900 text-white"
+  <header class="sticky top-0 z-30 border-b-[3px] border-brand-500 bg-slate-950 text-white"
           x-data="{ open: false }">
-    <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-      <a href="/" class="flex items-center gap-2 text-xl font-bold tracking-tight">
+    <div class="mx-auto flex min-h-[64px] max-w-[1280px] items-center justify-between gap-4 px-4 py-3">
+      <a href="/" class="flex items-center gap-2 text-xl font-bold uppercase tracking-[0.08em]">
         <img src="/static/brand/logo-256.png" width="36" height="36" alt="" class="h-9 w-9">{{ shop.shop_name }}
       </a>
-      <nav class="hidden items-center gap-6 text-sm font-medium md:flex" aria-label="Основное меню">
+      <nav class="hidden items-center gap-6 text-[13px] font-semibold uppercase tracking-[0.05em] md:flex" aria-label="Основное меню">
         <a href="/shop" class="hover:text-brand-400">Магазин</a>
         <a href="/repair" class="hover:text-brand-400">Ремонт</a>
         <a href="/about" class="hover:text-brand-400">О нас</a>
@@ -77,18 +77,23 @@
     </div>
   </header>
 
-  <div id="toast" class="mx-auto max-w-6xl px-4 pt-4" role="status" aria-live="polite">
+  <div id="toast" class="mx-auto max-w-[1280px] px-4 pt-4" role="status" aria-live="polite">
     {% for message in flash %}
       {% include "partials/_flash_item.html" %}
     {% endfor %}
   </div>
 
-  <main class="mx-auto max-w-6xl px-4 py-6 sm:py-8">
-    {% block content %}{% endblock %}
+  <main>
+    {# Блоки на всю ширину страницы: «hero» над содержимым и «after_content» под ним (только главная). #}
+    {% block hero %}{% endblock %}
+    <div class="mx-auto max-w-[1280px] px-4 py-8 sm:py-12">
+      {% block content %}{% endblock %}
+    </div>
+    {% block after_content %}{% endblock %}
   </main>
 
-  <footer class="mt-12 border-t-[3px] border-brand-500 bg-slate-900 py-8 text-sm text-slate-300">
-    <div class="mx-auto flex max-w-6xl flex-col gap-4 px-4 sm:flex-row sm:justify-between">
+  <footer class="border-t-[3px] border-brand-500 bg-slate-950 py-12 text-sm text-slate-300">
+    <div class="mx-auto flex max-w-[1280px] flex-col gap-4 px-4 sm:flex-row sm:justify-between">
       <div>
         <div class="flex items-center gap-2 font-semibold text-white"><img src="/static/brand/logo-256.png" width="24" height="24" alt="" class="h-6 w-6">{{ shop.shop_name }}</div>
         <div>Дизельные форсунки: продажа и ремонт</div>

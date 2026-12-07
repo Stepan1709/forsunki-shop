@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Поиск клиента: {{ shop.shop_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold">Клиенты на ремонт</h1>
+<h1 class="text-2xl font-medium tracking-tight">Клиенты на ремонт</h1>
 <div class="mt-3">{% set active = "search" %}{% include "admin/clients/_nav.html" %}</div>
-<p class="text-sm text-slate-500 dark:text-slate-400">Единый поиск по телефону (в любом написании), почте или имени: был ли такой клиент, есть ли у него заявка без ремонта и аккаунт на сайте.</p>
+<p class="text-sm text-slate-500 dark:text-slate-300">Единый поиск по телефону (в любом написании), почте или имени: был ли такой клиент, есть ли у него заявка без ремонта и аккаунт на сайте.</p>
 <form method="get" action="/admin/repair" class="mt-3 flex gap-3">
   <label class="sr-only" for="q">Поиск</label>
   <input id="q" name="q" type="search" value="{{ q }}" class="input max-w-md" placeholder="Телефон, почта или имя" autofocus>
@@ -13,43 +13,43 @@
 
 {% if results %}
   <section class="mt-6">
-    <h2 class="text-lg font-semibold">Клиенты ({{ results.clients | length }})</h2>
+    <h2 class="text-lg font-medium">Клиенты ({{ results.clients | length }})</h2>
     {% if results.clients %}
       <div class="card mt-2 divide-y divide-slate-200 dark:divide-slate-700">
         {% for c in results.clients %}
           <a href="/admin/repair/clients/{{ c.id }}" class="flex flex-wrap items-center justify-between gap-2 p-3 hover:bg-slate-50 dark:hover:bg-slate-700/40">
-            <div><div class="font-medium">{{ c.name }}</div><div class="text-xs text-slate-500 dark:text-slate-400">{{ c.phone or "" }} {{ c.email or "" }}</div></div>
+            <div><div class="font-medium">{{ c.name }}</div><div class="text-xs text-slate-500 dark:text-slate-300">{{ c.phone or "" }} {{ c.email or "" }}</div></div>
             <div class="text-sm text-slate-600 dark:text-slate-300">Ремонтов: {{ c.jobs_count }}{% if c.last_job %} · последний: {{ c.last_job.vehicle }}{% endif %}</div>
           </a>
         {% endfor %}
       </div>
-    {% else %}<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Такого клиента ещё не было.</p>{% endif %}
+    {% else %}<p class="mt-2 text-sm text-slate-500 dark:text-slate-300">Такого клиента ещё не было.</p>{% endif %}
   </section>
 
   <section class="mt-6">
-    <h2 class="text-lg font-semibold">Заявки с сайта без ремонта ({{ results.requests | length }})</h2>
+    <h2 class="text-lg font-medium">Заявки с сайта без ремонта ({{ results.requests | length }})</h2>
     {% if results.requests %}
       <div class="card mt-2 divide-y divide-slate-200 dark:divide-slate-700">
         {% for r in results.requests %}
           <div class="flex flex-wrap items-center justify-between gap-2 p-3">
-            <div><div class="font-medium">{{ r.name }} <span class="text-xs text-slate-500 dark:text-slate-400">{{ r.created_at | dt }}</span></div>
-              <div class="text-xs text-slate-500 dark:text-slate-400">{{ r.phone or "" }} {{ r.email or "" }} · {{ r.vehicle }}</div></div>
-            <a href="/admin/repair/requests" class="text-sm text-brand-700 hover:underline dark:text-brand-400">К заявкам</a>
+            <div><div class="font-medium">{{ r.name }} <span class="text-xs text-slate-500 dark:text-slate-300">{{ r.created_at | dt }}</span></div>
+              <div class="text-xs text-slate-500 dark:text-slate-300">{{ r.phone or "" }} {{ r.email or "" }} · {{ r.vehicle }}</div></div>
+            <a href="/admin/repair/requests" class="text-sm text-brand-700 hover:underline dark:text-brand-300">К заявкам</a>
           </div>
         {% endfor %}
       </div>
-    {% else %}<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Непринятых заявок нет.</p>{% endif %}
+    {% else %}<p class="mt-2 text-sm text-slate-500 dark:text-slate-300">Непринятых заявок нет.</p>{% endif %}
   </section>
 
   <section class="mt-6">
-    <h2 class="text-lg font-semibold">Аккаунты на сайте ({{ results.accounts | length }})</h2>
+    <h2 class="text-lg font-medium">Аккаунты на сайте ({{ results.accounts | length }})</h2>
     {% if results.accounts %}
       <div class="card mt-2 divide-y divide-slate-200 dark:divide-slate-700">
         {% for a in results.accounts %}
-          <div class="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span class="font-medium">{{ a.email }}</span><span class="text-xs text-slate-500 dark:text-slate-400">с {{ a.created_at | dt }}</span></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span class="font-medium">{{ a.email }}</span><span class="text-xs text-slate-500 dark:text-slate-300">с {{ a.created_at | dt }}</span></div>
         {% endfor %}
       </div>
-    {% else %}<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Аккаунтов не найдено (у аккаунтов нет телефона и имени, они ищутся только по почте).</p>{% endif %}
+    {% else %}<p class="mt-2 text-sm text-slate-500 dark:text-slate-300">Аккаунтов не найдено (у аккаунтов нет телефона и имени, они ищутся только по почте).</p>{% endif %}
   </section>
 {% endif %}
 {% endblock %}

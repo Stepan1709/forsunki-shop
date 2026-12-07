@@ -28,7 +28,9 @@ const brand = {
 
 module.exports = {
   content: ["./app/templates/**/*.html"],
-  darkMode: "media", // тёмная тема по настройке системы пользователя
+  // Сайт тёмный всегда: на <html> стоит class="dark" (см. base.html), поэтому все варианты dark: включены. Светлого режима нет:
+  // стиль строится на тёмной графитовой «сцене» (как у премиальных автомобильных сайтов).
+  darkMode: "class",
   theme: {
     colors: {
       transparent: "transparent",
@@ -43,6 +45,19 @@ module.exports = {
       violet: graphite,
       amber: brand,
       red: brand,
+    },
+    // Углы резкие: у кнопок, карточек, плашек радиус 0. Скругляются только поля ввода (4 px) и бейджи («таблетки»).
+    borderRadius: {
+      none: "0px",
+      sm: "2px",
+      DEFAULT: "0px",
+      md: "0px",
+      lg: "0px",
+      xl: "0px",
+      "2xl": "0px",
+      "3xl": "0px",
+      input: "4px",
+      full: "9999px",
     },
     extend: {
       fontFamily: {
