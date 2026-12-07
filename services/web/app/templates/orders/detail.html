@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Заказ {{ order.id[:8] | upper }}: {{ shop.shop_name }}{% endblock %}
 {% block content %}
-<nav class="mb-4 text-sm text-slate-500" aria-label="Навигация"><a href="/profile" class="hover:text-brand-600">← Мои заказы</a></nav>
+<nav class="mb-4 text-sm text-slate-500 dark:text-slate-400" aria-label="Навигация"><a href="/profile" class="hover:text-brand-700 dark:hover:text-brand-400">← Мои заказы</a></nav>
 <h1 class="text-2xl font-bold">Заказ № {{ order.id[:8] | upper }}</h1>
-<div class="text-sm text-slate-500">Оформлен {{ order.created_at | dt }} · {{ payment_method_labels[order.payment_method] }}</div>
+<div class="text-sm text-slate-500 dark:text-slate-400">Оформлен {{ order.created_at | dt }} · {{ payment_method_labels[order.payment_method] }}</div>
 
 {% include "orders/_status.html" %}
 
@@ -11,8 +11,8 @@
   {% for line in order["items"] %}
   <div class="flex items-center justify-between gap-4 p-4 text-sm">
     <div>
-      <a href="/shop/{{ line.injector_id }}" class="font-semibold hover:text-brand-600">{{ line.title }}</a>
-      <div class="text-xs text-slate-500">Арт. {{ line.oem_number }} · {{ line.quantity }} × {{ line.unit_price_kopecks | money }}</div>
+      <a href="/shop/{{ line.injector_id }}" class="font-semibold hover:text-brand-700 dark:hover:text-brand-400">{{ line.title }}</a>
+      <div class="text-xs text-slate-500 dark:text-slate-400">Арт. {{ line.oem_number }} · {{ line.quantity }} × {{ line.unit_price_kopecks | money }}</div>
     </div>
     <div class="font-semibold">{{ line.line_total_kopecks | money }}</div>
   </div>

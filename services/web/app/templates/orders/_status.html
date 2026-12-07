@@ -9,7 +9,7 @@
       {% elif color == 'amber' %}bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200
       {% elif color == 'red' %}bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200
       {% else %}bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200{% endif %}">{{ label }}</span>
-    {% if order.status == 'PAID' and order.paid_at %}<span class="text-sm text-slate-500">Оплачен {{ order.paid_at | dt }}</span>{% endif %}
+    {% if order.status == 'PAID' and order.paid_at %}<span class="text-sm text-slate-500 dark:text-slate-400">Оплачен {{ order.paid_at | dt }}</span>{% endif %}
   </div>
 
   {% if order.status == 'PENDING_PAYMENT' and order.payment_method == 'cash' %}

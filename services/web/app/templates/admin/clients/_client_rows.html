@@ -1,17 +1,17 @@
 {% for c in items %}
 <tr>
-  <td class="p-3"><a href="/admin/repair/clients/{{ c.id }}" class="font-medium hover:text-brand-600">{{ c.name }}</a></td>
-  <td class="p-3 whitespace-nowrap">{{ c.phone or "" }}<div class="text-xs text-slate-500">{{ c.email or "" }}</div></td>
+  <td class="p-3"><a href="/admin/repair/clients/{{ c.id }}" class="font-medium hover:text-brand-700 dark:hover:text-brand-400">{{ c.name }}</a></td>
+  <td class="p-3 whitespace-nowrap">{{ c.phone or "" }}<div class="text-xs text-slate-500 dark:text-slate-400">{{ c.email or "" }}</div></td>
   <td class="p-3">
     <span class="badge bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ source_labels[c.source] }}</span>
     {% if c.source_note %}<span class="badge bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ c.source_note }}</span>{% endif %}
     {% if c.has_account %}<span class="badge bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200">аккаунт на сайте</span>{% endif %}
   </td>
   <td class="p-3 text-right">{{ c.jobs_count }}</td>
-  <td class="p-3 text-sm">{% if c.last_job %}{{ c.last_job.vehicle }}<div class="text-xs text-slate-500">{{ c.last_job.created_at | dt }}</div>{% endif %}</td>
+  <td class="p-3 text-sm">{% if c.last_job %}{{ c.last_job.vehicle }}<div class="text-xs text-slate-500 dark:text-slate-400">{{ c.last_job.created_at | dt }}</div>{% endif %}</td>
 </tr>
 {% else %}
-<tr><td colspan="5" class="p-4 text-slate-500">Клиентов не найдено.</td></tr>
+<tr><td colspan="5" class="p-4 text-slate-500 dark:text-slate-400">Клиентов не найдено.</td></tr>
 {% endfor %}
 {% if next_cursor %}
 {% set more = "/admin/repair/clients?" ~ (dict(q=q, cursor=next_cursor) | urlencode) %}

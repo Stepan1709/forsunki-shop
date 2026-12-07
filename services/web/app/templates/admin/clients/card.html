@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ client.name }}: {{ shop.shop_name }}{% endblock %}
 {% block content %}
-<nav class="mb-4 text-sm text-slate-500" aria-label="Навигация"><a href="/admin/repair/clients" class="hover:text-brand-600">← Все клиенты</a></nav>
+<nav class="mb-4 text-sm text-slate-500 dark:text-slate-400" aria-label="Навигация"><a href="/admin/repair/clients" class="hover:text-brand-700 dark:hover:text-brand-400">← Все клиенты</a></nav>
 <div class="flex flex-wrap items-center gap-3">
   <h1 class="text-2xl font-bold">{{ client.name }}</h1>
   <span class="badge bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ source_labels[client.source] }}</span>
@@ -24,9 +24,9 @@
       </form>
     {% else %}
       <dl class="space-y-2 text-sm">
-        <div><dt class="text-slate-500">Телефон</dt><dd>{{ client.phone or "не указан" }}</dd></div>
-        <div><dt class="text-slate-500">Почта</dt><dd>{{ client.email or "не указана" }}</dd></div>
-        {% if client.comment %}<div><dt class="text-slate-500">Заметки</dt><dd class="whitespace-pre-line">{{ client.comment }}</dd></div>{% endif %}
+        <div><dt class="text-slate-500 dark:text-slate-400">Телефон</dt><dd>{{ client.phone or "не указан" }}</dd></div>
+        <div><dt class="text-slate-500 dark:text-slate-400">Почта</dt><dd>{{ client.email or "не указана" }}</dd></div>
+        {% if client.comment %}<div><dt class="text-slate-500 dark:text-slate-400">Заметки</dt><dd class="whitespace-pre-line">{{ client.comment }}</dd></div>{% endif %}
       </dl>
     {% endif %}
   </section>
@@ -37,16 +37,16 @@
       {% set label, color = job_labels[job.status] %}
       <article class="card p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="font-medium">{{ job.vehicle }}{% if job.injector %} <span class="text-sm font-normal text-slate-500">· {{ job.injector }}</span>{% endif %}</div>
+          <div class="font-medium">{{ job.vehicle }}{% if job.injector %} <span class="text-sm font-normal text-slate-500 dark:text-slate-400">· {{ job.injector }}</span>{% endif %}</div>
           <span class="badge {{ 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200' if color == 'amber' else ('bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' if color == 'green' else 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200') }}">{{ label }}{% if job.status == 'CANCELLED' and job.price_kopecks %}: диагностика {{ job.price_kopecks | money }}{% endif %}</span>
         </div>
-        <div class="mt-1 text-xs text-slate-500">Открыт {{ job.created_at | dt }}{% if job.closed_at %} · закрыт {{ job.closed_at | dt }}{% endif %}{% if job.repair_request_id %} · из заявки с сайта{% endif %}</div>
+        <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">Открыт {{ job.created_at | dt }}{% if job.closed_at %} · закрыт {{ job.closed_at | dt }}{% endif %}{% if job.repair_request_id %} · из заявки с сайта{% endif %}</div>
         {% if job.status == 'CANCELLED' %}
-          <p class="mt-1 text-sm"><span class="text-slate-500">Причина отмены:</span> {{ reason_labels[job.cancel_reason] }}{% if job.cancel_comment %}. {{ job.cancel_comment }}{% endif %}</p>
+          <p class="mt-1 text-sm"><span class="text-slate-500 dark:text-slate-400">Причина отмены:</span> {{ reason_labels[job.cancel_reason] }}{% if job.cancel_comment %}. {{ job.cancel_comment }}{% endif %}</p>
         {% endif %}
-        <p class="mt-2 whitespace-pre-line text-sm"><span class="text-slate-500">Проблема:</span> {{ job.problem }}</p>
-        {% if job.works_description %}<p class="mt-1 whitespace-pre-line text-sm"><span class="text-slate-500">Выполнено:</span> {{ job.works_description }}</p>{% endif %}
-        {% if job.price_kopecks is not none and job.status != 'CANCELLED' %}<p class="mt-1 text-sm"><span class="text-slate-500">Сумма:</span> {{ job.price_kopecks | money }}</p>{% endif %}
+        <p class="mt-2 whitespace-pre-line text-sm"><span class="text-slate-500 dark:text-slate-400">Проблема:</span> {{ job.problem }}</p>
+        {% if job.works_description %}<p class="mt-1 whitespace-pre-line text-sm"><span class="text-slate-500 dark:text-slate-400">Выполнено:</span> {{ job.works_description }}</p>{% endif %}
+        {% if job.price_kopecks is not none and job.status != 'CANCELLED' %}<p class="mt-1 text-sm"><span class="text-slate-500 dark:text-slate-400">Сумма:</span> {{ job.price_kopecks | money }}</p>{% endif %}
 
         {# Правка описания работ и проблемы: мастер и администратор, в любом статусе (можно поправить опечатку). #}
         <details class="mt-3">
@@ -98,7 +98,7 @@
         {% endif %}
       </article>
     {% else %}
-      <p class="text-sm text-slate-500">Ремонтов пока нет.</p>
+      <p class="text-sm text-slate-500 dark:text-slate-400">Ремонтов пока нет.</p>
     {% endfor %}
 
     {% if user.is_admin %}
