@@ -1,31 +1,33 @@
+/* Палитра логотипа: оранжевый #FF3D00 с тёмной тенью #DC2C00, графит #37474F и #263238, белый и светло-серый #E0E0E0.
+   Кнопки делаем цветом #DC2C00: белый текст на нём читается (4,8:1), на #FF3D00 нет (3,5:1). */
 :root {
-  --bg: #f3f5f9;
+  --bg: #e0e0e0;
   --card: #ffffff;
-  --text: #16202e;
-  --muted: #667085;
-  --line: #e4e8ef;
-  --accent: #1f6feb;
-  --accent-hover: #1a5fcc;
-  --ok: #12a150;
-  --fail: #d92d20;
-  --warn-bg: #fff6e0;
-  --warn-text: #8a5a00;
-  --shadow: 0 10px 30px rgba(22, 32, 46, 0.08);
+  --text: #263238;
+  --muted: #52646d;
+  --line: #cdd2d5;
+  --accent: #dc2c00;
+  --accent-hover: #b32300;
+  --ok: #37474f;
+  --fail: #dc2c00;
+  --warn-bg: #ffe4d9;
+  --warn-text: #8a1b00;
+  --shadow: 0 10px 30px rgba(38, 50, 56, 0.12);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0d1219;
-    --card: #161d27;
-    --text: #e8edf4;
-    --muted: #93a0b2;
-    --line: #263140;
-    --accent: #4c8dff;
-    --accent-hover: #6aa0ff;
-    --ok: #34c77b;
-    --fail: #ff6b5e;
-    --warn-bg: #2b2412;
-    --warn-text: #f1c36a;
+    --bg: #263238;
+    --card: #37474f;
+    --text: #f5f5f5;
+    --muted: #cdd2d5;
+    --line: #4b5e67;
+    --accent: #dc2c00;
+    --accent-hover: #ff3d00;
+    --ok: #e0e0e0;
+    --fail: #ff6e40;
+    --warn-bg: #4a0f00;
+    --warn-text: #ffc2ad;
     --shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
   }
 }
@@ -53,12 +55,6 @@ body {
 }
 
 .brand { display: flex; align-items: center; gap: 10px; justify-content: center; }
-.brand-mark {
-  width: 36px; height: 36px; border-radius: 10px;
-  display: grid; place-items: center;
-  background: linear-gradient(135deg, var(--accent), #7a5cff);
-  color: #fff; font-weight: 800; font-size: 18px;
-}
 .brand-name { font-size: 18px; letter-spacing: 0.2px; }
 .brand-name b { color: var(--accent); }
 
@@ -89,6 +85,7 @@ h1 { font-size: 22px; margin: 0 0 6px; }
   border-radius: 50%; display: grid; place-items: center;
   font-size: 32px; font-weight: 700; color: #fff;
 }
+@media (prefers-color-scheme: dark) { .status.ok { color: #263238; } }
 .status.ok { background: var(--ok); }
 .status.fail { background: var(--fail); }
 

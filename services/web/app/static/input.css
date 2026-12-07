@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  /* Базовые стили Tailwind красят подсказку в полях ввода своим серым (#9ca3af): заменяем на серый из палитры. */
+  input::placeholder, textarea::placeholder { @apply text-slate-400; }
+}
+
 @layer components {
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:opacity-50; }
   .btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
@@ -17,7 +22,7 @@
   /* Частые вопросы (страница «О нас»): раскрывающийся список на <details>, ответ плавно выезжает. */
   .faq summary { @apply flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3 font-medium; }
   .faq summary::-webkit-details-marker { display: none; }
-  .faq summary::after { content: "+"; @apply text-xl font-normal text-brand-600; }
+  .faq summary::after { content: "+"; @apply text-xl font-normal text-brand-700 dark:text-brand-400; }
   .faq[open] summary::after { content: "\2212"; }
   .faq-answer { @apply px-4 pb-4 text-slate-700 dark:text-slate-300; animation: faq-slide 0.22s ease-out; }
 }

@@ -14,7 +14,7 @@
     <div>
       <label class="label" for="password">Пароль</label>
       <input id="password" name="password" type="password" class="input" required minlength="8" maxlength="128" autocomplete="new-password">
-      <p class="mt-1 text-xs text-slate-500">Не короче 8 символов.</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Не короче 8 символов.</p>
       {% if field_errors and field_errors.password %}<p class="field-error">{{ field_errors.password }}</p>{% endif %}
     </div>
     <div>
@@ -23,6 +23,6 @@
     </div>
     <button class="btn-primary w-full" type="submit">Зарегистрироваться</button>
   </form>
-  <p class="mt-4 text-center text-sm text-slate-500">Уже есть аккаунт? <a class="text-brand-600 underline" href="/login">Войти</a></p>
+  <p class="mt-4 text-center text-sm text-slate-500 dark:text-slate-400">Уже есть аккаунт? <a class="text-brand-700 underline dark:text-brand-400" href="/login">Войти</a></p>
 </div>
 {% endblock %}

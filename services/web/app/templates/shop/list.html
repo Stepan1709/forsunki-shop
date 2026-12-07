@@ -25,7 +25,7 @@
     </select>
   </div>
   <button class="btn-secondary" type="submit">Выбрать</button>
-  <a href="/profile#cars" class="pb-2 text-sm text-slate-500 hover:text-brand-600">Управлять автомобилями</a>
+  <a href="/profile#cars" class="pb-2 text-sm text-slate-500 hover:text-brand-700 dark:hover:text-brand-400 dark:text-slate-400">Управлять автомобилями</a>
 </form>
 {% endif %}
 
@@ -74,7 +74,7 @@
         Подходит к моему авто: {{ car.make }} {{ car.model }}, {{ car.engine.name }}
       </label>
     {% else %}
-      <p class="text-sm text-slate-500">Чтобы подбирать товары для {{ car.make }} {{ car.model }}, укажите двигатель из списка в <a href="/profile#cars" class="text-brand-600 underline">профиле</a>.{% if car.engine_text %} Двигатель «{{ car.engine_text }}» вне справочника: подбор по нему не работает.{% endif %}</p>
+      <p class="text-sm text-slate-500 dark:text-slate-400">Чтобы подбирать товары для {{ car.make }} {{ car.model }}, укажите двигатель из списка в <a href="/profile#cars" class="text-brand-700 underline dark:text-brand-400">профиле</a>.{% if car.engine_text %} Двигатель «{{ car.engine_text }}» вне справочника: подбор по нему не работает.{% endif %}</p>
     {% endif %}
   </div>
   {% endif %}
@@ -93,8 +93,8 @@
   {% endif %}
   <div class="flex items-center gap-3 sm:col-span-2 lg:col-span-6">
     <button class="btn-primary" type="submit">Найти</button>
-    <a href="/shop{{ '?class=' ~ current_class if current_class }}" class="text-sm text-slate-500 hover:text-brand-600">Сбросить</a>
-    <span id="loading" class="htmx-indicator text-sm text-slate-500"><span class="spinner"></span> Загрузка…</span>
+    <a href="/shop{{ '?class=' ~ current_class if current_class }}" class="text-sm text-slate-500 hover:text-brand-700 dark:hover:text-brand-400 dark:text-slate-400">Сбросить</a>
+    <span id="loading" class="htmx-indicator text-sm text-slate-500 dark:text-slate-400"><span class="spinner"></span> Загрузка…</span>
   </div>
 </form>
 

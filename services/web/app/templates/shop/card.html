@@ -4,7 +4,7 @@
 {# Связанные товары: оригиналы и аналоги (api отдаёт оригиналы первыми). Для аналога показываем кнопку «Посмотреть оригинал». #}
 {% set originals = item.analogs | rejectattr("is_analog") | list %}
 {% set copies = item.analogs | selectattr("is_analog") | list %}
-<nav class="mb-4 text-sm text-slate-500" aria-label="Навигация"><a href="/shop" class="hover:text-brand-600">← Магазин</a></nav>
+<nav class="mb-4 text-sm text-slate-500 dark:text-slate-400" aria-label="Навигация"><a href="/shop" class="hover:text-brand-700 dark:hover:text-brand-400">← Магазин</a></nav>
 <div class="grid gap-8 md:grid-cols-2">
   {# Галерея: крупное главное изображение и ряд миниатюр. Без JavaScript миниатюры остаются обычными ссылками
      на файл, главное изображение показывается как есть; с Alpine клик по миниатюре меняет крупное изображение. #}
@@ -34,7 +34,7 @@
   <div>
     <div class="flex flex-wrap gap-2">
       {% if item.is_new %}<span class="badge bg-brand-600 text-white">Новинка</span>{% endif %}
-      {% if item.is_analog %}<span class="badge bg-violet-100 text-violet-800 dark:bg-violet-900 dark:text-violet-200">Аналог</span>{% endif %}
+      {% if item.is_analog %}<span class="badge border border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-400">Аналог</span>{% endif %}
       <span class="badge bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100">{{ item.manufacturer.name }}</span>
       <span class="badge {% if item.condition == 'new' %}bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200{% else %}bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200{% endif %}">{{ condition_labels[item.condition] }}</span>
       <span class="badge bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100">{{ item.type.name }}</span>
@@ -45,17 +45,17 @@
       {% if fits %}
         <p class="mt-3 text-sm font-medium text-green-700 dark:text-green-400">✓ Подходит к вашему авто: {{ car.make }} {{ car.model }}</p>
       {% else %}
-        <p class="mt-3 text-sm text-slate-500">Нет данных о совместимости с вашим авто ({{ car.make }} {{ car.model }})</p>
+        <p class="mt-3 text-sm text-slate-500 dark:text-slate-400">Нет данных о совместимости с вашим авто ({{ car.make }} {{ car.model }})</p>
       {% endif %}
     {% endif %}
     <h1 class="mt-3 text-2xl font-bold">{{ item.title }}</h1>
-    <div class="mt-1 text-sm text-slate-500">Артикул (OEM): {{ item.oem_number }}</div>
+    <div class="mt-1 text-sm text-slate-500 dark:text-slate-400">Артикул (OEM): {{ item.oem_number }}</div>
     <div class="mt-4 text-3xl font-bold">{{ item.price_kopecks | money }}</div>
     {% if item.cash_price_kopecks is not none and item.cash_price_kopecks < item.price_kopecks %}
-      <div class="mt-1 text-sm text-slate-500">При оплате при получении: <span class="font-semibold text-slate-700 dark:text-slate-300">{{ item.cash_price_kopecks | money }}</span> <span class="text-xs">(наличными или переводом)</span></div>
+      <div class="mt-1 text-sm text-slate-500 dark:text-slate-400">При оплате при получении: <span class="font-semibold text-slate-700 dark:text-slate-300">{{ item.cash_price_kopecks | money }}</span> <span class="text-xs">(наличными или переводом)</span></div>
     {% endif %}
     <div class="mt-1 text-sm">
-      {% if item.stock > 0 %}<span class="text-green-700 dark:text-green-400">В наличии: {{ item.stock }} шт.</span>{% else %}<span class="text-slate-500">Нет в наличии</span>{% endif %}
+      {% if item.stock > 0 %}<span class="text-green-700 dark:text-green-400">В наличии: {{ item.stock }} шт.</span>{% else %}<span class="text-slate-500 dark:text-slate-400">Нет в наличии</span>{% endif %}
     </div>
 
     {% if item.is_analog and originals %}
