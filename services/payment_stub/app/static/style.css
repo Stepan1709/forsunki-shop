@@ -127,3 +127,5 @@ h1 { font-size: 22px; margin: 0 0 6px; }
   .actions { grid-template-columns: 1fr; }
   .amount-value { font-size: 34px; }
 }
+
+.brand-logo { display: block; width: 36px; height: 36px; border-radius: 50%; }

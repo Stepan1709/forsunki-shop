@@ -121,6 +121,10 @@ class SessionStore:
         return self._redis.lock("web:lock:" + _key(session_id), timeout=15, blocking_timeout=10)
 
 
+# Пути без сессии: иконка и manifest запрашиваются браузерами и ботами сами, гостевая сессия в Redis им не нужна.
+_SESSIONLESS_PATHS = frozenset({"/favicon.ico", "/site.webmanifest"})
+
+
 class SessionMiddleware:
     """Чистый ASGI-middleware (а не BaseHTTPMiddleware: тот теряет contextvars с correlation_id)."""
 
@@ -130,7 +134,7 @@ class SessionMiddleware:
         self._settings = settings
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
+        if scope["type"] != "http" or scope["path"] in _SESSIONLESS_PATHS:
             await self.app(scope, receive, send)
             return
         s = self._settings

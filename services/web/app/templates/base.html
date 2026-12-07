@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ shop.shop_name }}: дизельные форсунки{% endblock %}</title>
   <meta name="description" content="{% block description %}Продажа новых и восстановленных дизельных форсунок, ремонт на стенде.{% endblock %}">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16x16.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#263238">
   <link rel="stylesheet" href="/static/css/app.css">
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
@@ -16,7 +22,7 @@
           x-data="{ open: false }">
     <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
       <a href="/" class="flex items-center gap-2 text-xl font-bold tracking-tight">
-        <span class="inline-block h-6 w-1.5 rounded bg-brand-600"></span>{{ shop.shop_name }}
+        <img src="/static/brand/logo-256.png" width="36" height="36" alt="" class="h-9 w-9">{{ shop.shop_name }}
       </a>
       <nav class="hidden items-center gap-6 text-sm font-medium md:flex" aria-label="Основное меню">
         <a href="/shop" class="hover:text-brand-600">Магазин</a>
@@ -84,7 +90,7 @@
   <footer class="mt-12 border-t border-slate-200 bg-white py-8 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900">
     <div class="mx-auto flex max-w-6xl flex-col gap-4 px-4 sm:flex-row sm:justify-between">
       <div>
-        <div class="font-semibold text-slate-700 dark:text-slate-200">{{ shop.shop_name }}</div>
+        <div class="flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200"><img src="/static/brand/logo-256.png" width="24" height="24" alt="" class="h-6 w-6">{{ shop.shop_name }}</div>
         <div>Дизельные форсунки: продажа и ремонт</div>
       </div>
       <div>

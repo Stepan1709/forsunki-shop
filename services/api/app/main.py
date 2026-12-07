@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from starlette.types import Lifespan
 
 from app.core import debug, health
@@ -45,6 +48,12 @@ def create_app(
     app.add_middleware(CorrelationIdMiddleware)
     install_error_handlers(app)
 
+    # Логотип и иконка админки каталога (SQLAdmin): ссылки на них задаются в setup_admin.
+    app.mount(
+        "/brand",
+        StaticFiles(directory=Path(__file__).parent / "static" / "brand", check_dir=False),
+        name="brand",
+    )
     app.include_router(health.router)
     # Метрики забирает Prometheus внутри сети; наружу (nginx) этот путь не публикуется.
     app.add_route("/metrics", metrics_endpoint, include_in_schema=False)
