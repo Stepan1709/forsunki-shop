@@ -22,15 +22,26 @@ updates:
       python-minor-and-patch:
         update-types: [minor, patch]
 
-  # Базовые образы в Dockerfile (python, uv)
+  # Базовые образы в Dockerfile (python, uv).
+  # Мажорные версии образов не обновляем автоматически: Postgres 18+ хранит данные в другом каталоге и требует миграции
+  # данных, клиент бэкапа должен совпадать с мажорной версией сервера БД, Python привязан к версии проекта. Такие
+  # обновления делаем вручную. Минорные и патчи приходят как обычно.
   - package-ecosystem: docker
     directories: [/services/api, /services/web, /services/payment_stub, /deploy/backup]
     schedule: {interval: weekly}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
-  # Образы в compose-файлах (postgres, redis, rabbitmq, nginx, prometheus и т.д.)
+  # Образы в compose-файлах (postgres, redis, rabbitmq, nginx, prometheus и т.д.).
+  # Мажорные версии тоже вручную: Elasticsearch и Kibana должны обновляться вместе, Fluent Bit и Postgres меняют
+  # конфигурацию и формат данных, а стек логов в CI не запускается.
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule: {interval: weekly}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # Действия GitHub Actions в workflows
   - package-ecosystem: github-actions
