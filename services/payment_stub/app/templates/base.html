@@ -4,12 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Оплата{% endblock %} · ForsunkiShop Pay</title>
+  <link rel="icon" href="/static/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32x32.png">
+  <meta name="theme-color" content="#263238">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <main class="shell">
     <header class="brand">
-      <span class="brand-mark" aria-hidden="true">F</span>
+      <img class="brand-logo" src="/static/logo-256.png" width="36" height="36" alt="">
       <span class="brand-name">ForsunkiShop <b>Pay</b></span>
     </header>
     {% block content %}{% endblock %}
