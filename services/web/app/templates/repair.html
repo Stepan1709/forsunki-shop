@@ -2,8 +2,8 @@
 {% block title %}Ремонт топливной аппаратуры: {{ shop.shop_name }}{% endblock %}
 {% block description %}Диагностика и ремонт топливной аппаратуры дизельных двигателей: форсунки Common Rail и насос-форсунки, ТНВД (топливные насосы высокого давления).{% endblock %}
 {% block content %}
-<h1 class="text-3xl font-bold">Ремонт топливной аппаратуры</h1>
-<p class="mt-2 max-w-3xl text-lg text-slate-600 dark:text-slate-400">
+<h1 class="text-3xl font-medium tracking-tight">Ремонт топливной аппаратуры</h1>
+<p class="mt-2 max-w-3xl text-lg text-slate-600 dark:text-slate-300">
   Ремонтируем всю топливную аппаратуру дизельных двигателей: форсунки Common Rail и насос-форсунки, а также ТНВД (топливные насосы высокого давления). Сначала проверка на стенде, потом согласование стоимости: без вашего согласия ремонт не начинается.
 </p>
 <ul class="mt-4 flex flex-wrap gap-2 text-sm" aria-label="Что ремонтируем">
@@ -16,16 +16,16 @@
 <div class="mt-8 grid gap-8 lg:grid-cols-5">
   <div class="space-y-8 lg:col-span-2">
     <section>
-      <h2 class="text-xl font-semibold">Примерные цены</h2>
+      <h2 class="text-xl font-medium">Примерные цены</h2>
       <div class="card mt-3 divide-y divide-slate-200 dark:divide-slate-700">
         {% for name, price in prices %}
           <div class="flex items-center justify-between gap-4 px-4 py-3 text-sm"><span>{{ name }}</span><span class="shrink-0 font-semibold">{{ price }}</span></div>
         {% endfor %}
       </div>
-      <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Точная цена зависит от модели и состояния, её называет мастер после диагностики.</p>
+      <p class="mt-2 text-xs text-slate-500 dark:text-slate-300">Точная цена зависит от модели и состояния, её называет мастер после диагностики.</p>
     </section>
     <section>
-      <h2 class="text-xl font-semibold">Как мы работаем</h2>
+      <h2 class="text-xl font-medium">Как мы работаем</h2>
       <ol class="mt-3 list-inside list-decimal space-y-1 text-slate-700 dark:text-slate-300">
         <li>Вы оставляете заявку, мастер звонит или пишет.</li>
         <li>Привозите или отправляете форсунки, ТНВД или другие узлы топливной системы.</li>
@@ -34,7 +34,7 @@
       </ol>
     </section>
     <section>
-      <h2 class="text-xl font-semibold">Контакты</h2>
+      <h2 class="text-xl font-medium">Контакты</h2>
       <div class="mt-2 space-y-1 text-slate-700 dark:text-slate-300">
         <div>{{ shop.shop_phone }}</div>
         <div>{{ shop.shop_email }}</div>
@@ -45,7 +45,7 @@
   </div>
 
   <section class="lg:col-span-3" id="repair-box">
-    <h2 class="text-xl font-semibold">Заявка на ремонт</h2>
+    <h2 class="text-xl font-medium">Заявка на ремонт</h2>
     {% if done %}
       {% include "partials/_repair_done.html" %}
     {% else %}

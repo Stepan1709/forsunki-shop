@@ -25,7 +25,7 @@
     <div class="sm:col-span-2">
       <label class="label" for="email">Email</label>
       <input id="email" name="email" type="email" class="input" value="{{ form.email or '' }}">
-      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Укажите телефон или email: так мастер сможет с вами связаться.</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-300">Укажите телефон или email: так мастер сможет с вами связаться.</p>
       {% if field_errors and (field_errors.email or field_errors.get('_') ) %}<p class="field-error">{{ field_errors.email }}</p>{% endif %}
     </div>
     <div class="sm:col-span-2">

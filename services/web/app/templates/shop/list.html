@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Магазин форсунок: {{ shop.shop_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold">Магазин</h1>
+<h1 class="text-2xl font-medium tracking-tight">Магазин</h1>
 
 {# Вкладки классов товаров (форсунки, ТНВД...): показываются, когда классов больше одного. Смена класса сбрасывает фильтры. #}
 {% if classes | length > 1 %}
@@ -25,7 +25,7 @@
     </select>
   </div>
   <button class="btn-secondary" type="submit">Выбрать</button>
-  <a href="/profile#cars" class="pb-2 text-sm text-slate-500 hover:text-brand-700 dark:hover:text-brand-400 dark:text-slate-400">Управлять автомобилями</a>
+  <a href="/profile#cars" class="pb-2 text-sm text-slate-500 hover:text-brand-700 dark:hover:text-brand-200 dark:text-slate-300">Управлять автомобилями</a>
 </form>
 {% endif %}
 
@@ -70,11 +70,11 @@
   <div class="sm:col-span-2 lg:col-span-6">
     {% if car.engine %}
       <label class="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="fit" value="1" {{ 'checked' if values.fit }} class="h-4 w-4 rounded border-slate-300">
+        <input type="checkbox" name="fit" value="1" {{ 'checked' if values.fit }} class="h-4 w-4 rounded border-slate-300 dark:border-slate-500 dark:bg-slate-900">
         Подходит к моему авто: {{ car.make }} {{ car.model }}, {{ car.engine.name }}
       </label>
     {% else %}
-      <p class="text-sm text-slate-500 dark:text-slate-400">Чтобы подбирать товары для {{ car.make }} {{ car.model }}, укажите двигатель из списка в <a href="/profile#cars" class="text-brand-700 underline dark:text-brand-400">профиле</a>.{% if car.engine_text %} Двигатель «{{ car.engine_text }}» вне справочника: подбор по нему не работает.{% endif %}</p>
+      <p class="text-sm text-slate-500 dark:text-slate-300">Чтобы подбирать товары для {{ car.make }} {{ car.model }}, укажите двигатель из списка в <a href="/profile#cars" class="text-brand-700 underline dark:text-brand-300">профиле</a>.{% if car.engine_text %} Двигатель «{{ car.engine_text }}» вне справочника: подбор по нему не работает.{% endif %}</p>
     {% endif %}
   </div>
   {% endif %}
@@ -84,7 +84,7 @@
     <div class="flex flex-wrap gap-x-4 gap-y-2">
       {% for c in vehicle_categories %}
         <label class="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="vehicle" value="{{ c.id }}" {{ 'checked' if c.id|string in values.vehicle }} class="h-4 w-4 rounded border-slate-300">
+          <input type="checkbox" name="vehicle" value="{{ c.id }}" {{ 'checked' if c.id|string in values.vehicle }} class="h-4 w-4 rounded border-slate-300 dark:border-slate-500 dark:bg-slate-900">
           {{ c.name }}
         </label>
       {% endfor %}
@@ -93,15 +93,15 @@
   {% endif %}
   <div class="flex items-center gap-3 sm:col-span-2 lg:col-span-6">
     <button class="btn-primary" type="submit">Найти</button>
-    <a href="/shop{{ '?class=' ~ current_class if current_class }}" class="text-sm text-slate-500 hover:text-brand-700 dark:hover:text-brand-400 dark:text-slate-400">Сбросить</a>
-    <span id="loading" class="htmx-indicator text-sm text-slate-500 dark:text-slate-400"><span class="spinner"></span> Загрузка…</span>
+    <a href="/shop{{ '?class=' ~ current_class if current_class }}" class="text-sm text-slate-500 hover:text-brand-700 dark:hover:text-brand-200 dark:text-slate-300">Сбросить</a>
+    <span id="loading" class="htmx-indicator text-sm text-slate-500 dark:text-slate-300"><span class="spinner"></span> Загрузка…</span>
   </div>
 </form>
 
 {# Блок «Новинки»: только на чистой странице магазина (см. routes/shop.py). Карточки те же, что в основном списке. #}
 {% if new_items %}
 <section class="mt-6" aria-labelledby="new-title">
-  <h2 id="new-title" class="text-xl font-bold">Новинки</h2>
+  <h2 id="new-title" class="text-xl font-medium">Новинки</h2>
   <div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
     {% for i in new_items %}{% include "shop/_card.html" %}{% endfor %}
   </div>
@@ -109,7 +109,7 @@
 {# Разделитель и заголовок основного списка: только когда выше показан блок новинок. Новинки остаются и в списке ниже
    (с бейджем «Новинка» в карточке). Заголовок вне #results: htmx заменяет только содержимое результатов. #}
 <div class="mt-10 border-t border-slate-200 pt-6 dark:border-slate-700">
-  <h2 id="all-title" class="text-xl font-bold">Все товары</h2>
+  <h2 id="all-title" class="text-xl font-medium">Все товары</h2>
 </div>
 {% endif %}
 

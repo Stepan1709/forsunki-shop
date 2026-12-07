@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Типы техники: {{ shop.shop_name }}{% endblock %}
 {% block content %}
-<nav class="mb-4 text-sm text-slate-500 dark:text-slate-400" aria-label="Навигация"><a href="/admin/extensions" class="hover:text-brand-700 dark:hover:text-brand-400">← Расширение</a></nav>
-<h1 class="text-2xl font-bold">Типы техники</h1>
-<p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Список показывается покупателям как фильтр в магазине, а у каждой форсунки можно отметить несколько типов в форме товара. Порядок здесь это порядок в фильтре. Удаление типа убирает его у всех форсунок; сами форсунки остаются.</p>
+<nav class="mb-4 text-sm text-slate-500 dark:text-slate-300" aria-label="Навигация"><a href="/admin/extensions" class="hover:text-brand-700 dark:hover:text-brand-200">← Расширение</a></nav>
+<h1 class="text-2xl font-medium tracking-tight">Типы техники</h1>
+<p class="mt-1 text-sm text-slate-500 dark:text-slate-300">Список показывается покупателям как фильтр в магазине, а у каждой форсунки можно отметить несколько типов в форме товара. Порядок здесь это порядок в фильтре. Удаление типа убирает его у всех форсунок; сами форсунки остаются.</p>
 
 <div class="mt-4 space-y-3">
   {% for c in categories %}
@@ -15,7 +15,7 @@
           <input id="name-{{ c.id }}" name="name" class="input" required minlength="2" maxlength="100" value="{{ c.name }}">
         </div>
         <button class="btn-primary" type="submit">Сохранить</button>
-        <span class="pb-2 text-sm text-slate-500 dark:text-slate-400">Форсунок: {{ c.injectors_count }}</span>
+        <span class="pb-2 text-sm text-slate-500 dark:text-slate-300">Форсунок: {{ c.injectors_count }}</span>
       </form>
       <div class="mt-3 flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-slate-700">
         <form method="post" action="/admin/categories/{{ c.id }}/move">
@@ -35,11 +35,11 @@
       </div>
     </div>
   {% else %}
-    <p class="text-sm text-slate-500 dark:text-slate-400">Типов техники пока нет.</p>
+    <p class="text-sm text-slate-500 dark:text-slate-300">Типов техники пока нет.</p>
   {% endfor %}
 </div>
 
-<h2 class="mt-8 text-lg font-semibold">Добавить тип техники</h2>
+<h2 class="mt-8 text-lg font-medium">Добавить тип техники</h2>
 <form method="post" action="/admin/categories" class="card mt-3 flex flex-wrap items-end gap-3 p-4">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="min-w-[14rem] flex-1">

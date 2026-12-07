@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Новый клиент: {{ shop.shop_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold">Новый клиент</h1>
+<h1 class="text-2xl font-medium tracking-tight">Новый клиент</h1>
 <div class="mt-3">{% set active = "clients" %}{% include "admin/clients/_nav.html" %}</div>
 {# Проверка перед сохранением: есть ли уже такой клиент или заявка (по телефону или почте). #}
 <form method="get" action="/admin/repair/clients/new" class="mb-4 flex max-w-xl gap-3">
@@ -14,13 +14,13 @@
   <div class="card mb-4 max-w-xl space-y-2 p-4 text-sm">
     {% if matches.clients %}
       <div class="font-medium">Уже есть такие клиенты:</div>
-      {% for c in matches.clients %}<a href="/admin/repair/clients/{{ c.id }}" class="block text-brand-700 hover:underline dark:text-brand-400">{{ c.name }} · {{ c.phone or c.email }}</a>{% endfor %}
+      {% for c in matches.clients %}<a href="/admin/repair/clients/{{ c.id }}" class="block text-brand-700 hover:underline dark:text-brand-300">{{ c.name }} · {{ c.phone or c.email }}</a>{% endfor %}
     {% endif %}
     {% if matches.requests %}
       <div class="font-medium">Есть заявки с сайта без ремонта (их можно принять вместо ручного добавления):</div>
-      {% for r in matches.requests %}<a href="/admin/repair/requests" class="block text-brand-700 hover:underline dark:text-brand-400">{{ r.name }} · {{ r.phone or r.email }} · {{ r.vehicle }}</a>{% endfor %}
+      {% for r in matches.requests %}<a href="/admin/repair/requests" class="block text-brand-700 hover:underline dark:text-brand-300">{{ r.name }} · {{ r.phone or r.email }} · {{ r.vehicle }}</a>{% endfor %}
     {% endif %}
-    {% if not matches.clients and not matches.requests %}<div class="text-slate-500 dark:text-slate-400">Совпадений нет: можно добавлять нового клиента.</div>{% endif %}
+    {% if not matches.clients and not matches.requests %}<div class="text-slate-500 dark:text-slate-300">Совпадений нет: можно добавлять нового клиента.</div>{% endif %}
   </div>
 {% endif %}
 {% if form_error %}
@@ -36,7 +36,7 @@
     <div><label class="label" for="phone">Телефон</label><input id="phone" name="phone" class="input" maxlength="32" value="{{ values.phone or '' }}" placeholder="8 916 123-45-67"></div>
     <div><label class="label" for="email">Почта</label><input id="email" name="email" type="email" class="input" maxlength="254" value="{{ values.email or '' }}"></div>
   </div>
-  <p class="text-xs text-slate-500 dark:text-slate-400">Нужен телефон или почта. Один телефон это один клиент, в любом написании.</p>
+  <p class="text-xs text-slate-500 dark:text-slate-300">Нужен телефон или почта. Один телефон это один клиент, в любом написании.</p>
   <div><label class="label" for="source_note">Откуда пришёл</label><input id="source_note" name="source_note" class="input" maxlength="100" value="{{ values.source_note or '' }}" placeholder="визитка, звонок, рекомендация"></div>
   <div><label class="label" for="comment">Заметки</label><textarea id="comment" name="comment" rows="3" class="input" maxlength="2000">{{ values.comment or '' }}</textarea></div>
   <button class="btn-primary" type="submit">Добавить клиента</button>
