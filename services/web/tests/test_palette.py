@@ -33,8 +33,10 @@ def scale(name: str) -> dict[int, str]:
 
 
 GRAPHITE = scale("graphite")
+# Бейджи от светло-жёлтого до светло-зелёного: единственные цвета вне логотипа (решение владельца сайта).
+TONE = scale("tone")
 BRAND = scale("brand")
-ALLOWED = LOGO | set(GRAPHITE.values()) | set(BRAND.values())
+ALLOWED = LOGO | set(GRAPHITE.values()) | set(BRAND.values()) | set(TONE.values())
 
 
 def source_files() -> list[Path]:
@@ -120,6 +122,7 @@ def test_no_purple_or_violet_left_in_the_sources() -> None:
         (BRAND[200], BRAND[950], 4.5, "сообщение об ошибке"),
         (GRAPHITE[900], "#FFFFFF", 7.0, "кнопка на оранжевой плашке"),
         (GRAPHITE[200], GRAPHITE[900], 7.0, "светло-серый текст на графите"),
+        *[(GRAPHITE[900], TONE[n], 7.0, f"текст на бейдже оттенка {n}") for n in TONE],
     ],
 )
 def test_text_is_readable(foreground: str, background: str, minimum: float, role: str) -> None:

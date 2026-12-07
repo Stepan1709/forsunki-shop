@@ -34,12 +34,12 @@
   <div>
     <div class="flex flex-wrap gap-2">
       {% if item.is_new %}<span class="badge bg-brand-600 text-white">Новинка</span>{% endif %}
-      {% if item.is_analog %}<span class="badge border border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300">Аналог</span>{% endif %}
-      <span class="badge bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100">{{ item.manufacturer.name }}</span>
-      <span class="badge {% if item.condition == 'new' %}bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200{% else %}bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200{% endif %}">{{ condition_labels[item.condition] }}</span>
-      <span class="badge bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100">{{ item.type.name }}</span>
-      {% for c in item.vehicle_categories %}<span class="badge bg-violet-100 text-violet-800 dark:bg-violet-900 dark:text-violet-200">{{ c.name }}</span>{% endfor %}
-      {% if item.actuator %}<span class="badge bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200">{{ item.actuator.name }}</span>{% endif %}
+      {% if item.is_analog %}<span class="badge bg-tone-3 text-slate-900">Аналог</span>{% endif %}
+      <span class="badge bg-tone-2 text-slate-900">{{ item.manufacturer.name }}</span>
+      <span class="badge {% if item.condition == 'new' %}bg-tone-5 text-slate-900{% else %}bg-tone-1 text-slate-900{% endif %}">{{ condition_labels[item.condition] }}</span>
+      <span class="badge bg-tone-3 text-slate-900">{{ item.type.name }}</span>
+      {% for c in item.vehicle_categories %}<span class="badge bg-tone-4 text-slate-900">{{ c.name }}</span>{% endfor %}
+      {% if item.actuator %}<span class="badge bg-tone-4 text-slate-900">{{ item.actuator.name }}</span>{% endif %}
     </div>
     {% if car %}
       {% if fits %}
