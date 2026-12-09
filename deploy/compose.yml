@@ -450,7 +450,7 @@ services:
   # Grafana: источник данных и дашборд создаются из файлов репозитория (provisioning), вручную ничего настраивать не нужно.
   # Пароль администратора берётся из файла секрета (поддержка суффикса __FILE).
   grafana:
-    image: grafana/grafana:11.4.0
+    image: grafana/grafana:13.3.2
     profiles: [monitoring]
     restart: unless-stopped
     init: true
