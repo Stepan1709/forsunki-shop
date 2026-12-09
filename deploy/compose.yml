@@ -95,7 +95,7 @@ services:
     logging: *default-logging
 
   redis:
-    image: redis:7.4.1-alpine
+    image: redis:8.12.0-alpine
     restart: unless-stopped
     init: true
     # Redis не умеет читать пароль из файла, поэтому подставляем его при старте.
