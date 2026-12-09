@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_session
-from app.modules.repair.models import RepairStatus
+from app.modules.repair.models import RepairStatus, RequestKind
 from app.modules.repair_clients.schemas import (
     AcceptIn,
     AcceptOut,
@@ -70,12 +70,13 @@ async def get_client(
 @staff_router.get("/requests", response_model=RequestPage)
 async def list_requests(
     status: RepairStatus | None = None,
+    kind: RequestKind | None = None,
     cursor: str | None = None,
     limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     service: RepairClientsService = Depends(get_service),
 ) -> RequestPage:
-    """Заявки с сайта; у принятой есть job_id и client_id."""
-    return await service.list_requests(status, cursor, limit)
+    """Заявки с сайта (kind: repair или part); у принятой заявки на ремонт есть job_id и client_id."""
+    return await service.list_requests(status, kind, cursor, limit)
 
 
 @staff_router.get("/accounts", response_model=AccountPage)
@@ -131,6 +132,14 @@ async def accept_request(
 ) -> AcceptOut:
     """Принять заявку: клиент (найденный или новый) и ремонт создаются одной транзакцией."""
     return await service.accept_request(request_id, body or AcceptIn(), user)
+
+
+@admin_router.post("/requests/{request_id}/process", status_code=204)
+async def process_part_request(
+    request_id: uuid.UUID, service: RepairClientsService = Depends(get_service)
+) -> None:
+    """Заявка на товар обработана (NEW -> DONE). Для заявки на ремонт 409."""
+    await service.process_part_request(request_id)
 
 
 @admin_router.post("/requests/{request_id}/reject", status_code=204)
