@@ -197,6 +197,10 @@ class FakeApi:
     refresh_count: int = 0
     # api отвечает «достигнут лимит изображений» на загрузку (проверка сообщения и остановки загрузки)
     image_limit_reached: bool = False
+    # настройки сайта (способы оплаты), которые api отдаёт корзине и админке
+    settings: dict[str, bool] = field(
+        default_factory=lambda: {"online_payment_enabled": True, "cash_payment_enabled": True}
+    )
     # что api отдаёт на GET /catalog/new (блок «Новинки» в магазине)
     new_items: list[dict[str, Any]] = field(default_factory=list)
     # типы техники, которые api отдаёт в фильтр магазина и в форму товара
@@ -316,6 +320,8 @@ class FakeApi:
             return httpx.Response(200, json=DICT_ACTUATORS)
         if (m, p) == ("GET", "/catalog/vehicle-categories"):
             return httpx.Response(200, json=self.vehicle_categories)
+        if (m, p) == ("GET", "/settings/public"):
+            return httpx.Response(200, json=self.settings)
         if (m, p) == ("GET", "/catalog/new"):
             return httpx.Response(200, json=self.new_items)
         if (m, p) == ("GET", "/content/about"):
@@ -413,6 +419,8 @@ class FakeApi:
                 return self._problem(409, "Недопустимый переход")
             self.order_status = "CANCELLED"
             return httpx.Response(200, json=self.orders[found.group(1)])
+        if p.startswith("/admin/settings"):
+            return self._admin_settings(call)
         if p.startswith("/admin/repair"):
             return self._admin_repair(call, email)
         if p.startswith("/admin/orders"):
@@ -422,6 +430,31 @@ class FakeApi:
         ):
             return self._admin(call, email)
         return self._problem(404, "Не найдено")
+
+    def _admin_settings(self, call: Call) -> httpx.Response:
+        titles = {
+            "online_payment_enabled": "Оплата картой онлайн",
+            "cash_payment_enabled": "Оплата при получении",
+        }
+
+        def item(key: str) -> dict[str, Any]:
+            return {
+                "key": key,
+                "title": titles[key],
+                "description": "Описание настройки",
+                "value": self.settings[key],
+                "updated_at": None,
+                "updated_by_email": None,
+            }
+
+        m, p = call.method, call.path
+        if (m, p) == ("GET", "/admin/settings"):
+            return httpx.Response(200, json=[item(k) for k in titles])
+        key = p.rsplit("/", 1)[1]
+        if m == "PUT" and key in titles:
+            self.settings[key] = bool(call.json["value"])
+            return httpx.Response(200, json=item(key))
+        return self._problem(404, "Такой настройки нет")
 
     def _cart_out(self, cart: dict[int, int]) -> dict[str, Any]:
         lines = []

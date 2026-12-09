@@ -194,6 +194,14 @@ def test_random_order_lifecycle_keeps_stock_and_statuses_consistent(
                     " processed_messages RESTART IDENTITY CASCADE"
                 )
             )
+            # TRUNCATE users ... CASCADE очищает и site_settings (внешний ключ updated_by). Без строки действует значение
+            # по умолчанию из кода (онлайн выключена), а модель ниже оформляет онлайн-заказы: включаем явно.
+            await conn.execute(
+                text(
+                    "INSERT INTO site_settings (key, value) VALUES"
+                    " ('online_payment_enabled', true), ('cash_payment_enabled', true)"
+                )
+            )
             await conn.execute(text("INSERT INTO manufacturers (name, slug) VALUES ('B', 'b')"))
             for n in injectors:
                 await conn.execute(

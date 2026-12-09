@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.api_client import ApiError, AuthRequired
+from app.api_client import ApiError, ApiUnavailable, AuthRequired
 from app.deps import ApiDep, MaybeUserDep, UserDep
 from app.errors import is_htmx
 from app.templating import render
@@ -16,8 +16,30 @@ router = APIRouter()
 MAX_QUANTITY = 99
 
 
-def _cart_context(cart: dict[str, object], error: str | None = None) -> dict[str, object]:
-    return {"cart": cart, "error": error, "idem": str(uuid.uuid4())}
+async def _payment_options(api: ApiDep) -> dict[str, bool]:
+    """Какие способы оплаты сейчас доступны (раздел «Расширение → Настройки сайта»).
+
+    Если api не ответил, считаем доступными оба: корзина не должна ломаться, а оформление всё равно проверит api и
+    вернёт понятную ошибку."""
+    try:
+        flags: dict[str, bool] = await api.get("/settings/public")
+    except (ApiError, ApiUnavailable):
+        return {"online": True, "cash": True}
+    return {
+        "online": bool(flags.get("online_payment_enabled", True)),
+        "cash": bool(flags.get("cash_payment_enabled", True)),
+    }
+
+
+async def _cart_context(
+    api: ApiDep, cart: dict[str, object], error: str | None = None
+) -> dict[str, object]:
+    return {
+        "cart": cart,
+        "error": error,
+        "idem": str(uuid.uuid4()),
+        "payment": await _payment_options(api),
+    }
 
 
 def _changed(response: Response) -> Response:
@@ -28,7 +50,7 @@ def _changed(response: Response) -> Response:
 @router.get("/cart")
 async def cart_page(request: Request, api: ApiDep, _user: UserDep) -> Response:
     cart = await api.get("/cart", auth=True)
-    return render(request, "cart.html", _cart_context(cart))
+    return render(request, "cart.html", await _cart_context(api, cart))
 
 
 @router.get("/cart/badge")
@@ -101,7 +123,7 @@ async def cart_set(
         error = exc.detail
     cart = await api.get("/cart", auth=True)
     name = "partials/_cart.html" if is_htmx(request) else "cart.html"
-    response = render(request, name, _cart_context(cart, error))
+    response = render(request, name, await _cart_context(api, cart, error))
     return _changed(response) if is_htmx(request) else response
 
 
@@ -110,7 +132,7 @@ async def cart_remove(request: Request, api: ApiDep, _user: UserDep, injector_id
     await api.delete(f"/cart/items/{injector_id}", auth=True)
     cart = await api.get("/cart", auth=True)
     if is_htmx(request):
-        return _changed(render(request, "partials/_cart.html", _cart_context(cart)))
+        return _changed(render(request, "partials/_cart.html", await _cart_context(api, cart)))
     return RedirectResponse("/cart", status_code=303)
 
 
@@ -135,5 +157,5 @@ async def checkout(
         if exc.status not in (409, 422):
             raise
         cart = await api.get("/cart", auth=True)
-        return render(request, "cart.html", _cart_context(cart, exc.detail), 409)
+        return render(request, "cart.html", await _cart_context(api, cart, exc.detail), 409)
     return RedirectResponse(f"/orders/{order['id']}", status_code=303)
