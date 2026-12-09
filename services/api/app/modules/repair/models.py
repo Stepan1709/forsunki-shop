@@ -2,7 +2,17 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, String, Text, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -15,8 +25,17 @@ class RepairStatus(enum.StrEnum):
     REJECTED = "REJECTED"
 
 
+class RequestKind(enum.StrEnum):
+    REPAIR = "repair"  # заявка на ремонт
+    PART = "part"  # заявка на товар: нужной детали нет в наличии или её нужно дозаказать
+
+
 class RepairRequest(Base):
-    """Заявка на ремонт. Подать её может и гость, поэтому связи с users нет."""
+    """Заявка с сайта: на ремонт или на товар (`kind`). Подать её может и гость, поэтому связи с users нет.
+
+    Заявки на товар лежат в той же таблице: у них общие идемпотентность, защита от ботов, лимиты, письма и список в
+    админке. Название таблицы не меняем, чтобы не ломать ссылки на неё (ремонты, письма).
+    """
 
     __tablename__ = "repair_requests"
 
@@ -29,12 +48,37 @@ class RepairRequest(Base):
         Enum(RepairStatus, name="repair_status", values_callable=lambda e: [m.value for m in e]),
         default=RepairStatus.NEW,
     )
+    kind: Mapped[RequestKind] = mapped_column(
+        Enum(RequestKind, name="request_kind", values_callable=lambda e: [m.value for m in e]),
+        default=RequestKind.REPAIR,
+        server_default=RequestKind.REPAIR.value,
+    )
     name: Mapped[str] = mapped_column(String(100))
     phone: Mapped[str | None] = mapped_column(String(32), default=None)
     email: Mapped[str | None] = mapped_column(String(254), default=None)
-    vehicle: Mapped[str] = mapped_column(String(200))  # марка, модель, двигатель
+    # Марка, модель, двигатель. У ремонта обязательно, у заявки на товар нет (CHECK ниже).
+    vehicle: Mapped[str | None] = mapped_column(String(200), default=None)
     injector: Mapped[str | None] = mapped_column(
         String(200), default=None
     )  # артикул или производитель
-    description: Mapped[str] = mapped_column(Text)
+    # Что случилось (ремонт) или комментарий к заказу (товар).
+    description: Mapped[str | None] = mapped_column(Text, default=None)
+    quantity: Mapped[int | None] = mapped_column(Integer, default=None)  # только у заявки на товар
+    # Товар, с карточки которого оставили заявку. Ссылка пустеет, если товар удалили, а копии полей ниже остаются:
+    # заявка должна быть понятна, даже когда карточку поменяли или убрали.
+    injector_id: Mapped[int | None] = mapped_column(
+        ForeignKey("injectors.id", ondelete="SET NULL"), default=None
+    )
+    part_article: Mapped[str | None] = mapped_column(String(100), default=None)
+    part_manufacturer: Mapped[str | None] = mapped_column(String(100), default=None)
+    part_name: Mapped[str | None] = mapped_column(String(200), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint(
+            "(kind = 'repair' AND vehicle IS NOT NULL AND description IS NOT NULL)"
+            " OR (kind = 'part' AND quantity IS NOT NULL AND quantity > 0)",
+            name="kind_fields",
+        ),
+        Index("ix_repair_requests_kind_created", "kind", "created_at"),
+    )

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.mail import Mailer
 from app.core.messaging.errors import PermanentError
-from app.modules.repair.models import RepairRequest
+from app.modules.repair.models import RepairRequest, RequestKind
 from app.modules.users.repository import UserRepository
 
 log = structlog.get_logger("notifications")
@@ -55,6 +55,11 @@ def build_message(
         _env.get_template(f"{template}.html.j2").render(**context), subtype="html"
     )
     return message
+
+
+def _part_label(r: RepairRequest) -> str:
+    """Как назвать товар из заявки в письме клиенту: производитель, артикул, название."""
+    return " ".join(x for x in (r.part_manufacturer, r.part_article, r.part_name) if x)
 
 
 class NotificationService:
@@ -150,12 +155,32 @@ class NotificationService:
             await self._session.execute(select(RepairRequest).where(RepairRequest.id == request_id))
         ).scalar_one_or_none()
         if request is None:
-            raise PermanentError(f"Заявка на ремонт {request_id} не найдена")
+            raise PermanentError(f"Заявка {request_id} не найдена")
         return request
 
     async def repair_to_master(self, request_id: uuid.UUID) -> None:
         r = await self._repair(request_id)
         number = short_number(r.id)
+        if r.kind == RequestKind.PART:
+            await self._mailer.send(
+                self._message(
+                    self._settings.repair_notify_email,
+                    f"Заявка на товар № {number}",
+                    "part_master",
+                    number=number,
+                    name=r.name,
+                    phone=r.phone,
+                    email=r.email,
+                    article=r.part_article,
+                    manufacturer=r.part_manufacturer,
+                    title=r.part_name,
+                    quantity=r.quantity,
+                    vehicle=r.vehicle,
+                    comment=r.description,
+                    in_catalog=r.injector_id is not None,
+                )
+            )
+            return
         await self._mailer.send(
             self._message(
                 self._settings.repair_notify_email,
@@ -176,6 +201,19 @@ class NotificationService:
         if not r.email:
             return  # клиент оставил только телефон: подтверждать нечем
         number = short_number(r.id)
+        if r.kind == RequestKind.PART:
+            await self._mailer.send(
+                self._message(
+                    r.email,
+                    f"Заявка на товар № {number} принята",
+                    "part_customer",
+                    number=number,
+                    name=r.name,
+                    quantity=r.quantity,
+                    item=_part_label(r),
+                )
+            )
+            return
         await self._mailer.send(
             self._message(
                 r.email,

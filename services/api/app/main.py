@@ -21,6 +21,7 @@ from app.modules.garage.router import router as garage_router
 from app.modules.orders.router import admin_router as orders_admin_router
 from app.modules.orders.router import router as orders_router
 from app.modules.payments.router import router as payments_router
+from app.modules.repair.router import part_router
 from app.modules.repair.router import router as repair_router
 from app.modules.repair_clients.router import admin_router as repair_admin_router
 from app.modules.repair_clients.router import staff_router as repair_staff_router
@@ -72,6 +73,7 @@ def create_app(
     app.include_router(orders_admin_router)
     app.include_router(payments_router)
     app.include_router(repair_router)
+    app.include_router(part_router)
     if settings.env != "prod":
         app.include_router(debug.router)
     instrument_app(app)  # после всех роутеров и middleware: трасса охватывает весь запрос

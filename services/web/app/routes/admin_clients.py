@@ -27,6 +27,7 @@ REQUEST_STATUSES = {
     "REJECTED": "Отклонённые",
     "DONE": "Закрытые",
 }
+REQUEST_KINDS = {"": "Все", "repair": "На ремонт", "part": "На товар"}
 SOURCE_LABELS = {"site_request": "заявка с сайта", "manual": "добавлен вручную"}
 CANCEL_REASON_LABELS = {
     "client_declined": "Клиент отказался",
@@ -388,9 +389,14 @@ async def requests_page(
     api: ApiDep,
     _staff: StaffDep,
     status: str = "",
+    kind: str = "",
     cursor: str = "",
 ) -> Response:
-    extra = {"status": status} if status in REQUEST_STATUSES and status else {}
+    extra: dict[str, str] = {}
+    if status in REQUEST_STATUSES and status:
+        extra["status"] = status
+    if kind in REQUEST_KINDS and kind:
+        extra["kind"] = kind
     page, notice = await _search_page(api, "/requests", "", cursor, **extra)
     return render(
         request,
@@ -400,6 +406,8 @@ async def requests_page(
             "next_cursor": page["next_cursor"],
             "status": status,
             "statuses": REQUEST_STATUSES,
+            "kind": kind,
+            "kinds": REQUEST_KINDS,
             "notice": notice,
         },
     )
@@ -441,6 +449,22 @@ async def request_accept(
         return RedirectResponse("/admin/repair/requests", status_code=303)
     session.flash("Заявка принята: клиент и ремонт созданы.", "success")
     return RedirectResponse(f"/admin/repair/clients/{result['client']['id']}", status_code=303)
+
+
+@router.post("/requests/{request_id}/process")
+async def request_process(
+    request: Request, api: ApiDep, _admin: AdminDep, request_id: str
+) -> Response:
+    """Заявка на товар обработана: менеджер связался с клиентом."""
+    session = request.state.session
+    try:
+        await api.request("POST", f"{_API}/requests/{request_id}/process", auth=True)
+        session.flash("Заявка на товар отмечена обработанной.", "success")
+    except ApiError as exc:
+        if exc.status not in (404, 409):
+            raise
+        session.flash(exc.detail, "error")
+    return RedirectResponse("/admin/repair/requests?kind=part", status_code=303)
 
 
 @router.post("/requests/{request_id}/reject")

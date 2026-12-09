@@ -19,7 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.repair.models import RepairRequest, RepairStatus
+from app.modules.repair.models import RepairRequest, RepairStatus, RequestKind
 from app.modules.repair_clients.models import RepairClient, RepairJob
 from app.modules.repair_clients.utils import phone_fragment
 from app.modules.users.models import User, UserRole
@@ -174,12 +174,15 @@ class RepairClientsRepository:
     async def list_requests(
         self,
         status: RepairStatus | None,
+        kind: RequestKind | None,
         cursor: tuple[datetime, uuid.UUID] | None,
         limit: int,
     ) -> list[tuple[RepairRequest, uuid.UUID | None, uuid.UUID | None]]:
         stmt = self._requests_stmt()
         if status is not None:
             stmt = stmt.where(RepairRequest.status == status)
+        if kind is not None:
+            stmt = stmt.where(RepairRequest.kind == kind)
         stmt = after_cursor(stmt, RepairRequest.created_at, RepairRequest.id, cursor)
         stmt = stmt.order_by(RepairRequest.created_at.desc(), RepairRequest.id).limit(limit)
         return [(r[0], r[1], r[2]) for r in await self._session.execute(stmt)]
@@ -192,6 +195,8 @@ class RepairClientsRepository:
             self._requests_stmt()
             .where(
                 RepairJob.id.is_(None),  # левое соединение пустое: ремонта по заявке ещё нет
+                RepairRequest.kind
+                == RequestKind.REPAIR,  # заявка на товар клиента на ремонт не создаёт
                 request_filter(query),
             )
             .order_by(RepairRequest.created_at.desc(), RepairRequest.id)
