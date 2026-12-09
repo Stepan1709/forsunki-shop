@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.modules.orders.service import decode_cursor, encode_cursor
-from app.modules.repair.models import RepairRequest, RepairStatus
+from app.modules.repair.models import RepairRequest, RepairStatus, RequestKind
 from app.modules.repair_clients.models import (
     RepairClient,
     RepairClientSource,
@@ -72,9 +72,15 @@ def _request_item(
         name=request.name,
         phone=request.phone,
         email=request.email,
+        kind=request.kind.value,
         vehicle=request.vehicle,
         injector=request.injector,
         description=request.description,
+        quantity=request.quantity,
+        injector_id=request.injector_id,
+        part_article=request.part_article,
+        part_manufacturer=request.part_manufacturer,
+        part_name=request.part_name,
         created_at=request.created_at,
         job_id=job_id,
         client_id=client_id,
@@ -161,10 +167,14 @@ class RepairClientsService:
         )
 
     async def list_requests(
-        self, status: RepairStatus | None, cursor: str | None, limit: int
+        self,
+        status: RepairStatus | None,
+        kind: RequestKind | None,
+        cursor: str | None,
+        limit: int,
     ) -> RequestPage:
         rows = await self._repo.list_requests(
-            status, decode_cursor(cursor) if cursor else None, limit + 1
+            status, kind, decode_cursor(cursor) if cursor else None, limit + 1
         )
         page = rows[:limit]
         next_cursor = (
@@ -403,6 +413,22 @@ class RepairClientsService:
         suffix = f" (ремонт {job_id})" if job_id else ""
         raise ConflictError(f"Заявка уже обработана: статус {existing[0].status.value}{suffix}")
 
+    async def process_part_request(self, request_id: uuid.UUID) -> None:
+        """Заявка на товар обработана (менеджер связался с клиентом): NEW -> DONE. Ремонт и клиента не создаём."""
+        await self._require_kind(
+            request_id, RequestKind.PART, "Только заявку на товар можно отметить обработанной"
+        )
+        await self._transition_request(request_id, RepairStatus.DONE)
+        await self._session.commit()
+        log.info("part_request_processed", request_id=str(request_id))
+
+    async def _require_kind(self, request_id: uuid.UUID, kind: RequestKind, message: str) -> None:
+        existing = await self._repo.get_request_with_job(request_id)
+        if existing is None:
+            raise NotFoundError("Заявка не найдена")
+        if existing[0].kind != kind:
+            raise ConflictError(message)
+
     async def reject_request(self, request_id: uuid.UUID) -> None:
         await self._transition_request(request_id, RepairStatus.REJECTED)
         await self._session.commit()
@@ -410,6 +436,11 @@ class RepairClientsService:
 
     async def accept_request(self, request_id: uuid.UUID, edits: AcceptIn, user: User) -> AcceptOut:
         """Принимает заявку одной транзакцией: статус, клиент (найденный или новый), ремонт."""
+        await self._require_kind(
+            request_id,
+            RequestKind.REPAIR,
+            "Заявка на товар не превращается в ремонт: отметьте её обработанной",
+        )
         request = await self._transition_request(request_id, RepairStatus.IN_PROGRESS)
 
         # Данные для клиента и ремонта: правки из тела важнее данных заявки. Саму заявку (кроме статуса) не меняем.
@@ -418,9 +449,9 @@ class RepairClientsService:
         email_raw = str(edits.email) if edits.email else request.email
         email = email_raw.lower() if email_raw else None
         phone_normalized = normalize_phone(phone)
-        vehicle = edits.vehicle or request.vehicle
+        vehicle = edits.vehicle or request.vehicle or ""
         injector = edits.injector if edits.injector is not None else request.injector
-        problem = edits.problem or request.description
+        problem = edits.problem or request.description or ""
 
         client = await self._find_or_create_client(name, phone, phone_normalized, email, user)
         if client.user_id is None and client.email:

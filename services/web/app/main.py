@@ -31,6 +31,7 @@ from app.routes import (
     garage,
     orders,
     pages,
+    part_request,
     shop,
 )
 from app.sessions import SessionMiddleware, SessionStore
@@ -93,6 +94,7 @@ def create_app(
     protected = [Depends(csrf_protect)]
     for router in (
         pages.router,
+        part_request.router,
         about.router,
         auth.router,
         shop.router,

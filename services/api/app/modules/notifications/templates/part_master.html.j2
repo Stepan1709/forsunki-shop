@@ -1,0 +1,16 @@
+{% extends "_base.html.j2" %}
+{% block content %}
+<p><b>Новая заявка на товар № {{ number }}</b></p>
+<table role="presentation" cellpadding="4" cellspacing="0" style="font-size:15px">
+  <tr><td style="color:#52646D">Имя</td><td>{{ name }}</td></tr>
+  <tr><td style="color:#52646D">Телефон</td><td>{{ phone or "не указан" }}</td></tr>
+  <tr><td style="color:#52646D">Email</td><td>{{ email or "не указан" }}</td></tr>
+  <tr><td style="color:#52646D">Артикул</td><td>{{ article or "не указан" }}</td></tr>
+  <tr><td style="color:#52646D">Производитель</td><td>{{ manufacturer or "не указан" }}</td></tr>
+  <tr><td style="color:#52646D">Название</td><td>{{ title or "не указано" }}</td></tr>
+  <tr><td style="color:#52646D">Количество</td><td>{{ quantity }}</td></tr>
+  <tr><td style="color:#52646D">Автомобиль</td><td>{{ vehicle or "не указан" }}</td></tr>
+  <tr><td style="color:#52646D">Товар в каталоге</td><td>{{ "да" if in_catalog else "нет (запрос вне каталога)" }}</td></tr>
+</table>
+{% if comment %}<p style="margin-top:16px"><b>Комментарий к заказу</b><br>{{ comment }}</p>{% endif %}
+{% endblock %}

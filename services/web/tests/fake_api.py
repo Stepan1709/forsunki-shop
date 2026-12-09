@@ -33,6 +33,7 @@ CLIENT_ID = "11111111-1111-4111-8111-111111111111"
 JOB_ID = "22222222-2222-4222-8222-222222222222"
 REQUEST_NEW = "33333333-3333-4333-8333-333333333333"
 REQUEST_TAKEN = "44444444-4444-4444-8444-444444444444"
+REQUEST_PART = "77777777-7777-4777-8777-777777777777"  # заявка на товар (новая)
 REQUEST_BUSY = "55555555-5555-4555-8555-555555555555"  # api отвечает 409 на приём и отклонение
 JOB_CLOSED = "66666666-6666-4666-8666-666666666666"  # ремонт уже закрыт: complete и cancel дают 409
 
@@ -82,6 +83,12 @@ def request_item(request_id: str, status: str, **extra: Any) -> dict[str, Any]:
     return {
         "id": request_id,
         "status": status,
+        "kind": "repair",
+        "quantity": None,
+        "injector_id": None,
+        "part_article": None,
+        "part_manufacturer": None,
+        "part_name": None,
         "name": "Пётр Сидоров",
         "phone": "8 903 000-11-22",
         "email": None,
@@ -342,6 +349,12 @@ class FakeApi:
                     ],
                 )
             return httpx.Response(201, json={"id": str(uuid.uuid4()), "status": "NEW"})
+        if (m, p) == ("POST", "/part-requests"):
+            if call.json.get("name") == "Бот":
+                return self._problem(429, "Слишком много попыток, повторите позже")
+            if call.json.get("injector_id") == 2:  # товар снят с продажи
+                return self._problem(404, "Товар не найден")
+            return httpx.Response(201, json={"id": str(uuid.uuid4()), "status": "NEW"})
         # Дальше только для вошедших.
         user = self._user(call)
         if user is None:
@@ -552,7 +565,26 @@ class FakeApi:
         if m == "GET" and p.startswith(f"{base}/clients/"):
             return self._problem(404, "Клиент не найден")
         if (m, p) == ("GET", f"{base}/requests"):
-            items = [request_item(REQUEST_NEW, "NEW"), request_item(REQUEST_TAKEN, "IN_PROGRESS")]
+            part = request_item(
+                REQUEST_PART,
+                "NEW",
+                name="Анна Кузнецова",
+                kind="part",
+                vehicle=None,
+                description="Нужна партия <b>одной</b> серии",
+                quantity=4,
+                injector_id=2,
+                part_article="095000-5550",
+                part_manufacturer="Denso",
+                part_name="Форсунка Denso",
+            )
+            items = [
+                request_item(REQUEST_NEW, "NEW"),
+                request_item(REQUEST_TAKEN, "IN_PROGRESS"),
+                part,
+            ]
+            if call.params.get("kind"):
+                items = [i for i in items if i["kind"] == call.params["kind"]]
             if call.params.get("status"):
                 items = [i for i in items if i["status"] == call.params["status"]]
             return httpx.Response(200, json={"items": items, "next_cursor": None})
@@ -592,6 +624,10 @@ class FakeApi:
             if REQUEST_BUSY in p:
                 return self._problem(409, "Заявка уже обработана: статус IN_PROGRESS")
             return httpx.Response(200, json={"client": client_item(), "job": job_item()})
+        if m == "POST" and p.endswith("/process"):
+            if REQUEST_BUSY in p:
+                return self._problem(409, "Заявка уже обработана: статус DONE")
+            return httpx.Response(204)
         if m == "POST" and p.endswith("/reject"):
             if REQUEST_BUSY in p:
                 return self._problem(409, "Заявка уже обработана: статус REJECTED")

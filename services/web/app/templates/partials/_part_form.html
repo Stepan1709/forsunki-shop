@@ -1,0 +1,64 @@
+{# htmx заменяет весь блок формы (успех или ошибки); без JavaScript форма отправляется обычным POST. #}
+<form id="part-form" method="post" action="/request-part" class="card mt-3 space-y-4 p-5"
+      hx-post="/request-part" hx-target="#part-form" hx-swap="outerHTML" hx-indicator="#part-spinner">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="idem" value="{{ idem }}">
+  <input type="hidden" name="injector_id" value="{{ form.injector_id or '' }}">
+  {# Поле-ловушка: скрыто от людей и от скринридеров, а боты заполняют все поля подряд. #}
+  <div style="position:absolute;left:-9999px" aria-hidden="true">
+    <label for="website">Не заполняйте это поле</label>
+    <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+  </div>
+
+  {% if error %}<div class="border border-brand-800 bg-brand-950 px-4 py-2 text-sm text-brand-200" role="alert">{{ error }}</div>{% endif %}
+
+  <div class="grid gap-4 sm:grid-cols-2">
+    <div>
+      <label class="label" for="name">Ваше имя *</label>
+      <input id="name" name="name" class="input" required minlength="2" maxlength="100" value="{{ form.name or '' }}">
+      {% if field_errors and field_errors.name %}<p class="field-error">{{ field_errors.name }}</p>{% endif %}
+    </div>
+    <div>
+      <label class="label" for="phone">Телефон</label>
+      <input id="phone" name="phone" type="tel" class="input" placeholder="+7 900 000-00-00" value="{{ form.phone or '' }}">
+      {% if field_errors and field_errors.phone %}<p class="field-error">{{ field_errors.phone }}</p>{% endif %}
+    </div>
+    <div class="sm:col-span-2">
+      <label class="label" for="email">Email</label>
+      <input id="email" name="email" type="email" class="input" value="{{ form.email or '' }}">
+      <p class="mt-1 text-xs text-slate-300">Укажите телефон или email: так менеджер сможет с вами связаться.</p>
+      {% if field_errors and field_errors.email %}<p class="field-error">{{ field_errors.email }}</p>{% endif %}
+    </div>
+
+    <div>
+      <label class="label" for="part_article">Артикул</label>
+      <input id="part_article" name="part_article" class="input" maxlength="100" placeholder="0 445 110 183" value="{{ form.part_article or '' }}">
+      {% if field_errors and field_errors.part_article %}<p class="field-error">{{ field_errors.part_article }}</p>{% endif %}
+    </div>
+    <div>
+      <label class="label" for="part_manufacturer">Производитель</label>
+      <input id="part_manufacturer" name="part_manufacturer" class="input" maxlength="100" placeholder="Bosch" value="{{ form.part_manufacturer or '' }}">
+    </div>
+    <div class="sm:col-span-2">
+      <label class="label" for="part_name">Название товара</label>
+      <input id="part_name" name="part_name" class="input" maxlength="200" placeholder="Форсунка Common Rail" value="{{ form.part_name or '' }}">
+      <p class="mt-1 text-xs text-slate-300">Достаточно заполнить любое из полей: артикул, производитель или название.</p>
+      {% if field_errors and field_errors.part_name %}<p class="field-error">{{ field_errors.part_name }}</p>{% endif %}
+    </div>
+    <div>
+      <label class="label" for="quantity">Количество, шт. *</label>
+      <input id="quantity" name="quantity" type="number" min="1" max="999" required class="input" value="{{ form.quantity or '' }}">
+      {% if field_errors and field_errors.quantity %}<p class="field-error">{{ field_errors.quantity }}</p>{% endif %}
+    </div>
+    <div class="sm:col-span-2">
+      <label class="label" for="vehicle">Автомобиль и двигатель</label>
+      <input id="vehicle" name="vehicle" class="input" maxlength="200" placeholder="Mercedes Sprinter 2.1 CDI, OM651" value="{{ form.vehicle or '' }}">
+      <p class="mt-1 text-xs text-slate-300">Необязательно, но поможет подобрать нужную деталь.</p>
+    </div>
+    <div class="sm:col-span-2">
+      <label class="label" for="comment">Комментарий к заказу</label>
+      <textarea id="comment" name="comment" class="input" rows="4" maxlength="2000" placeholder="Нужна новая или восстановленная, к какому сроку…">{{ form.comment or '' }}</textarea>
+    </div>
+  </div>
+  <button class="btn-primary" type="submit">Отправить заявку <span id="part-spinner" class="spinner"></span></button>
+</form>

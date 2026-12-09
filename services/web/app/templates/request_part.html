@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Заявка на товар: {{ shop.shop_name }}{% endblock %}
+{% block description %}Нужного товара нет в наличии? Оставьте заявку, и мы уточним наличие и срок поставки.{% endblock %}
+{% block content %}
+<h1 class="text-3xl font-medium tracking-tight">Заявка на товар</h1>
+<p class="mt-2 max-w-3xl text-lg text-slate-300">
+  Нужного товара нет в наличии или нужно больше, чем на складе? Оставьте заявку: менеджер уточнит наличие, цену и срок поставки и свяжется с вами.
+</p>
+{% if item %}
+  <p class="mt-3 text-sm text-slate-300">Товар: <a href="/shop/{{ item.id }}" class="text-brand-300 hover:underline">{{ item.manufacturer.name }} {{ item.oem_number }}, {{ item.title }}</a></p>
+{% endif %}
+<section class="mt-6 max-w-3xl" id="part-box">
+  {% if done %}
+    {% include "partials/_part_done.html" %}
+  {% else %}
+    {% include "partials/_part_form.html" %}
+  {% endif %}
+</section>
+<p class="mt-6 text-sm text-slate-300">Нужен ремонт, а не товар? <a href="/repair" class="text-brand-300 hover:underline">Заявка на ремонт</a>.</p>
+{% endblock %}
