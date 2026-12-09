@@ -284,7 +284,7 @@ services:
     logging: *default-logging
 
   kibana:
-    image: docker.elastic.co/kibana/kibana:8.17.0
+    image: docker.elastic.co/kibana/kibana:9.6.0
     profiles: [logging]
     restart: unless-stopped
     init: true
