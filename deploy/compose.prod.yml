@@ -124,7 +124,7 @@ services:
 
   # Единственная точка входа. Сертификаты лежат в каталоге deploy/tls (make tls создаёт самоподписанный для localhost).
   nginx:
-    image: nginxinc/nginx-unprivileged:1.27.3-alpine
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine
     restart: unless-stopped
     init: true
     read_only: true
