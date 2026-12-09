@@ -58,6 +58,9 @@
       {% if item.stock > 0 %}<span class="text-green-700 dark:text-green-400">В наличии: {{ item.stock }} шт.</span>{% else %}<span class="text-slate-500 dark:text-slate-300">Нет в наличии</span>{% endif %}
     </div>
 
+    {# Заявка на товар: нет в наличии или нужно больше, чем на складе. Страница заявки подставляет данные товара. #}
+    <a href="/request-part?injector_id={{ item.id }}" class="{{ 'btn-primary' if item.stock <= 0 else 'btn-secondary' }} mt-4">{{ 'Оставить заявку на товар' if item.stock <= 0 else 'Дозаказать товар' }}</a>
+
     {% if item.is_analog and originals %}
       <a href="{{ '/shop/' ~ originals[0].id if originals | length == 1 else '#originals' }}" class="btn-secondary mt-4">Посмотреть оригинал</a>
     {% endif %}

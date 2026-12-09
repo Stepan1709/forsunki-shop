@@ -1,5 +1,6 @@
 """Главная, страница ремонта, пробы здоровья."""
 
+import contextlib
 import uuid
 from typing import Annotated
 
@@ -30,11 +31,11 @@ REPAIR_PRICES = [
 @router.get("/")
 async def home(request: Request, api: ApiDep) -> Response:
     featured: list[dict[str, object]] = []
-    try:
-        page = await api.get("/catalog/injectors", params={"condition": "new", "limit": 4})
-        featured = page["items"]
-    except (ApiError, ApiUnavailable):
-        pass  # витрина не обязательна: главная должна открываться и при сбое каталога
+    # Витрина не обязательна: главная должна открываться и при сбое каталога.
+    # Блок «Новинки каталога»: товары с отметкой «Новинка» (как в /shop), а не просто любые товары в состоянии
+    # «новая». Раньше брался фильтр condition=new, поэтому бейдж «Новинка» был лишь у части карточек.
+    with contextlib.suppress(ApiError, ApiUnavailable):
+        featured = (await api.get("/catalog/new"))[:4]
     return render(request, "index.html", {"featured": featured})
 
 

@@ -32,7 +32,7 @@ VIEWS_PREFIX = "stats:views:"
 PRODUCT_PREFIX = "stats:product:"
 
 # Пути, которые не являются страницами для посетителя.
-_IGNORED_PREFIXES = ("/static", "/health", "/metrics", "/admin")
+_IGNORED_PREFIXES = ("/static", "/health", "/metrics", "/admin", "/request-part")
 
 # Грубый, но достаточный признак бота: честные поисковые роботы и скрипты называют себя в User-Agent.
 _BOT = re.compile(

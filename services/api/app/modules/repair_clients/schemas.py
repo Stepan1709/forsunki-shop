@@ -167,9 +167,15 @@ class RequestItem(BaseModel):
     name: str
     phone: str | None
     email: str | None
-    vehicle: str
+    kind: str  # repair или part
+    vehicle: str | None
     injector: str | None
-    description: str
+    description: str | None
+    quantity: int | None  # заявка на товар
+    injector_id: int | None  # товар, с карточки которого оставили заявку
+    part_article: str | None
+    part_manufacturer: str | None
+    part_name: str | None
     created_at: datetime
     job_id: uuid.UUID | None  # ремонт по этой заявке, если она уже принята
     client_id: uuid.UUID | None
