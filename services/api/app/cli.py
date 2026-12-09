@@ -3,6 +3,7 @@
 python -m app.cli create-admin --email you@example.com
 python -m app.cli create-user --email master@example.com --role master
 python -m app.cli seed --count 5000 [--reset]
+python -m app.cli set-setting online_payment_enabled on
 """
 
 import argparse
@@ -12,6 +13,7 @@ import sys
 
 from redis.asyncio import Redis
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.cache import Cache
@@ -20,6 +22,8 @@ from app.core.logging import configure_logging
 from app.core.outbox import OutboxEventSink
 from app.core.ratelimit import RateLimiter
 from app.modules.catalog.models import Injector
+from app.modules.site_settings.models import SiteSetting
+from app.modules.site_settings.registry import SETTINGS
 from app.modules.users.models import UserRole
 from app.modules.users.service import AuthService
 from app.seed import reset_catalog, seed_catalog
@@ -61,6 +65,25 @@ async def seed(settings: Settings, count: int, reset: bool) -> int:
         await engine.dispose()
 
 
+async def set_setting(settings: Settings, key: str, value: bool) -> None:
+    """Меняет настройку сайта без входа в админку: нужно скриптам (сквозные сценарии включают онлайн-оплату, которая
+    на свежей базе выключена) и для первоначальной настройки сервера."""
+    if key not in SETTINGS:
+        raise SystemExit(f"Неизвестная настройка: {key}. Доступные: {', '.join(SETTINGS)}")
+    configure_logging(settings)
+    engine = create_async_engine(settings.database_url)
+    try:
+        async with async_sessionmaker(engine)() as session:
+            await session.execute(
+                insert(SiteSetting)
+                .values(key=key, value=value)
+                .on_conflict_do_update(index_elements=["key"], set_={"value": value})
+            )
+            await session.commit()
+    finally:
+        await engine.dispose()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -74,6 +97,9 @@ def main() -> None:
     seed_parser = sub.add_parser("seed", help="заполнить каталог демо-данными")
     seed_parser.add_argument("--count", type=int, default=5000, help="примерное число форсунок")
     seed_parser.add_argument("--reset", action="store_true", help="сначала очистить каталог")
+    setting = sub.add_parser("set-setting", help="включить или выключить настройку сайта")
+    setting.add_argument("key", choices=list(SETTINGS))
+    setting.add_argument("value", choices=["on", "off"])
     args = parser.parse_args()
 
     if args.command == "create-admin":
@@ -92,6 +118,9 @@ def main() -> None:
     elif args.command == "seed":
         created = asyncio.run(seed(Settings(), args.count, args.reset))  # type: ignore[call-arg]
         print(f"Создано форсунок: {created}")
+    elif args.command == "set-setting":
+        asyncio.run(set_setting(Settings(), args.key, args.value == "on"))  # type: ignore[call-arg]
+        print(f"{args.key}: {args.value}")
 
 
 if __name__ == "__main__":

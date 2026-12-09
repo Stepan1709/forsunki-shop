@@ -79,7 +79,7 @@ make secrets   # случайные пароли в deploy/secrets/dev (не к�
 make up        # postgres, redis, rabbitmq, api, worker, web, S3-хранилище + Adminer, Mailpit
 make up-full   # то же + логи, метрики и трассировка: Elasticsearch, Kibana, Prometheus, Grafana, Jaeger (около 4 ГБ памяти)
 make check-compose # проверить ротацию логов у всех сервисов
-make e2e       # сквозные сценарии: заказ и оплата, путь покупателя через сайт
+make e2e       # сквозные сценарии: заказ и оплата, путь покупателя через сайт (сначала включает онлайн-оплату заглушки командой `app.cli set-setting`: на свежей базе она выключена)
 make seed      # заполнить каталог демо-данными (make seed COUNT=20000)
 make prod-local # prod на этой машине: nginx, HTTPS, образы по тегу (см. раздел «Prod»)
 make down
