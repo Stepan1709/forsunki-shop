@@ -7,13 +7,14 @@ import httpx
 from fastapi import FastAPI
 
 from tests.conftest import csrf_of, get_token
-from tests.fake_api import FakeApi
+from tests.fake_api import INJECTORS, FakeApi
 
 HTMX = {"HX-Request": "true"}
 
 
 # ------------------------------------------------------------------------------------ главная и магазин
-async def test_home_renders_with_featured_and_nav(client: httpx.AsyncClient) -> None:
+async def test_home_renders_with_featured_and_nav(client: httpx.AsyncClient, api: FakeApi) -> None:
+    api.new_items = [{**INJECTORS[1], "is_new": True}]
     response = await client.get("/")
     assert response.status_code == 200
     assert "Новинки каталога" in response.text
@@ -23,10 +24,35 @@ async def test_home_renders_with_featured_and_nav(client: httpx.AsyncClient) -> 
     assert "cdn." not in response.text
 
 
+async def test_home_shows_only_flagged_new_items_up_to_four(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    # Регрессия: на главной были любые товары в состоянии «новая», а не отмеченные «Новинка».
+    flagged = [
+        {**INJECTORS[1], "id": n, "title": f"Новинка номер {n}", "is_new": True}
+        for n in range(10, 16)
+    ]
+    api.new_items = flagged
+    page = (await client.get("/")).text
+    assert api.called("GET", "/catalog/new")
+    assert not api.called(
+        "GET", "/catalog/injectors"
+    )  # обычный каталог для главной не запрашивается
+    shown = [n for n in range(10, 16) if f"Новинка номер {n}" in page]
+    assert shown == [10, 11, 12, 13]  # не больше четырёх, в порядке api
+    assert page.count("Новинка</span>") >= 4  # у каждой плитки есть бейдж
+
+
+async def test_home_hides_block_without_new_items(client: httpx.AsyncClient, api: FakeApi) -> None:
+    api.new_items = []
+    page = (await client.get("/")).text
+    assert "Новинки каталога" not in page
+
+
 async def test_home_survives_catalog_failure(client: httpx.AsyncClient, api: FakeApi) -> None:
     from httpx import Response
 
-    api.overrides["/catalog/injectors"] = lambda call: Response(500, json={"detail": "boom"})
+    api.overrides["/catalog/new"] = lambda call: Response(500, json={"detail": "boom"})
     response = await client.get("/")
     assert response.status_code == 200
     assert "Новинки каталога" not in response.text
