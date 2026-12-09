@@ -182,3 +182,27 @@ async def test_concurrent_confirms_finalize_once(
     await asyncio.gather(*(client.post(f"/pay/{payment_id}/confirm") for _ in range(6)))
 
     assert len(sink.requests) == 1
+
+
+async def test_pay_page_has_favicon_and_logo(
+    client: httpx.AsyncClient, create_payment: Callable[..., Any]
+) -> None:
+    payment_id = (await create_payment()).json()["payment_id"]
+    page = (await client.get(f"/pay/{payment_id}")).text
+
+    assert '<link rel="icon" href="/static/favicon.ico" sizes="48x48">' in page
+    assert "/static/logo-256.png" in page
+    icon_types = {"image/x-icon", "image/vnd.microsoft.icon"}  # название типа зависит от системы
+    for path, kinds in (
+        ("/static/favicon.ico", icon_types),
+        ("/static/favicon-32x32.png", {"image/png"}),
+        ("/static/logo-256.png", {"image/png"}),
+    ):
+        asset = await client.get(path)
+        assert asset.status_code == 200, path
+        assert asset.headers["content-type"] in kinds, path
+
+
+async def test_not_found_page_has_favicon_too(client: httpx.AsyncClient) -> None:
+    page = (await client.get("/pay/does-not-exist")).text
+    assert 'rel="icon"' in page

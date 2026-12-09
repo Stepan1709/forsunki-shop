@@ -2,7 +2,7 @@
 {% block title %}Регистрация: {{ shop.shop_name }}{% endblock %}
 {% block content %}
 <div class="mx-auto max-w-md">
-  <h1 class="text-2xl font-bold">Регистрация</h1>
+  <h1 class="text-2xl font-medium tracking-tight">Регистрация</h1>
   <form method="post" action="/register" class="card mt-4 space-y-4 p-5">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if error %}<div class="rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200" role="alert">{{ error }}</div>{% endif %}
@@ -14,7 +14,7 @@
     <div>
       <label class="label" for="password">Пароль</label>
       <input id="password" name="password" type="password" class="input" required minlength="8" maxlength="128" autocomplete="new-password">
-      <p class="mt-1 text-xs text-slate-500">Не короче 8 символов.</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-300">Не короче 8 символов.</p>
       {% if field_errors and field_errors.password %}<p class="field-error">{{ field_errors.password }}</p>{% endif %}
     </div>
     <div>
@@ -23,6 +23,6 @@
     </div>
     <button class="btn-primary w-full" type="submit">Зарегистрироваться</button>
   </form>
-  <p class="mt-4 text-center text-sm text-slate-500">Уже есть аккаунт? <a class="text-brand-600 underline" href="/login">Войти</a></p>
+  <p class="mt-4 text-center text-sm text-slate-500 dark:text-slate-300">Уже есть аккаунт? <a class="text-brand-700 underline dark:text-brand-300" href="/login">Войти</a></p>
 </div>
 {% endblock %}

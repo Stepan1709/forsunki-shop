@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Заказы: {{ shop.shop_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold">Заказы</h1>
+<h1 class="text-2xl font-medium tracking-tight">Заказы</h1>
 <form method="get" action="/admin/orders" class="card mt-4 flex flex-wrap items-end gap-3 p-4">
   <div>
     <label class="label" for="status">Статус</label>
@@ -16,7 +16,7 @@
     </select>
   </div>
   <button class="btn-primary" type="submit">Показать</button>
-  <a href="/admin/orders" class="text-sm text-slate-500 hover:text-brand-600">Сбросить</a>
+  <a href="/admin/orders" class="text-sm text-slate-500 hover:text-brand-700 dark:hover:text-brand-200 dark:text-slate-300">Сбросить</a>
 </form>
 
 {% if orders %}
@@ -25,13 +25,13 @@
     {% set label, color = status_labels[o.status] %}
     <a href="/admin/orders/{{ o.id }}" class="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-slate-50 dark:hover:bg-slate-700/40">
       <div>
-        <div class="font-semibold">№ {{ o.id[:8] | upper }} <span class="font-normal text-slate-500">· {{ o.user_email }}</span></div>
-        <div class="text-xs text-slate-500">{{ o.created_at | dt }} · {{ payment_method_labels[o.payment_method] }}{% if o.status == 'PENDING_PAYMENT' and o.payment_method == 'cash' %} · действует до {{ o.expires_at | dt }}{% endif %}</div>
+        <div class="font-semibold">№ {{ o.id[:8] | upper }} <span class="font-normal text-slate-500 dark:text-slate-300">· {{ o.user_email }}</span></div>
+        <div class="text-xs text-slate-500 dark:text-slate-300">{{ o.created_at | dt }} · {{ payment_method_labels[o.payment_method] }}{% if o.status == 'PENDING_PAYMENT' and o.payment_method == 'cash' %} · действует до {{ o.expires_at | dt }}{% endif %}</div>
       </div>
       <div class="flex items-center gap-4">
         <span class="badge
-          {% if color == 'green' %}bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200
-          {% elif color == 'amber' %}bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200
+          {% if color == 'green' %}bg-tone-5 text-slate-900
+          {% elif color == 'amber' %}bg-tone-1 text-slate-900
           {% elif color == 'red' %}bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200
           {% else %}bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200{% endif %}">{{ label }}</span>
         <span class="font-semibold">{{ o.total_kopecks | money }}</span>

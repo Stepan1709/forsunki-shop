@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Аккаунты сайта: {{ shop.shop_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold">Аккаунты сайта</h1>
+<h1 class="text-2xl font-medium tracking-tight">Аккаунты сайта</h1>
 <div class="mt-3">{% set active = "accounts" %}{% include "admin/clients/_nav.html" %}</div>
 <form method="get" action="/admin/repair/accounts" class="flex gap-3">
   <label class="sr-only" for="q">Поиск по почте</label>
@@ -11,16 +11,16 @@
 {% if notice %}<p class="mt-2 text-sm text-amber-700 dark:text-amber-400">{{ notice }}</p>{% endif %}
 <div class="card mt-4 overflow-x-auto">
   <table class="w-full text-left text-sm">
-    <thead class="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-700"><tr><th class="p-3">Почта</th><th class="p-3">Зарегистрирован</th><th class="p-3">Статус</th></tr></thead>
+    <thead class="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-700 dark:text-slate-300"><tr><th class="p-3">Почта</th><th class="p-3">Зарегистрирован</th><th class="p-3">Статус</th></tr></thead>
     <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
       {% for a in items %}
         <tr><td class="p-3 font-medium">{{ a.email }}</td><td class="p-3">{{ a.created_at | dt }}</td><td class="p-3">{{ "активен" if a.is_active else "отключён" }}</td></tr>
       {% else %}
-        <tr><td colspan="3" class="p-4 text-slate-500">Аккаунтов не найдено.</td></tr>
+        <tr><td colspan="3" class="p-4 text-slate-500 dark:text-slate-300">Аккаунтов не найдено.</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
 {% if next_cursor %}<p class="mt-4"><a class="btn-secondary" href="/admin/repair/accounts?{{ dict(q=q, cursor=next_cursor) | urlencode }}">Дальше →</a></p>{% endif %}
-<p class="mt-3 text-xs text-slate-500">Только чтение: почта, дата регистрации и активность. Пароли и заказы здесь не показываются.</p>
+<p class="mt-3 text-xs text-slate-500 dark:text-slate-300">Только чтение: почта, дата регистрации и активность. Пароли и заказы здесь не показываются.</p>
 {% endblock %}

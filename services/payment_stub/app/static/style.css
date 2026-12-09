@@ -1,33 +1,19 @@
+/* Палитра логотипа: оранжевый #FF3D00 с тёмной тенью #DC2C00, графит #37474F и #263238, белый и светло-серый #E0E0E0.
+   Страница тёмная, как и сайт. Кнопки цветом #DC2C00: белый текст на нём читается (4,8:1), на #FF3D00 нет (3,5:1). */
 :root {
-  --bg: #f3f5f9;
-  --card: #ffffff;
-  --text: #16202e;
-  --muted: #667085;
-  --line: #e4e8ef;
-  --accent: #1f6feb;
-  --accent-hover: #1a5fcc;
-  --ok: #12a150;
-  --fail: #d92d20;
-  --warn-bg: #fff6e0;
-  --warn-text: #8a5a00;
-  --shadow: 0 10px 30px rgba(22, 32, 46, 0.08);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d1219;
-    --card: #161d27;
-    --text: #e8edf4;
-    --muted: #93a0b2;
-    --line: #263140;
-    --accent: #4c8dff;
-    --accent-hover: #6aa0ff;
-    --ok: #34c77b;
-    --fail: #ff6b5e;
-    --warn-bg: #2b2412;
-    --warn-text: #f1c36a;
-    --shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-  }
+  --bg: #263238;
+  --card: #37474f;
+  --text: #f5f5f5;
+  --muted: #cdd2d5;
+  --line: #4b5e67;
+  --accent: #dc2c00;
+  --accent-hover: #b32300;
+  --ok: #e0e0e0;
+  --fail: #ff6e40;
+  --warn-bg: #4a0f00;
+  --warn-text: #ffc2ad;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -53,19 +39,13 @@ body {
 }
 
 .brand { display: flex; align-items: center; gap: 10px; justify-content: center; }
-.brand-mark {
-  width: 36px; height: 36px; border-radius: 10px;
-  display: grid; place-items: center;
-  background: linear-gradient(135deg, var(--accent), #7a5cff);
-  color: #fff; font-weight: 800; font-size: 18px;
-}
 .brand-name { font-size: 18px; letter-spacing: 0.2px; }
-.brand-name b { color: var(--accent); }
+.brand-name b { color: #ff6e40; }
 
 .card {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 0;
   box-shadow: var(--shadow);
   padding: 28px 24px 24px;
   text-align: center;
@@ -89,6 +69,7 @@ h1 { font-size: 22px; margin: 0 0 6px; }
   border-radius: 50%; display: grid; place-items: center;
   font-size: 32px; font-weight: 700; color: #fff;
 }
+.status.ok { color: #263238; }
 .status.ok { background: var(--ok); }
 .status.fail { background: var(--fail); }
 
@@ -98,7 +79,7 @@ h1 { font-size: 22px; margin: 0 0 6px; }
 
 .details {
   margin: 0 0 22px; padding: 12px 14px;
-  border: 1px solid var(--line); border-radius: 12px;
+  border: 1px solid var(--line); border-radius: 0;
   display: grid; gap: 6px; text-align: left; font-size: 14px;
 }
 .details div { display: flex; justify-content: space-between; }
@@ -111,14 +92,14 @@ h1 { font-size: 22px; margin: 0 0 6px; }
 
 .btn {
   display: block; width: 100%;
-  padding: 13px 16px; border-radius: 12px; border: 1px solid transparent;
-  font-size: 16px; font-weight: 600; text-align: center; text-decoration: none;
+  padding: 14px 16px; border-radius: 0; border: 1px solid transparent;
+  font-size: 14px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; text-align: center; text-decoration: none;
   cursor: pointer; transition: background 0.15s, border-color 0.15s;
 }
 .btn.primary { background: var(--accent); color: #fff; }
 .btn.primary:hover { background: var(--accent-hover); }
-.btn.ghost { background: transparent; color: var(--text); border-color: var(--line); }
-.btn.ghost:hover { border-color: var(--muted); }
+.btn.ghost { background: transparent; color: var(--text); border-color: var(--muted); }
+.btn.ghost:hover { border-color: #fff; }
 .btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 
 .foot { text-align: center; color: var(--muted); font-size: 12px; }
@@ -127,3 +108,5 @@ h1 { font-size: 22px; margin: 0 0 6px; }
   .actions { grid-template-columns: 1fr; }
   .amount-value { font-size: 34px; }
 }
+
+.brand-logo { display: block; width: 36px; height: 36px; border-radius: 50%; }

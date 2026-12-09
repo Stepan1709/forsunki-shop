@@ -2,12 +2,12 @@
 {% block title %}Тексты сайта: {{ shop.shop_name }}{% endblock %}
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3">
-  <h1 class="text-2xl font-bold">Страница «О нас»</h1>
-  <a href="/about" class="text-sm text-brand-600 hover:underline">Открыть на сайте</a>
+  <h1 class="text-2xl font-medium tracking-tight">Страница «О нас»</h1>
+  <a href="/about" class="text-sm text-brand-700 hover:underline dark:text-brand-300">Открыть на сайте</a>
 </div>
-<p class="mt-1 text-sm text-slate-500">Пустая строка в тексте начинает новый абзац. HTML не поддерживается: теги выводятся как обычный текст.</p>
+<p class="mt-1 text-sm text-slate-500 dark:text-slate-300">Пустая строка в тексте начинает новый абзац. HTML не поддерживается: теги выводятся как обычный текст.</p>
 
-<h2 class="mt-6 text-xl font-semibold">Текстовые блоки</h2>
+<h2 class="mt-6 text-xl font-medium">Текстовые блоки</h2>
 <div class="mt-3 grid gap-4 lg:grid-cols-2">
   {% for page in pages %}
     <form method="post" action="/admin/about/pages/{{ page.slug }}" class="card space-y-3 p-5">
@@ -25,7 +25,7 @@
   {% endfor %}
 </div>
 
-<h2 class="mt-8 text-xl font-semibold">Частые вопросы</h2>
+<h2 class="mt-8 text-xl font-medium">Частые вопросы</h2>
 <div class="mt-3 space-y-3">
   {% for item in faq %}
     <div class="card p-5">
@@ -62,7 +62,7 @@
       </div>
     </div>
   {% else %}
-    <p class="text-sm text-slate-500">Вопросов пока нет.</p>
+    <p class="text-sm text-slate-500 dark:text-slate-300">Вопросов пока нет.</p>
   {% endfor %}
 </div>
 

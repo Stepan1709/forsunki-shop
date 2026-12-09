@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Заявки на ремонт: {{ shop.shop_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold">Заявки с сайта</h1>
+<h1 class="text-2xl font-medium tracking-tight">Заявки с сайта</h1>
 <div class="mt-3">{% set active = "requests" %}{% include "admin/clients/_nav.html" %}</div>
 
 <form method="get" action="/admin/repair/requests" class="flex flex-wrap gap-2" aria-label="Статус заявки">
@@ -15,22 +15,22 @@
   {% for r in items %}
     <article class="card p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="font-medium">{{ r.name }} <span class="text-xs font-normal text-slate-500">{{ r.created_at | dt }}</span></div>
+        <div class="font-medium">{{ r.name }} <span class="text-xs font-normal text-slate-500 dark:text-slate-300">{{ r.created_at | dt }}</span></div>
         <div class="flex items-center gap-2">
           <span class="badge bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ statuses.get(r.status, r.status) }}</span>
-          {% if r.job_id %}<a href="/admin/repair/clients/{{ r.client_id }}" class="text-sm text-brand-600 hover:underline">Открыть клиента</a>{% endif %}
+          {% if r.job_id %}<a href="/admin/repair/clients/{{ r.client_id }}" class="text-sm text-brand-700 hover:underline dark:text-brand-300">Открыть клиента</a>{% endif %}
         </div>
       </div>
       <div class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ r.phone or "" }} {{ r.email or "" }}</div>
-      <div class="mt-1 text-sm"><span class="text-slate-500">Автомобиль:</span> {{ r.vehicle }}{% if r.injector %} · {{ r.injector }}{% endif %}</div>
-      <p class="mt-1 whitespace-pre-line text-sm"><span class="text-slate-500">Проблема:</span> {{ r.description }}</p>
+      <div class="mt-1 text-sm"><span class="text-slate-500 dark:text-slate-300">Автомобиль:</span> {{ r.vehicle }}{% if r.injector %} · {{ r.injector }}{% endif %}</div>
+      <p class="mt-1 whitespace-pre-line text-sm"><span class="text-slate-500 dark:text-slate-300">Проблема:</span> {{ r.description }}</p>
 
       {% if r.status == "NEW" and user.is_admin %}
         <details class="mt-3">
           <summary class="btn-primary inline-flex cursor-pointer">Принять</summary>
           <form method="post" action="/admin/repair/requests/{{ r.id }}/accept" class="mt-3 grid gap-3 sm:grid-cols-2">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <p class="text-xs text-slate-500 sm:col-span-2">Поля необязательные: заполненное заменит данные заявки при создании клиента и ремонта (заявка остаётся как есть).</p>
+            <p class="text-xs text-slate-500 sm:col-span-2 dark:text-slate-300">Поля необязательные: заполненное заменит данные заявки при создании клиента и ремонта (заявка остаётся как есть).</p>
             <div><label class="label" for="n-{{ r.id }}">Имя</label><input id="n-{{ r.id }}" name="name" class="input" placeholder="{{ r.name }}"></div>
             <div><label class="label" for="p-{{ r.id }}">Телефон</label><input id="p-{{ r.id }}" name="phone" class="input" placeholder="{{ r.phone or '' }}"></div>
             <div><label class="label" for="e-{{ r.id }}">Почта</label><input id="e-{{ r.id }}" name="email" type="email" class="input" placeholder="{{ r.email or '' }}"></div>
@@ -47,7 +47,7 @@
       {% endif %}
     </article>
   {% else %}
-    <p class="text-sm text-slate-500">Заявок нет.</p>
+    <p class="text-sm text-slate-500 dark:text-slate-300">Заявок нет.</p>
   {% endfor %}
 </div>
 {% if next_cursor %}<p class="mt-4"><a class="btn-secondary" href="/admin/repair/requests?{{ dict(status=status, cursor=next_cursor) | urlencode }}">Дальше →</a></p>{% endif %}

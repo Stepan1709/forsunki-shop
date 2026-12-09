@@ -178,6 +178,10 @@ def setup_admin(app: FastAPI) -> Admin:
         engine=resources.engine,
         authentication_backend=AdminAuth(app, secret),
         title="ForsunkiShop: админка",
+        logo_url="/brand/logo-256.png",
+        logo_width=32,
+        logo_height=32,
+        favicon_url="/brand/favicon-32x32.png",
         base_url="/admin",
     )
     _CatalogView.main_app = app
