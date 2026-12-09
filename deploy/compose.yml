@@ -258,7 +258,7 @@ services:
   # ------------------------------------------------------------------------------------------ логирование
   # Профиль logging (make up-full). Путь записи: контейнер -> json-file (с ротацией) -> Fluent Bit -> Elasticsearch и S3.
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
     profiles: [logging]
     restart: unless-stopped
     init: true
