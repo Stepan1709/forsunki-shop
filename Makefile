@@ -5,7 +5,7 @@ SERVICES := api web payment_stub
 SECRETS := postgres_password redis_password rabbitmq_password jwt_secret s3_access_key s3_secret_key payment_api_key payment_webhook_secret grafana_admin_password
 
 .DEFAULT_GOAL := help
-.PHONY: help env secrets up up-full down logs migrate test e2e check-compose lint fmt create-admin create-master seed bench chaos load tls prod-secrets prod-build prod-up prod-local prod-down prod-seed prod-e2e backup backup-verify
+.PHONY: help env secrets up up-full down logs migrate test e2e check-compose lint fmt create-admin create-master seed e2e-prepare bench chaos load tls prod-secrets prod-build prod-up prod-local prod-down prod-seed prod-e2e backup backup-verify
 
 help: ## Список команд
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -47,7 +47,12 @@ test: ## Unit + интеграционные тесты всех сервисо�
 	  echo "== $$s"; (cd services/$$s && uv run pytest) || exit 1; \
 	done
 
-e2e: ## Сквозные сценарии на запущенном стеке: заказ и оплата, путь через сайт, метрики и трасса
+# На свежей базе онлайн-оплата выключена (касса не подключена), а сценарии ниже оформляют заказы онлайн через заглушку:
+# перед ними включаем её командой. Это только тестовый стек, на боевом сервере переключатель трогает администратор.
+e2e-prepare: ## Включить онлайн-оплату на dev-стеке (нужна сценариям e2e, chaos и load)
+	$(COMPOSE) run --rm migrate python -m app.cli set-setting online_payment_enabled on
+
+e2e: e2e-prepare ## Сквозные сценарии на запущенном стеке: заказ и оплата, путь через сайт, метрики и трасса
 	cd services/api && uv run python ../../scripts/e2e_payment.py
 	cd services/api && uv run python ../../scripts/e2e_web.py
 	cd services/api && uv run python ../../scripts/e2e_observability.py
@@ -78,10 +83,10 @@ seed: env secrets ## Заполнить каталог демо-данными: 
 bench: ## Замер каталога до/после кэша (api должен быть запущен и каталог заполнен)
 	cd services/api && uv run python ../../scripts/bench_catalog.py
 
-chaos: ## Хаос-сценарии: убить воркер, остановить RabbitMQ, Redis, Postgres (стек должен быть запущен; make up)
+chaos: e2e-prepare ## Хаос-сценарии: убить воркер, остановить RabbitMQ, Redis, Postgres (стек должен быть запущен; make up)
 	cd services/api && uv run python ../../scripts/chaos.py
 
-load: ## Нагрузочные замеры Locust (каталог с кэшем и без, заказы при 1/2/4 воркерах); ~8 минут, стек должен быть запущен
+load: e2e-prepare ## Нагрузочные замеры Locust (каталог с кэшем и без, заказы при 1/2/4 воркерах); ~8 минут, стек должен быть запущен
 	cd services/api && uv run python ../../scripts/load_matrix.py
 
 # ---------------------------------------------------------------------------------------------- prod на этой машине
@@ -123,7 +128,8 @@ prod-local: env prod-secrets tls prod-build prod-up ## Собрать образ
 prod-seed: ## Заполнить каталог prod-стека демо-данными: make prod-seed COUNT=500
 	$(PROD) run --rm migrate python -m app.cli seed --count $(or $(COUNT),500) --reset
 
-prod-e2e: ## Сквозной сценарий через nginx и HTTPS на prod-стеке
+prod-e2e: ## Сквозной сценарий через nginx и HTTPS на prod-стеке (перед ним включается онлайн-оплата заглушки)
+	$(PROD) run --rm migrate python -m app.cli set-setting online_payment_enabled on
 	cd services/api && WEB_URL=https://localhost E2E_VERIFY_TLS=0 uv run python ../../scripts/e2e_web.py
 
 prod-down: ## Остановить prod, поднятый командой prod-local

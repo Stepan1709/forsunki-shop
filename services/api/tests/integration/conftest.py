@@ -146,12 +146,20 @@ async def app(infra_settings: Settings, migrated_db: None) -> AsyncIterator[Fast
                     " manufacturers, outbox, processed_messages, provider_events, repair_requests,"
                     " site_pages, faq_items, site_stats_daily, product_views_daily, vehicle_categories,"
                     " repair_jobs, repair_clients, injector_types, injector_actuators,"
-                    " product_classes, class_manufacturers"
+                    " product_classes, class_manufacturers, site_settings"
                     " RESTART IDENTITY CASCADE"
                 )
             )
             # Начальные значения справочников, как после миграции: класс 1 «Форсунки»; в нём тип 1 Common Rail,
             # 2 насос-форсунка; привод 1 электромагнитный, 2 пьезо. Тесты ссылаются на них по id.
+            # Настройки сайта: в тестах включены оба способа оплаты (миграция выключает онлайн, чтобы сайт можно
+            # было запустить без эквайринга). Тесты настроек меняют их сами.
+            await conn.execute(
+                text(
+                    "INSERT INTO site_settings (key, value) VALUES"
+                    " ('online_payment_enabled', true), ('cash_payment_enabled', true)"
+                )
+            )
             await conn.execute(
                 text(
                     "INSERT INTO product_classes (name, slug, position) VALUES ('Форсунки', 'injectors', 0)"

@@ -32,6 +32,7 @@ from app.modules.orders.state import (
     PaymentMethod,
     sources_for,
 )
+from app.modules.site_settings.service import SiteSettingsService
 
 log = structlog.get_logger("orders")
 
@@ -96,10 +97,27 @@ class OrderService:
             operation=lambda: self._create_order(user_id, method),
         )
 
+    async def _require_method_enabled(self, method: PaymentMethod) -> None:
+        """Админ может отключить способ оплаты (раздел «Расширение → Настройки сайта»). Проверка стоит внутри
+        идемпотентной операции: повтор запроса по уже созданному заказу вернёт его и после отключения способа."""
+        flags = await SiteSettingsService(self._session).public()
+        if not flags.online_payment_enabled and not flags.cash_payment_enabled:
+            raise ConflictError("Оформление заказов временно приостановлено.")
+        enabled = (
+            flags.online_payment_enabled
+            if method is PaymentMethod.ONLINE
+            else flags.cash_payment_enabled
+        )
+        if not enabled:
+            raise ConflictError(
+                "Данный способ оплаты сейчас недоступен, пожалуйста, выберите другой."
+            )
+
     async def _create_order(
         self, user_id: uuid.UUID, method: PaymentMethod
     ) -> tuple[int, dict[str, Any]]:
         """Всё в одной транзакции: резерв, заказ, очистка корзины, событие. Любая ошибка откатывает всё."""
+        await self._require_method_enabled(method)
         lines = await self._cart.lines(user_id)
         if not lines:
             raise AppError("Корзина пуста", status_code=422)

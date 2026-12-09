@@ -14,5 +14,6 @@ from app.modules.orders import models as orders_models  # noqa: F401
 from app.modules.payments import models as payments_models  # noqa: F401
 from app.modules.repair import models as repair_models  # noqa: F401
 from app.modules.repair_clients import models as repair_clients_models  # noqa: F401
+from app.modules.site_settings import models as site_settings_models  # noqa: F401
 from app.modules.stats import models as stats_models  # noqa: F401
 from app.modules.users import models as users_models  # noqa: F401
