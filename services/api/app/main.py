@@ -25,6 +25,8 @@ from app.modules.repair.router import part_router
 from app.modules.repair.router import router as repair_router
 from app.modules.repair_clients.router import admin_router as repair_admin_router
 from app.modules.repair_clients.router import staff_router as repair_staff_router
+from app.modules.site_settings.router import admin_router as settings_admin_router
+from app.modules.site_settings.router import router as settings_router
 from app.modules.stats.router import router as stats_router
 from app.modules.users.router import auth_router, users_router
 
@@ -74,6 +76,8 @@ def create_app(
     app.include_router(payments_router)
     app.include_router(repair_router)
     app.include_router(part_router)
+    app.include_router(settings_router)
+    app.include_router(settings_admin_router)
     if settings.env != "prod":
         app.include_router(debug.router)
     instrument_app(app)  # после всех роутеров и middleware: трасса охватывает весь запрос

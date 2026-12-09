@@ -109,6 +109,34 @@ async def extensions_home(request: Request, _admin: AdminDep) -> Response:
     return render(request, "admin/extensions/index.html", {"sections": SECTIONS})
 
 
+# Настройки сайта (переключатели). Маршруты стоят выше общих `/{key}`, иначе «settings» приняли бы за справочник.
+@router.get("/settings")
+async def settings_page(request: Request, api: ApiDep, _admin: AdminDep) -> Response:
+    items = await api.get("/admin/settings", auth=True)
+    return render(request, "admin/extensions/settings.html", {"items": items})
+
+
+@router.post("/settings/{setting_key}")
+async def settings_switch(
+    request: Request,
+    api: ApiDep,
+    _admin: AdminDep,
+    setting_key: str,
+    value: Annotated[str, Form()] = "",
+) -> Response:
+    """Включает (`value=on`) или выключает настройку; всё остальное считается «выключить»."""
+    session = request.state.session
+    enabled = value == "on"
+    try:
+        item = await api.put(f"/admin/settings/{setting_key}", auth=True, json={"value": enabled})
+        session.flash(f"«{item['title']}»: {'включено' if enabled else 'выключено'}.", "success")
+    except ApiError as exc:
+        if exc.status not in (404, 422):
+            raise
+        session.flash(exc.detail, "error")
+    return RedirectResponse("/admin/extensions/settings", status_code=303)
+
+
 @router.get("/{key}")
 async def dictionary_page(
     request: Request,

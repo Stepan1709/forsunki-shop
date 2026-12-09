@@ -193,7 +193,7 @@ jobs:
           make env prod-secrets tls
           make prod-up GHCR_OWNER="${owner}"
       - run: make prod-seed COUNT=300 GHCR_OWNER="${GITHUB_REPOSITORY_OWNER,,}"
-      - run: make prod-e2e
+      - run: make prod-e2e GHCR_OWNER="${GITHUB_REPOSITORY_OWNER,,}"
       - name: Логи при падении
         if: failure()
         run: docker compose -p forsunki-prod --env-file .env -f deploy/compose.yml -f deploy/compose.prod.yml logs --tail=200
