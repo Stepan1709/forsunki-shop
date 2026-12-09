@@ -86,7 +86,7 @@ def bar_chart(
         y = TOP + plot_h - height
         parts.append(
             f'<rect x="{x:.1f}" y="{y:.1f}" width="{bar_w:.1f}" height="{max(height, 0):.1f}" rx="2" '
-            f'class="fill-brand-600" fill="#e0762b"><title>{escape(label)}: {escape(show(value))}</title></rect>'
+            f'class="fill-brand-500" fill="#FF3D00"><title>{escape(label)}: {escape(show(value))}</title></rect>'
         )
         if i % every == 0:
             parts.append(

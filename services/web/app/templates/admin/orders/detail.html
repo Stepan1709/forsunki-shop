@@ -2,30 +2,30 @@
 {% block title %}Заказ {{ order.id[:8] | upper }}: {{ shop.shop_name }}{% endblock %}
 {% block content %}
 {% set label, color = status_labels[order.status] %}
-<nav class="mb-4 text-sm text-slate-500" aria-label="Навигация"><a href="/admin/orders" class="hover:text-brand-600">← Все заказы</a></nav>
+<nav class="mb-4 text-sm text-slate-500 dark:text-slate-300" aria-label="Навигация"><a href="/admin/orders" class="hover:text-brand-700 dark:hover:text-brand-200">← Все заказы</a></nav>
 <div class="flex flex-wrap items-center gap-3">
-  <h1 class="text-2xl font-bold">Заказ № {{ order.id[:8] | upper }}</h1>
+  <h1 class="text-2xl font-medium tracking-tight">Заказ № {{ order.id[:8] | upper }}</h1>
   <span class="badge text-sm
-    {% if color == 'green' %}bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200
-    {% elif color == 'amber' %}bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200
+    {% if color == 'green' %}bg-tone-5 text-slate-900
+    {% elif color == 'amber' %}bg-tone-1 text-slate-900
     {% elif color == 'red' %}bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200
     {% else %}bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200{% endif %}">{{ label }}</span>
 </div>
 <dl class="card mt-4 grid gap-3 p-5 text-sm sm:grid-cols-2">
-  <div><dt class="text-slate-500">Покупатель</dt><dd>{{ order.user_email }}</dd></div>
-  <div><dt class="text-slate-500">Способ оплаты</dt><dd>{{ payment_method_labels[order.payment_method] }}</dd></div>
-  <div><dt class="text-slate-500">Оформлен</dt><dd>{{ order.created_at | dt }}</dd></div>
-  <div><dt class="text-slate-500">{{ 'Действует до' if order.status == 'PENDING_PAYMENT' else 'Срок был до' }}</dt><dd>{{ order.expires_at | dt }}</dd></div>
-  {% if order.paid_at %}<div><dt class="text-slate-500">Оплачен</dt><dd>{{ order.paid_at | dt }}{% if order.confirmed_by_email %} · подтвердил {{ order.confirmed_by_email }}{% endif %}</dd></div>{% endif %}
-  <div><dt class="text-slate-500">Сумма</dt><dd class="font-semibold">{{ order.total_kopecks | money }}</dd></div>
+  <div><dt class="text-slate-500 dark:text-slate-300">Покупатель</dt><dd>{{ order.user_email }}</dd></div>
+  <div><dt class="text-slate-500 dark:text-slate-300">Способ оплаты</dt><dd>{{ payment_method_labels[order.payment_method] }}</dd></div>
+  <div><dt class="text-slate-500 dark:text-slate-300">Оформлен</dt><dd>{{ order.created_at | dt }}</dd></div>
+  <div><dt class="text-slate-500 dark:text-slate-300">{{ 'Действует до' if order.status == 'PENDING_PAYMENT' else 'Срок был до' }}</dt><dd>{{ order.expires_at | dt }}</dd></div>
+  {% if order.paid_at %}<div><dt class="text-slate-500 dark:text-slate-300">Оплачен</dt><dd>{{ order.paid_at | dt }}{% if order.confirmed_by_email %} · подтвердил {{ order.confirmed_by_email }}{% endif %}</dd></div>{% endif %}
+  <div><dt class="text-slate-500 dark:text-slate-300">Сумма</dt><dd class="font-semibold">{{ order.total_kopecks | money }}</dd></div>
 </dl>
 
 <div class="card mt-4 divide-y divide-slate-200 dark:divide-slate-700">
   {% for line in order["items"] %}
   <div class="flex items-center justify-between gap-4 p-4 text-sm">
     <div>
-      <a href="/shop/{{ line.injector_id }}" class="font-semibold hover:text-brand-600">{{ line.title }}</a>
-      <div class="text-xs text-slate-500">Арт. {{ line.oem_number }} · {{ line.quantity }} × {{ line.unit_price_kopecks | money }}</div>
+      <a href="/shop/{{ line.injector_id }}" class="font-semibold hover:text-brand-700 dark:hover:text-brand-200">{{ line.title }}</a>
+      <div class="text-xs text-slate-500 dark:text-slate-300">Арт. {{ line.oem_number }} · {{ line.quantity }} × {{ line.unit_price_kopecks | money }}</div>
     </div>
     <div class="font-semibold">{{ line.line_total_kopecks | money }}</div>
   </div>
@@ -36,19 +36,19 @@
 {% if order.payment_method == 'cash' and order.status == 'PENDING_PAYMENT' %}
 <div class="mt-6 grid gap-6 lg:grid-cols-2">
   <form method="post" action="/admin/orders/{{ order.id }}/confirm-payment" class="card space-y-3 p-5">
-    <h2 class="font-semibold">Деньги получены</h2>
-    <p class="text-sm text-slate-500">Нажмите после передачи товара и получения оплаты. Заказ станет оплаченным, клиент получит письмо.</p>
+    <h2 class="font-medium">Деньги получены</h2>
+    <p class="text-sm text-slate-500 dark:text-slate-300">Нажмите после передачи товара и получения оплаты. Заказ станет оплаченным, клиент получит письмо.</p>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button class="btn-primary" type="submit">Подтвердить оплату</button>
   </form>
   <form method="post" action="/admin/orders/{{ order.id }}/extend" class="card space-y-3 p-5">
-    <h2 class="font-semibold">Продлить срок</h2>
+    <h2 class="font-medium">Продлить срок</h2>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="flex flex-wrap items-end gap-3">
       <div><label class="label" for="add_days">Добавить дней</label><input id="add_days" name="add_days" type="number" min="1" max="365" class="input w-28" placeholder="3"></div>
       <div><label class="label" for="until">или до даты</label><input id="until" name="until" type="date" class="input"></div>
     </div>
-    <p class="text-xs text-slate-500">Срок нельзя продлить дальше, чем на 30 дней от оформления заказа.</p>
+    <p class="text-xs text-slate-500 dark:text-slate-300">Срок нельзя продлить дальше, чем на 30 дней от оформления заказа.</p>
     <button class="btn-secondary" type="submit">Продлить</button>
   </form>
 </div>

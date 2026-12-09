@@ -1,39 +1,44 @@
 {% extends "base.html" %}
-{% block content %}
-<section class="rounded-2xl bg-slate-900 px-6 py-12 text-white sm:px-12 sm:py-16 dark:bg-slate-800">
-  <div class="max-w-2xl">
-    <h1 class="text-3xl font-bold leading-tight sm:text-4xl">Дизельные форсунки: продажа и ремонт</h1>
-    <p class="mt-4 text-lg text-slate-300">
+{% block hero %}
+<section class="bg-gradient-to-b from-slate-800 to-slate-950 text-white">
+  <div class="mx-auto max-w-[1280px] px-4 py-16 sm:py-24">
+    <div class="max-w-3xl">
+      <h1 class="text-4xl font-medium leading-[1.05] tracking-[-0.02em] sm:text-6xl lg:text-[80px]">Дизельные форсунки: продажа и ремонт</h1>
+      <p class="mt-6 text-lg text-slate-300">
       Новые и восстановленные форсунки Bosch, Denso, Delphi и Siemens для Common Rail и насос-форсунок.
       Собственный стенд для диагностики и ремонта форсунок и ТНВД.
     </p>
-    <div class="mt-8 flex flex-wrap gap-3">
-      <a href="/shop" class="btn-primary px-6 py-3 text-base">Перейти в магазин</a>
-      <a href="/repair" class="btn border border-slate-500 px-6 py-3 text-base text-white hover:bg-slate-700">Заказать ремонт</a>
+      <div class="mt-10 flex flex-wrap gap-3">
+        <a href="/shop" class="btn-primary">Перейти в магазин</a>
+        <a href="/repair" class="btn-secondary">Заказать ремонт</a>
+      </div>
     </div>
   </div>
 </section>
+{% endblock %}
 
-<section class="mt-10 grid gap-4 sm:grid-cols-3" aria-label="Преимущества">
+{% block content %}
+
+<section class="grid gap-4 sm:grid-cols-3" aria-label="Преимущества">
   <div class="card p-5">
-    <div class="text-lg font-semibold">Подбор по артикулу</div>
-    <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Поиск работает с любыми пробелами и дефисами в номере, а также по названию двигателя.</p>
+    <div class="text-lg font-bold">Подбор по артикулу</div>
+    <p class="mt-1 text-sm text-slate-300">Поиск работает с любыми пробелами и дефисами в номере, а также по названию двигателя.</p>
   </div>
   <div class="card p-5">
-    <div class="text-lg font-semibold">Проверка на стенде</div>
-    <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Каждая восстановленная форсунка проходит испытания по производительности и герметичности.</p>
+    <div class="text-lg font-bold">Проверка на стенде</div>
+    <p class="mt-1 text-sm text-slate-300">Каждая восстановленная форсунка проходит испытания по производительности и герметичности.</p>
   </div>
   <div class="card p-5">
-    <div class="text-lg font-semibold">Честный остаток</div>
-    <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Товар резервируется при оформлении заказа, поэтому вы не купите то, чего уже нет на складе.</p>
+    <div class="text-lg font-bold">Честный остаток</div>
+    <p class="mt-1 text-sm text-slate-300">Товар резервируется при оформлении заказа, поэтому вы не купите то, чего уже нет на складе.</p>
   </div>
 </section>
 
 {% if featured %}
-<section class="mt-12">
-  <div class="mb-4 flex items-end justify-between">
-    <h2 class="text-2xl font-bold">Новинки каталога</h2>
-    <a href="/shop" class="text-sm font-medium text-brand-600 hover:underline">Весь каталог</a>
+<section class="mt-16">
+  <div class="mb-6 flex items-end justify-between">
+    <h2 class="text-2xl font-medium tracking-tight">Новинки каталога</h2>
+    <a href="/shop" class="text-sm font-medium text-brand-300 hover:underline">Весь каталог</a>
   </div>
   <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
     {% for i in featured %}{% include "shop/_card.html" %}{% endfor %}
@@ -41,11 +46,16 @@
 </section>
 {% endif %}
 
-<section class="card mt-12 flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
-  <div>
-    <h2 class="text-xl font-bold">Форсунка не работает?</h2>
-    <p class="mt-1 text-slate-600 dark:text-slate-400">Опишите проблему, и мастер свяжется с вами, чтобы согласовать диагностику и цену.</p>
+{% endblock %}
+
+{% block after_content %}
+<section class="bg-brand-600 text-white" aria-label="Заявка на ремонт">
+  <div class="mx-auto flex max-w-[1280px] flex-col items-start gap-6 px-4 py-16 sm:flex-row sm:items-center sm:justify-between sm:py-24">
+    <div>
+      <h2 class="text-3xl font-medium tracking-tight sm:text-4xl">Форсунка не работает?</h2>
+      <p class="mt-3 max-w-xl text-lg text-white">Опишите проблему, и мастер свяжется с вами, чтобы согласовать диагностику и цену.</p>
+    </div>
+    <a href="/repair" class="btn shrink-0 bg-white text-slate-900 hover:bg-slate-100">Оставить заявку</a>
   </div>
-  <a href="/repair" class="btn-primary shrink-0">Оставить заявку</a>
 </section>
 {% endblock %}

@@ -74,3 +74,26 @@ async def test_change_in_admin_resets_catalog_cache(
     assert await cache.version() == before + 1
     names = [m["name"] for m in (await client.get("/catalog/manufacturers")).json()]
     assert "Cummins" in names
+
+
+async def test_admin_pages_have_favicon_and_logo(
+    client: httpx.AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    login_page = (await client.get("/admin/login")).text
+    assert "/brand/favicon-32x32.png" in login_page
+    assert (await admin_login(client, "admin@example.com")).status_code in (302, 303)
+    home = (await client.get("/admin/")).text  # логотип стоит в боковой панели после входа
+    assert "/brand/logo-256.png" in home
+    assert "/brand/favicon-32x32.png" in home
+
+
+async def test_brand_files_are_served_by_the_api(client: httpx.AsyncClient) -> None:
+    icon_types = {"image/x-icon", "image/vnd.microsoft.icon"}  # название типа зависит от системы
+    for path, kinds in (
+        ("/brand/logo-256.png", {"image/png"}),
+        ("/brand/favicon-32x32.png", {"image/png"}),
+        ("/brand/favicon.ico", icon_types),
+    ):
+        response = await client.get(path)
+        assert response.status_code == 200, path
+        assert response.headers["content-type"] in kinds, path

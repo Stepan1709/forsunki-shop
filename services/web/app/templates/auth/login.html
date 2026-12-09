@@ -2,7 +2,7 @@
 {% block title %}Вход: {{ shop.shop_name }}{% endblock %}
 {% block content %}
 <div class="mx-auto max-w-md">
-  <h1 class="text-2xl font-bold">Вход</h1>
+  <h1 class="text-2xl font-medium tracking-tight">Вход</h1>
   <form method="post" action="/login" class="card mt-4 space-y-4 p-5">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="next" value="{{ next }}">
@@ -17,6 +17,6 @@
     </div>
     <button class="btn-primary w-full" type="submit">Войти</button>
   </form>
-  <p class="mt-4 text-center text-sm text-slate-500">Нет аккаунта? <a class="text-brand-600 underline" href="/register">Зарегистрируйтесь</a></p>
+  <p class="mt-4 text-center text-sm text-slate-500 dark:text-slate-300">Нет аккаунта? <a class="text-brand-700 underline dark:text-brand-300" href="/register">Зарегистрируйтесь</a></p>
 </div>
 {% endblock %}

@@ -2,24 +2,38 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  /* Сайт тёмный всегда: встроенные элементы браузера (прокрутка, список выбора) тоже рисуются тёмными. */
+  html { color-scheme: dark; }
+  /* Базовые стили Tailwind красят подсказку в полях ввода своим серым цветом: заменяем на серый из палитры. */
+  input::placeholder, textarea::placeholder { @apply text-slate-400; }
+  /* Галочки и переключатели в цвет бренда, а не в системный синий. */
+  input[type="checkbox"], input[type="radio"] { accent-color: #dc2c00; }
+  h1, h2 { @apply font-medium; }
+}
+
 @layer components {
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:opacity-50; }
+  /* Кнопки: резкие углы, заглавные буквы с разрядкой, высота около 48 px (небольшие кнопки задают свои отступы). */
+  .btn { @apply inline-flex items-center justify-center gap-2 px-8 py-3.5 text-sm font-bold uppercase tracking-[0.1em] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:opacity-50; }
   .btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
-  .btn-secondary { @apply btn border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700; }
-  .btn-danger { @apply btn border border-red-300 bg-white text-red-700 hover:bg-red-50 dark:border-red-800 dark:bg-slate-800 dark:text-red-400 dark:hover:bg-slate-700; }
-  .input { @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100; }
-  .label { @apply mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300; }
-  .card { @apply rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800; }
-  .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium; }
-  .field-error { @apply mt-1 text-sm text-red-600 dark:text-red-400; }
+  .btn-secondary { @apply btn border border-slate-400 bg-transparent text-white hover:border-white hover:bg-slate-800; }
+  .btn-danger { @apply btn border border-brand-400 bg-transparent text-brand-300 hover:bg-brand-950; }
+  /* Поля ввода: единственные скруглённые элементы, тёмный фон глубже карточки, тонкая рамка, оранжевая при фокусе. */
+  .input { @apply block w-full rounded-input border border-slate-600 bg-slate-900 px-3 py-3 text-sm text-white placeholder-slate-400 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500; }
+  /* Подписи полей: мелкие заглавные. */
+  .label { @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-300; }
+  /* Карточки: графитовая плашка на тёмном фоне, тонкая линия вместо тени. */
+  .card { @apply border border-slate-700 bg-slate-800; }
+  .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em]; }
+  .field-error { @apply mt-1 text-sm text-brand-300; }
   .htmx-request .spinner { @apply inline-block; }
   .spinner { @apply hidden h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent; }
   /* Частые вопросы (страница «О нас»): раскрывающийся список на <details>, ответ плавно выезжает. */
   .faq summary { @apply flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3 font-medium; }
   .faq summary::-webkit-details-marker { display: none; }
-  .faq summary::after { content: "+"; @apply text-xl font-normal text-brand-600; }
+  .faq summary::after { content: "+"; @apply text-xl font-normal text-brand-700 dark:text-brand-400; }
   .faq[open] summary::after { content: "\2212"; }
-  .faq-answer { @apply px-4 pb-4 text-slate-700 dark:text-slate-300; animation: faq-slide 0.22s ease-out; }
+  .faq-answer { @apply px-4 pb-4 text-slate-300; animation: faq-slide 0.22s ease-out; }
 }
 
 @keyframes faq-slide {

@@ -26,6 +26,7 @@ from app.routes import (
     admin_orders,
     admin_stats,
     auth,
+    brand,
     cart,
     garage,
     orders,
@@ -85,6 +86,7 @@ def create_app(
 
     app.mount("/static", StaticFiles(directory=STATIC, check_dir=False), name="static")
     app.include_router(pages.health_router)
+    app.include_router(brand.router)
     # Метрики забирает Prometheus внутри сети; наружу (nginx) путь не публикуется.
     app.add_route("/metrics", metrics_endpoint, include_in_schema=False)
     # CSRF-защита на всех страницах с формами; безопасные методы (GET) она пропускает.
