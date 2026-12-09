@@ -311,7 +311,7 @@ services:
 
   # Одноразовая настройка: политика ILM, шаблон индекса, data view и дашборд Kibana.
   logging_setup:
-    image: curlimages/curl:8.11.1
+    image: curlimages/curl:8.23.0
     profiles: [logging]
     restart: "no"
     entrypoint: ["sh", "/config/kibana/setup.sh"]
