@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Настройки сайта: {{ shop.shop_name }}{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-medium tracking-tight">Настройки сайта</h1>
+<p class="mt-1 max-w-3xl text-sm text-slate-300">Переключатели действуют сразу. Если выключить оба способа оплаты, оформление заказов закроется: каталог, корзина и заявки на ремонт и товар продолжат работать. Уже оформленные онлайн-заказы можно оплатить и после отключения.</p>
+<p class="mt-2"><a href="/admin/extensions" class="text-sm text-brand-300 hover:underline">← Расширение</a></p>
+
+<div class="mt-6 grid gap-4 sm:grid-cols-2">
+  {% for s in items %}
+  <section class="card p-5" aria-labelledby="s-{{ s.key }}">
+    <div class="flex items-start justify-between gap-3">
+      <h2 id="s-{{ s.key }}" class="font-medium">{{ s.title }}</h2>
+      <span class="badge {{ 'bg-tone-5' if s.value else 'bg-tone-1' }} text-slate-900" data-state="{{ 'on' if s.value else 'off' }}">{{ 'Включено' if s.value else 'Выключено' }}</span>
+    </div>
+    <p class="mt-2 text-sm text-slate-300">{{ s.description }}</p>
+    <form method="post" action="/admin/extensions/settings/{{ s.key }}" class="mt-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="value" value="{{ 'off' if s.value else 'on' }}">
+      <button class="{{ 'btn-secondary' if s.value else 'btn-primary' }}" type="submit">{{ 'Выключить' if s.value else 'Включить' }}</button>
+    </form>
+    <p class="mt-3 text-xs text-slate-300">{% if s.updated_at %}Изменено {{ s.updated_at | dt }}{% if s.updated_by_email %}, {{ s.updated_by_email }}{% endif %}{% else %}Значение по умолчанию, ещё не менялось{% endif %}</p>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
