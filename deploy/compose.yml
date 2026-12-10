@@ -512,6 +512,8 @@ services:
     stop_grace_period: 30s
     environment:
       ENV: ${ENV:-dev}
+      # Публичный адрес сайта: из него строятся абсолютные ссылки в превью (Open Graph), см. web/app/templating.py.
+      SITE_URL: ${SITE_URL:-http://localhost:8000}
       API_URL: http://api:8000
       REDIS_HOST: redis
       OTEL_ENDPOINT: ${OTEL_ENDPOINT:-}

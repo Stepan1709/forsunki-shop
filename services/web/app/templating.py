@@ -77,6 +77,36 @@ templates.env.globals.update(
 )
 
 
+# Картинки превью ссылки в мессенджерах и соцсетях (см. scripts/make_og_images.py). Большое окно: баннер 1,91:1,
+# маленькое: квадрат. Выбор по адресу страницы: `?preview=small`; для мессенджера это другая ссылка со своим кешем превью.
+OG_WIDE = ("/static/brand/og-image.png", 1200, 630)
+OG_SQUARE = ("/static/brand/og-image-square.png", 600, 600)
+
+
+def open_graph(request: Request, settings: Settings, context: dict[str, Any]) -> dict[str, Any]:
+    """Мета-теги превью ссылки. Страница может переопределить `og_title`, `og_description`, `og_image`, `og_type`
+    (например, карточка товара подставляет фото товара); остальное берётся из шаблона и логотипа."""
+    site = settings.site_url.rstrip("/")
+    small = request.query_params.get("preview") == "small"
+    url = site + request.url.path + ("?preview=small" if small else "")
+    custom_image = context.get("og_image")
+    if custom_image:
+        image, width, height = str(custom_image), None, None  # размеры чужой картинки неизвестны
+    else:
+        path, width, height = OG_SQUARE if small else OG_WIDE
+        image = site + path
+    return {
+        "type": context.get("og_type", "website"),
+        "title": context.get("og_title"),  # пусто: берётся заголовок страницы из шаблона
+        "description": context.get("og_description"),
+        "url": url,
+        "image": image,
+        "width": width,
+        "height": height,
+        "twitter_card": "summary_large_image" if (width == 1200) else "summary",
+    }
+
+
 def render(
     request: Request, name: str, context: dict[str, Any] | None = None, status_code: int = 200
 ) -> HTMLResponse:
@@ -92,4 +122,5 @@ def render(
         "shop": settings,
         **(context or {}),
     }
+    full["og"] = open_graph(request, settings, full)
     return templates.TemplateResponse(request, name, full, status_code=status_code)
