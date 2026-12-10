@@ -40,8 +40,8 @@ def setup_tracing(settings: Settings) -> bool:
         )
     )
     trace.set_tracer_provider(provider)
-    HTTPXClientInstrumentor().instrument()
-    RedisInstrumentor().instrument()
+    HTTPXClientInstrumentor().instrument()  # type: ignore[no-untyped-call]  # у библиотеки нет аннотаций
+    RedisInstrumentor().instrument()  # type: ignore[no-untyped-call]  # у библиотеки нет аннотаций
     _provider = provider
     log.info("tracing_enabled", endpoint=settings.otel_endpoint)
     return True
