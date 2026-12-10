@@ -3,9 +3,12 @@ SHELL := /bin/bash
 COMPOSE := docker compose --env-file .env -f deploy/compose.yml -f deploy/compose.dev.yml
 SERVICES := api web payment_stub
 SECRETS := postgres_password redis_password rabbitmq_password jwt_secret s3_access_key s3_secret_key payment_api_key payment_webhook_secret grafana_admin_password
+# Ключи S3 для логов и резервных копий: у локального RustFS один ключ, поэтому по умолчанию это копии s3_*.
+# Во внешнем S3 это отдельные сервисные аккаунты, файлы подменяются настоящими ключами (см. deploy/env.prod.example).
+S3_COPIES := logs_s3_access_key:s3_access_key logs_s3_secret_key:s3_secret_key backup_s3_access_key:s3_access_key backup_s3_secret_key:s3_secret_key
 
 .DEFAULT_GOAL := help
-.PHONY: help env secrets up up-full down logs migrate test e2e check-compose lint fmt create-admin create-master seed e2e-prepare bench chaos load tls prod-secrets prod-build prod-up prod-local prod-down prod-seed prod-e2e backup backup-verify
+.PHONY: help env secrets up up-full down logs migrate test e2e check-compose lint fmt create-admin create-master seed e2e-prepare bench chaos load tls prod-secrets prod-build prod-up prod-up-full prod-local prod-down prod-seed prod-e2e backup backup-verify
 
 help: ## Список команд
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -23,6 +26,7 @@ secrets: ## Сгенерировать dev-секреты в deploy/secrets/dev 
 	    echo "создан $$f"; \
 	  fi; \
 	done
+	@for pair in $(S3_COPIES); do 	  n=$${pair%%:*}; src=$${pair##*:}; f=deploy/secrets/dev/$$n; 	  if [ ! -f $$f ]; then cp deploy/secrets/dev/$$src $$f; chmod 644 $$f; echo "создан $$f (копия $$src)"; fi; 	done
 	@test -f deploy/secrets/dev/smtp_password || { : > deploy/secrets/dev/smtp_password; chmod 644 deploy/secrets/dev/smtp_password; echo "создан пустой deploy/secrets/dev/smtp_password (без входа в SMTP; настоящий пароль впишите сами)"; }
 	# 644, а не 600: процессы в контейнерах (postgres, rabbitmq) работают не от владельца файла.
 	# В prod права настраиваются на сервере, файлы лежат вне репозитория.
@@ -108,6 +112,7 @@ prod-secrets: ## Секреты prod (deploy/secrets/prod) и пароль Kiban
 	  f=deploy/secrets/prod/$$n; \
 	  if [ ! -f $$f ]; then openssl rand -base64 33 | tr -d '/+=\n' > $$f; chmod 644 $$f; echo "создан $$f"; fi; \
 	done
+	@for pair in $(S3_COPIES); do 	  n=$${pair%%:*}; src=$${pair##*:}; f=deploy/secrets/prod/$$n; 	  if [ ! -f $$f ]; then cp deploy/secrets/prod/$$src $$f; chmod 644 $$f; echo "создан $$f (копия $$src)"; fi; 	done
 	@test -f deploy/secrets/prod/smtp_password || { : > deploy/secrets/prod/smtp_password; chmod 644 deploy/secrets/prod/smtp_password; echo "создан пустой deploy/secrets/prod/smtp_password: впишите пароль SMTP-аккаунта"; }
 	@if [ ! -f deploy/secrets/prod/kibana_htpasswd ]; then \
 	  pw=$$(openssl rand -base64 18 | tr -d '/+=\n'); \
@@ -120,9 +125,34 @@ prod-build: ## Собрать образы под именами GHCR с тег�
 	docker build -f services/web/Dockerfile -t ghcr.io/$(GHCR_OWNER)/forsunki-web:$(PROD_TAG) .
 	docker build -f services/payment_stub/Dockerfile -t ghcr.io/$(GHCR_OWNER)/forsunki-payment-stub:$(PROD_TAG) .
 
-prod-up: ## Поднять prod из уже собранных или скачанных образов (без сборки)
-	$(PROD) --profile mailsink up -d --wait
+# Два варианта запуска и два варианта хранилища (подробно в README, раздел про VPS):
+#   make prod-up          вариант A: ядро + Prometheus и Grafana, логи только в S3 (ВМ 2 vCPU / 4 ГБ)
+#   make prod-up-full     вариант B: то же + Elasticsearch и Kibana (ВМ 4 vCPU / 8 ГБ)
+#   S3=external (по умолчанию) внешнее S3 (адрес и ключи в .env и deploy/secrets/prod), S3=local контейнер RustFS на этой машине
+#   MONITORING=0 и LOGS=0 отключают Prometheus с Grafana и сборщик логов (проверка на одной машине и CI)
+# prod-up включает mailsink: письма не уходят наружу (на сервере вместо него настоящий SMTP, см. env.prod.example).
+S3 ?= external
+MONITORING ?= 1
+LOGS ?= 1
+PROFILE_MONITORING_1 = --profile monitoring
+PROFILE_LOGS_1 = $(STACK_PROFILES_$(STACK))
+STACK_PROFILES_standard := --profile logs
+STACK_PROFILES_full := --profile logging
+STORAGE_PROFILES_external :=
+STORAGE_PROFILES_local := --profile localstorage
+FLUENT_CONF_standard := fluent-bit.conf
+FLUENT_CONF_full := fluent-bit-elk.conf
+BACKUP ?= $(if $(filter external,$(S3)),1,0)
+PROFILE_BACKUP_1 = --profile backup
+prod-up: STACK := standard
+prod-up-full: STACK := full
+prod-up prod-up-full: ## Поднять prod из уже собранных или скачанных образов (без сборки); вариант: prod-up или prod-up-full, хранилище: S3=external|local
+	FLUENT_BIT_CONF=$(FLUENT_CONF_$(STACK)) $(PROD) --profile mailsink $(PROFILE_MONITORING_$(MONITORING)) $(PROFILE_LOGS_$(LOGS)) $(PROFILE_BACKUP_$(BACKUP)) $(STORAGE_PROFILES_$(S3)) up -d --wait
 
+# Проверка prod на этой машине: хранилище всегда локальное (внешнего S3 тут нет).
+prod-local: S3 := local
+prod-local: MONITORING := 0
+prod-local: LOGS := 0
 prod-local: env prod-secrets tls prod-build prod-up ## Собрать образы и поднять prod на этой машине: https://localhost (dev-стек можно не останавливать)
 
 prod-seed: ## Заполнить каталог prod-стека демо-данными: make prod-seed COUNT=500
@@ -133,7 +163,7 @@ prod-e2e: ## Сквозной сценарий через nginx и HTTPS на pr
 	cd services/api && WEB_URL=https://localhost E2E_VERIFY_TLS=0 uv run python ../../scripts/e2e_web.py
 
 prod-down: ## Остановить prod, поднятый командой prod-local
-	$(PROD) --profile mailsink --profile logging --profile monitoring --profile tracing --profile backup down
+	$(PROD) --profile mailsink --profile logs --profile logging --profile localstorage --profile monitoring --profile tracing --profile backup down
 
 backup: ## Разовая резервная копия Postgres в S3 (работает на dev-стеке)
 	$(COMPOSE) --profile backup run --rm --build backup python3 /app/backup.py --once

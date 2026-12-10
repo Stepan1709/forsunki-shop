@@ -52,6 +52,10 @@ COMMANDS = [
             "-f",
             "deploy/compose.prod.yml",
             "--profile",
+            "logs",
+            "--profile",
+            "localstorage",
+            "--profile",
             "logging",
             "--profile",
             "monitoring",
@@ -70,8 +74,60 @@ COMMANDS = [
 LABEL = "com.docker.compose.service"
 
 
-def main() -> int:
+def services_for(*profiles: str) -> set[str]:
+    """Сервисы prod при данных профилях (как их включают `make prod-up` и deploy.sh)."""
+    command = [
+        "docker",
+        "compose",
+        "--env-file",
+        ".env",
+        "-f",
+        "deploy/compose.yml",
+        "-f",
+        "deploy/compose.prod.yml",
+        *[arg for profile in profiles for arg in ("--profile", profile)],
+        "config",
+        "--services",
+    ]
+    env = {**os.environ, "TAG": "check", "SECRETS_DIR": "./secrets/prod"}
+    return set(
+        subprocess.run(command, check=True, capture_output=True, text=True, env=env).stdout.split()
+    )
+
+
+def check_variants() -> list[str]:
+    """Варианты запуска: A без Elasticsearch и Kibana, B с ними; локальный S3 только по профилю localstorage."""
     problems: list[str] = []
+    standard = services_for("monitoring", "logs", "backup")
+    full = services_for("monitoring", "logging", "backup")
+    local = services_for("localstorage")
+    for name, services in (("A (standard)", standard), ("B (full)", full)):
+        for need in (
+            "api",
+            "worker",
+            "web",
+            "nginx",
+            "fluent-bit",
+            "prometheus",
+            "grafana",
+            "backup",
+        ):
+            if need not in services:
+                problems.append(f"вариант {name}: нет сервиса {need}")
+        if "s3" in services:
+            problems.append(f"вариант {name}: локальный s3 запущен без профиля localstorage")
+    for heavy in ("elasticsearch", "kibana"):
+        if heavy in standard:
+            problems.append(f"вариант A: {heavy} не должен запускаться")
+        if heavy not in full:
+            problems.append(f"вариант B: нет {heavy}")
+    if "s3" not in local:
+        problems.append("профиль localstorage не включает s3")
+    return problems
+
+
+def main() -> int:
+    problems: list[str] = check_variants()
     total = 0
     for extra_env, command in COMMANDS:
         env = {**os.environ, **extra_env}

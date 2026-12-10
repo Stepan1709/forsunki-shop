@@ -112,7 +112,11 @@ async def _create_storage(stack: AsyncExitStack, settings: Settings) -> ImageSto
         session.client("s3", endpoint_url=settings.s3_public_endpoint_url, **common)
     )
     storage = ImageStorage(
-        client, signing_client, settings.s3_bucket, settings.image_url_ttl_seconds
+        client,
+        signing_client,
+        settings.s3_bucket,
+        settings.image_url_ttl_seconds,
+        public_base_url=settings.s3_public_endpoint_url if settings.s3_public_read else None,
     )
     if settings.s3_create_bucket:
         await storage.ensure_bucket()

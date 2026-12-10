@@ -48,6 +48,17 @@ secrets:
     file: ${SECRETS_DIR:-./secrets/dev}/s3_access_key
   s3_secret_key:
     file: ${SECRETS_DIR:-./secrets/dev}/s3_secret_key
+  # Ключи S3 раздельные по назначению: картинки (s3_*), логи (logs_s3_*), резервные копии (backup_s3_*). У внешнего S3
+  # это три сервисных аккаунта с правами только на свой бакет; у локального RustFS один ключ, поэтому `make secrets`
+  # создаёт logs_s3_* и backup_s3_* копиями s3_*.
+  logs_s3_access_key:
+    file: ${SECRETS_DIR:-./secrets/dev}/logs_s3_access_key
+  logs_s3_secret_key:
+    file: ${SECRETS_DIR:-./secrets/dev}/logs_s3_secret_key
+  backup_s3_access_key:
+    file: ${SECRETS_DIR:-./secrets/dev}/backup_s3_access_key
+  backup_s3_secret_key:
+    file: ${SECRETS_DIR:-./secrets/dev}/backup_s3_secret_key
   payment_api_key:
     file: ${SECRETS_DIR:-./secrets/dev}/payment_api_key
   payment_webhook_secret:
@@ -339,14 +350,19 @@ services:
       PGUSER: ${POSTGRES_USER:-forsunki}
       PGDATABASE: ${POSTGRES_DB:-forsunki}
       S3_ENDPOINT_URL: ${BACKUP_S3_ENDPOINT_URL:-http://s3:9000}
+      S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
       BACKUP_BUCKET: ${BACKUP_BUCKET:-forsunki-backups}
       BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
-    secrets: [postgres_password, s3_access_key, s3_secret_key]
+    secrets: [postgres_password, backup_s3_access_key, backup_s3_secret_key]
     depends_on:
+      # Схема БД должна существовать: на свежем сервере копия сразу после старта иначе падала бы на пустой базе.
+      migrate: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
-      s3: {condition: service_healthy}
-    networks: [data]
+      # Локального S3 может не быть (внешнее хранилище): тогда зависимость пропускается.
+      s3: {condition: service_healthy, required: false}
+    # backend нужен для выхода наружу: сеть data внутренняя, а внешний S3 лежит в интернете.
+    networks: [data, backend]
     read_only: true
     tmpfs: [/tmp]
     deploy:
@@ -356,42 +372,46 @@ services:
 
   # Сборщик логов. Читает файлы Docker только для чтения; запускается от root, потому что файлы логов принадлежат root.
   # Ключи S3 лежат в файлах секретов, а Fluent Bit читает их из переменных окружения: экспортируем перед запуском.
+  # Профили: `logs` (только S3, вариант A) и `logging` (S3 и Elasticsearch, вариант B). Какие выводы включены, решает
+  # точка входа FLUENT_BIT_CONF (fluent-bit.conf или fluent-bit-elk.conf).
   fluent-bit:
     image: fluent/fluent-bit:3.2.2-debug
-    profiles: [logging]
+    profiles: [logs, logging]
     restart: unless-stopped
     user: "0:0"
     entrypoint:
       - sh
       - -c
       - |
-        export AWS_ACCESS_KEY_ID="$$(cat /run/secrets/s3_access_key)"
-        export AWS_SECRET_ACCESS_KEY="$$(cat /run/secrets/s3_secret_key)"
+        export AWS_ACCESS_KEY_ID="$$(cat /run/secrets/logs_s3_access_key)"
+        export AWS_SECRET_ACCESS_KEY="$$(cat /run/secrets/logs_s3_secret_key)"
         # Только для Docker Desktop (см. compose.dev.yml): путь с логами делается ссылкой на каталог виртуальной машины.
         if [ -n "$$LOGS_LINK_TARGET" ]; then
           mkdir -p /var/lib/docker
           ln -s "$$LOGS_LINK_TARGET" /var/lib/docker/containers
         fi
-        exec /fluent-bit/bin/fluent-bit -c /fluent-bit/etc/fluent-bit.conf
+        exec /fluent-bit/bin/fluent-bit -c "/fluent-bit/etc/$${FLUENT_BIT_CONF}"
     environment:
+      FLUENT_BIT_CONF: ${FLUENT_BIT_CONF:-fluent-bit-elk.conf}
       ELASTICSEARCH_HOST: elasticsearch
       DOCKER_LOGS_GLOB: /var/lib/docker/containers/*/*-json.log
       TAIL_INOTIFY: "true"
       LOGS_S3_BUCKET: ${LOGS_S3_BUCKET:-forsunki-logs}
       LOGS_S3_REGION: ${LOGS_S3_REGION:-us-east-1}
       LOGS_S3_ENDPOINT: ${LOGS_S3_ENDPOINT:-http://s3:9000}
-    secrets: [s3_access_key, s3_secret_key]
+    secrets: [logs_s3_access_key, logs_s3_secret_key]
     volumes:
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - ./fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
-      - ./fluent-bit/parsers.conf:/fluent-bit/etc/parsers.conf:ro
+      - ./fluent-bit:/fluent-bit/etc:ro
       - fluent_bit_data:/var/lib/fluent-bit
     depends_on:
-      elasticsearch: {condition: service_healthy}
+      # В варианте A (профиль logs) Elasticsearch нет, и ждать его не нужно.
+      elasticsearch: {condition: service_healthy, required: false}
       # Сборщик стартует после настройки шаблона индекса: иначе первые записи создали бы индекс с неверными типами полей.
       # Заодно Compose понимает, что одноразовый logging_setup должен завершиться, и не считает его выход ошибкой.
-      logging_setup: {condition: service_completed_successfully}
-    networks: [data]
+      logging_setup: {condition: service_completed_successfully, required: false}
+    # backend нужен для выхода в интернет (внешний S3); сеть data внутренняя.
+    networks: [data, backend]
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:2020/api/v1/health || exit 1"]
       interval: 15s
