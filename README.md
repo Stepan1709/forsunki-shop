@@ -445,8 +445,20 @@ make prod-down
 **Выкатка и откат** на сервере (`deploy/deploy.sh`): `./deploy.sh up v1.2.0` скачивает образы тега и перезапускает сервисы с ожиданием здоровья; если они не стали здоровыми,
 скрипт сам возвращает предыдущий тег. `./deploy.sh rollback` откатывает на предыдущий тег одной командой. Откат кода не откатывает схему БД, поэтому миграции делаются обратно совместимыми.
 
-**Домен и Let's Encrypt.** Сертификат nginx читает из каталога `deploy/tls` (`fullchain.pem`, `privkey.pem`). С доменом достаточно положить туда сертификат certbot (проверка домена
-обслуживается путём `/.well-known/acme-challenge/` на порту 80) и задать `SITE_URL=https://ваш-домен`: конфигурацию nginx менять не нужно.
+**Домен и Let's Encrypt.** Сертификат nginx читает из `deploy/tls` (`fullchain.pem`, `privkey.pem`). Выпускает и продлевает его `deploy/tls-letsencrypt.sh` (certbot в контейнере,
+проверка домена по HTTP через каталог `certbot-www`, порт 80 должен быть открыт):
+
+```bash
+cd /opt/forsunki/deploy
+./tls-letsencrypt.sh issue ваш-домен --staging   # проба на тестовом сервере Let's Encrypt (без лимитов, браузер ему не доверяет)
+./tls-letsencrypt.sh issue ваш-домен             # настоящий сертификат (повторный issue заменяет прежний, в том числе тестовый)
+./tls-letsencrypt.sh status                      # чей сертификат сейчас читает nginx и до какого числа
+```
+
+После выпуска файлы копируются в `tls/`, а nginx перезагружается без остановки. Продление запускает cron раз в сутки (`/etc/cron.d/forsunki-certbot`:
+`17 3 * * * deploy cd /opt/forsunki/deploy && ./tls-letsencrypt.sh renew >> /opt/forsunki/certbot-renew.log`); certbot продлевает, когда до конца срока меньше 30 дней.
+Данные certbot (`certbot-conf`, `certbot-www`) и `tls/` выкатка не затирает. После выпуска задайте `SITE_URL=https://ваш-домен` в `deploy/.env` и перезапустите (`./deploy.sh up <тег>`).
+Пока домена нет, подходит бесплатное имя вида `153-51-183-220.sslip.io` (IP через дефисы): на него выдаётся настоящий сертификат.
 
 **Резервные копии Postgres.** Профиль `backup` (контейнер с `pg_dump`): копия в формате `-Fc` и JSON с версией миграций и числом строк в S3-бакет `forsunki-backups`, раз в сутки, хранение 14 дней
 (`BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP_DAYS`). `make backup` делает разовую копию, `make backup-verify` восстанавливает последнюю во временную БД и сверяет версию миграций и число строк.

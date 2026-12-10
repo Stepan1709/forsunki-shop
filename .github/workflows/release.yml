@@ -154,9 +154,9 @@ jobs:
         env:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:${{ secrets.DEPLOY_PATH }}/deploy/
         run: |
-          # secrets, tls, .env (настройки сервера) и файл состояния живут на сервере и не затираются.
+          # secrets, tls, certbot-* (сертификаты), .env (настройки сервера) и файл состояния живут на сервере и не затираются.
           rsync -az --delete \
-            --exclude secrets --exclude tls --exclude .deploy-state --exclude .env \
+            --exclude secrets --exclude tls --exclude .deploy-state --exclude .env --exclude certbot-conf --exclude certbot-www \
             -e "ssh -i ~/.ssh/deploy_key" deploy/ "$TARGET"
       - name: Выкатить тег
         if: steps.gate.outputs.enabled == 'true' && (github.event_name != 'workflow_dispatch' || inputs.action == 'deploy')
