@@ -191,7 +191,7 @@ jobs:
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           make env prod-secrets tls
-          make prod-up GHCR_OWNER="${owner}"
+          make prod-up S3=local MONITORING=0 LOGS=0 GHCR_OWNER="${owner}"
       - run: make prod-seed COUNT=300 GHCR_OWNER="${GITHUB_REPOSITORY_OWNER,,}"
       - run: make prod-e2e GHCR_OWNER="${GITHUB_REPOSITORY_OWNER,,}"
       - name: Логи при падении

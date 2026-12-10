@@ -115,13 +115,13 @@ class CatalogService:
 
     async def _with_image_url(self, data: dict[str, Any]) -> dict[str, Any]:
         key = data.get("image_key")
-        url = await self._storage.presigned_url(key) if key else None
+        url = await self._storage.image_url(key) if key else None
         result = {**data, "image_url": url}
         if "analogs" in data:
             result["analogs"] = [await self._with_image_url(a) for a in data["analogs"]]
         if "images" in data:
             result["images"] = [
-                {"id": i["id"], "url": await self._storage.presigned_url(i["key"])}
+                {"id": i["id"], "url": await self._storage.image_url(i["key"])}
                 for i in data["images"]
             ]
         return result

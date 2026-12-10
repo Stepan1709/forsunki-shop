@@ -362,3 +362,22 @@ async def test_card_and_list_caches_are_reset_after_every_change(
     await client.delete(f"{url}/images/{added['images'][0]['id']}", headers=admin_headers)
     assert (await client.get(url)).json()["image_url"] is None
     assert await main_url_in_list() is None
+
+
+async def test_public_read_mode_returns_stable_unsigned_urls(
+    app: FastAPI, client: httpx.AsyncClient, admin_headers: dict[str, str], catalog: dict[str, int]
+) -> None:
+    """При публичном бакете ссылка это `<публичный адрес>/<бакет>/<ключ>` без подписи и одна и та же при каждом чтении."""
+    storage = app.state.resources.storage
+    storage._public_base_url = "https://storage.example.test"
+    try:
+        injector_id = catalog["bosch_new"]
+        added = await add_image(client, injector_id, headers=admin_headers)
+        assert added.status_code == 201
+        first = (await client.get(f"/catalog/injectors/{injector_id}")).json()["image_url"]
+        second = (await client.get(f"/catalog/injectors/{injector_id}")).json()["image_url"]
+    finally:
+        storage._public_base_url = None
+    assert first == second
+    assert first.startswith("https://storage.example.test/forsunki-images/")
+    assert "?" not in first
