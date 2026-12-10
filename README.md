@@ -457,7 +457,7 @@ cd /opt/forsunki/deploy
 ```
 
 После выпуска файлы копируются в `tls/`, а nginx перезагружается без остановки. Продление запускает cron раз в сутки (`/etc/cron.d/forsunki-certbot`:
-`17 3 * * * deploy cd /opt/forsunki/deploy && ./tls-letsencrypt.sh renew >> /opt/forsunki/certbot-renew.log`); certbot продлевает, когда до конца срока меньше 30 дней.
+`17 3 * * * deploy cd /opt/forsunki/deploy && bash tls-letsencrypt.sh renew >> /opt/forsunki/certbot-renew.log`; запуск через `bash`, чтобы продление не зависело от права на исполнение файла); certbot продлевает, когда до конца срока меньше 30 дней.
 Данные certbot (`certbot-conf`, `certbot-www`) и `tls/` выкатка не затирает. После выпуска задайте `SITE_URL=https://ваш-домен` в `deploy/.env` и перезапустите (`./deploy.sh up <тег>`).
 Пока домена нет, подходит бесплатное имя вида `153-51-183-220.sslip.io` (IP через дефисы): на него выдаётся настоящий сертификат.
 
