@@ -31,6 +31,9 @@ if [ -f .env ]; then
   set +a
 fi
 
+# Каталог проверки домена Let's Encrypt монтируется в nginx: он должен существовать до запуска.
+mkdir -p certbot-www
+
 STACK="${STACK:-standard}"
 S3="${S3:-external}"
 PROFILES=(--profile monitoring)
