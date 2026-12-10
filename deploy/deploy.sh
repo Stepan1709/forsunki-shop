@@ -9,13 +9,47 @@
 # (текущий и предыдущий). Миграции идут одноразовым контейнером перед запуском api: откат кода НЕ откатывает схему БД, поэтому
 # миграции пишутся обратно совместимыми (старый код работает на новой схеме), см. docs/adr.
 #
-# Переменные окружения: SECRETS_DIR (каталог секретов), GHCR_OWNER, SITE_URL; COMPOSE_EXTRA_ARGS (например, --profile logging);
+# Настройки сервера лежат в файле .env рядом со скриптом (образец: env.prod.example); выкатка его не затирает:
+#   STACK=standard|full     standard это вариант A (ядро, Prometheus и Grafana, логи только в S3), full это вариант B
+#                           (то же и Elasticsearch с Kibana); по умолчанию standard
+#   S3=external|local       внешнее S3 (по умолчанию) или контейнер RustFS на этом же сервере
+#   BACKUP=1|0              резервные копии Postgres по расписанию в S3; по умолчанию 1 при S3=external
+#   MAILSINK=1              приёмник писем Mailpit вместо настоящего SMTP (письма не уходят наружу)
+#   SITE_URL, GHCR_OWNER, S3_*, SMTP_* и остальные переменные compose
+# Переменные окружения: SECRETS_DIR (каталог секретов), GHCR_OWNER, SITE_URL; COMPOSE_EXTRA_ARGS (например, --profile tracing);
 # SKIP_PULL=1 не скачивать образы (локальная проверка, образы уже собраны на этой машине).
 set -euo pipefail
 
 cd "$(dirname "$0")"
 STATE=".deploy-state"
-COMPOSE=(docker compose -f compose.yml -f compose.prod.yml)
+
+# Настройки сервера из .env (compose читает тот же файл для подстановок, а скрипту нужны STACK, S3 и MAILSINK).
+if [ -f .env ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . ./.env
+  set +a
+fi
+
+STACK="${STACK:-standard}"
+S3="${S3:-external}"
+PROFILES=(--profile monitoring)
+case "$STACK" in
+  standard) PROFILES+=(--profile logs); export FLUENT_BIT_CONF=fluent-bit.conf ;;
+  full) PROFILES+=(--profile logging); export FLUENT_BIT_CONF=fluent-bit-elk.conf ;;
+  *) echo "STACK должен быть standard или full, а не '$STACK'" >&2; exit 2 ;;
+esac
+case "$S3" in
+  external) ;;
+  local) PROFILES+=(--profile localstorage) ;;
+  *) echo "S3 должен быть external или local, а не '$S3'" >&2; exit 2 ;;
+esac
+# Резервные копии по расписанию: по умолчанию включены с внешним S3 (копия на том же сервере не копия).
+BACKUP="${BACKUP:-$([ "$S3" = external ] && echo 1 || echo 0)}"
+if [ "$BACKUP" != "0" ]; then PROFILES+=(--profile backup); fi
+if [ -n "${MAILSINK:-}" ] && [ "$MAILSINK" != "0" ]; then PROFILES+=(--profile mailsink); fi
+
+COMPOSE=(docker compose -f compose.yml -f compose.prod.yml "${PROFILES[@]}")
 read -r -a EXTRA <<<"${COMPOSE_EXTRA_ARGS:-}"
 TIMEOUT="${DEPLOY_TIMEOUT_SECONDS:-240}"
 
@@ -29,7 +63,8 @@ apply() {
   if [ -z "${SKIP_PULL:-}" ]; then
     "${COMPOSE[@]}" ${EXTRA[@]+"${EXTRA[@]}"} pull --quiet
   fi
-  "${COMPOSE[@]}" ${EXTRA[@]+"${EXTRA[@]}"} up -d --remove-orphans --wait --wait-timeout "$TIMEOUT"
+  # --build нужен для контейнера резервных копий: он собирается на сервере (остальные сервисы берут готовые образы).
+  "${COMPOSE[@]}" ${EXTRA[@]+"${EXTRA[@]}"} up -d --build --remove-orphans --wait --wait-timeout "$TIMEOUT"
 }
 
 case "${1:-}" in

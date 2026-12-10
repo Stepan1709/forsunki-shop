@@ -22,8 +22,15 @@ x-prod-env: &prod-env
   # Публичный адрес сайта: на него ведут ссылки в письмах, возврат с оплаты и подписанные ссылки на картинки.
   SHOP_BASE_URL: ${SITE_URL:-https://localhost}
   PAYMENT_RETURN_URL: ${SITE_URL:-https://localhost}/orders/{order_id}
-  S3_PUBLIC_ENDPOINT_URL: ${SITE_URL:-https://localhost}
-  # Бакет в настоящем S3 создаёт администратор; для локального RustFS значение по умолчанию true.
+  # Хранилище картинок. По умолчанию локальный RustFS (профиль localstorage): сервер внутри сети Docker, браузер ходит
+  # через nginx по адресу сайта, ссылки подписаны. С внешним S3 (Yandex Object Storage) в .env задаются
+  # S3_ENDPOINT_URL, S3_REGION, S3_PUBLIC_ENDPOINT_URL, S3_PUBLIC_READ=true, S3_CREATE_BUCKET=false (см. env.prod.example).
+  S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://s3:9000}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_BUCKET: ${S3_BUCKET:-forsunki-images}
+  S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-${SITE_URL:-https://localhost}}
+  S3_PUBLIC_READ: ${S3_PUBLIC_READ:-false}
+  # Бакет во внешнем S3 создаёт администратор; для локального RustFS значение по умолчанию true.
   S3_CREATE_BUCKET: ${S3_CREATE_BUCKET:-true}
 
 services:
@@ -70,9 +77,11 @@ services:
       ENV: prod
       PUBLIC_BASE_URL: ${SITE_URL:-https://localhost}
 
-  # Хранилище объектов для проверки prod на одной машине (RustFS). С настоящим S3 (облако) этот сервис не нужен:
-  # достаточно задать S3_ENDPOINT_URL и ключи доступа у api и воркера.
+  # Локальное хранилище объектов (RustFS) для проверки prod на одной машине, CI и запуска без внешнего S3.
+  # Профиль localstorage: `make prod-up S3=local`. С настоящим S3 (облако) этот сервис не нужен, достаточно задать
+  # адрес и ключи доступа (см. env.prod.example).
   s3:
+    profiles: [localstorage]
     image: rustfs/rustfs:1.0.4
     restart: unless-stopped
     init: true
@@ -141,7 +150,7 @@ services:
     secrets: [kibana_htpasswd]
     depends_on:
       web: {condition: service_healthy}
-      s3: {condition: service_healthy}
+      s3: {condition: service_healthy, required: false}
     networks: [edge, backend, data]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]

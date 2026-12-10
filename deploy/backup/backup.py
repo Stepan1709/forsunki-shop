@@ -29,6 +29,7 @@ from botocore.client import Config
 from botocore.exceptions import ClientError
 
 PREFIX = "postgres/"
+RETRY_AFTER_FAILURE_SECONDS = 300
 CHECK_DB = "forsunki_restore_check"
 # Таблицы, по которым сверяем число строк: ключевые данные магазина.
 TABLES = ("users", "injectors", "orders", "order_items", "payments")
@@ -54,7 +55,7 @@ def log(event: str, **fields: Any) -> None:
     print(
         json.dumps(
             {
-                "timestamp": datetime.now(UTC).isoformat(),
+                "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
                 "service": "backup",
                 "event": event,
                 **fields,
@@ -70,8 +71,8 @@ def s3_client() -> Any:
         "s3",
         endpoint_url=Config_.endpoint,
         region_name=Config_.region,
-        aws_access_key_id=secret("s3_access_key"),
-        aws_secret_access_key=secret("s3_secret_key"),
+        aws_access_key_id=secret("backup_s3_access_key"),
+        aws_secret_access_key=secret("backup_s3_secret_key"),
         config=Config(s3={"addressing_style": "path"}),
     )
 
@@ -233,11 +234,14 @@ def main() -> None:
         backup_once()
     else:
         while True:
+            pause = Config_.interval_hours * 3600
             try:
                 backup_once()
             except Exception as exc:  # цикл не должен умирать от одной неудачной копии
                 log("backup_failed", error=type(exc).__name__, detail=str(exc))
-            time.sleep(Config_.interval_hours * 3600)
+                # Неудачная копия не должна ждать следующих суток: повторяем через несколько минут.
+                pause = min(pause, RETRY_AFTER_FAILURE_SECONDS)
+            time.sleep(pause)
 
 
 if __name__ == "__main__":
