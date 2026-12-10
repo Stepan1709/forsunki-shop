@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     ]
 
     # Контакты и тексты (позже заменяются реальными).
+    # Публичный адрес сайта (https://домен): из него строятся абсолютные ссылки в превью (Open Graph). Задаётся SITE_URL.
+    site_url: str = "http://localhost:8000"
     shop_name: str = "Forsunki"
     shop_phone: str = "+7 000 000-00-00"
     shop_email: str = "repair@forsunki.local"

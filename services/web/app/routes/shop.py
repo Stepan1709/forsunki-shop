@@ -11,7 +11,7 @@ from app.deps import ApiDep
 from app.errors import is_htmx
 from app.routes.garage import list_vehicles, selected_vehicle
 from app.stats import record_product_view
-from app.templating import render
+from app.templating import money, render
 
 router = APIRouter(prefix="/shop")
 
@@ -151,6 +151,27 @@ async def shop_list(
     return render(request, "shop/list.html", context)
 
 
+def _card_preview(request: Request, card: dict[str, Any]) -> dict[str, Any]:
+    """Превью ссылки на товар: название, цена и артикул, а картинка это фото товара (если оно есть)."""
+    parts = [
+        f"{card['manufacturer']['name']} {card['oem_number']}",
+        f"Цена: {money(card['price_kopecks'])}",
+    ]
+    description = " ".join(str(card.get("description") or "").split())
+    if description:
+        parts.append(description[:160])
+    preview: dict[str, Any] = {
+        "og_type": "product",
+        "og_title": f"{card['title']}: {request.app.state.settings.shop_name}",
+        "og_description": ". ".join(parts),
+    }
+    if card.get("image_url"):
+        preview["og_image"] = card[
+            "image_url"
+        ]  # адрес уже абсолютный (публичное хранилище или сайт)
+    return preview
+
+
 @router.get("/{injector_id}")
 async def shop_card(request: Request, api: ApiDep, injector_id: int) -> Response:
     card = await api.get(f"/catalog/injectors/{injector_id}")
@@ -164,4 +185,8 @@ async def shop_card(request: Request, api: ApiDep, injector_id: int) -> Response
         and car.get("engine")
         and any(e["id"] == car["engine"]["id"] for e in card.get("engines", []))
     )
-    return render(request, "shop/card.html", {"item": card, "car": car, "fits": fits})
+    return render(
+        request,
+        "shop/card.html",
+        {"item": card, "car": car, "fits": fits, **_card_preview(request, card)},
+    )
