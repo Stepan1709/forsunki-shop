@@ -16,11 +16,20 @@ class ImageStorage:
     при этом не обращается.
     """
 
-    def __init__(self, client: Any, signing_client: Any, bucket: str, url_ttl_seconds: int) -> None:
+    def __init__(
+        self,
+        client: Any,
+        signing_client: Any,
+        bucket: str,
+        url_ttl_seconds: int,
+        public_base_url: str | None = None,
+    ) -> None:
         self._client = client
         self._signing_client = signing_client
         self._bucket = bucket
         self._url_ttl = url_ttl_seconds
+        # Если задан, бакет читается публично и ссылки строятся без подписи (см. Settings.s3_public_read).
+        self._public_base_url = public_base_url.rstrip("/") if public_base_url else None
 
     async def ensure_bucket(self) -> None:
         """Создаёт бакет, если его нет (идемпотентно)."""
@@ -31,8 +40,14 @@ class ImageStorage:
             log.info("bucket_created", bucket=self._bucket)
 
     async def put(self, key: str, data: bytes, content_type: str) -> None:
+        # Ключ содержит уникальный идентификатор загрузки, поэтому содержимое по нему не меняется: можно кешировать
+        # на год (браузер, CDN). Замена картинки создаёт новый ключ.
         await self._client.put_object(
-            Bucket=self._bucket, Key=key, Body=data, ContentType=content_type
+            Bucket=self._bucket,
+            Key=key,
+            Body=data,
+            ContentType=content_type,
+            CacheControl="public, max-age=31536000, immutable",
         )
 
     async def delete(self, key: str) -> None:
@@ -44,6 +59,12 @@ class ImageStorage:
         except ClientError:
             return False
         return True
+
+    async def image_url(self, key: str) -> str:
+        """Ссылка на картинку для браузера: стабильная публичная или (для приватного бакета) подписанная."""
+        if self._public_base_url:
+            return f"{self._public_base_url}/{self._bucket}/{key}"
+        return await self.presigned_url(key)
 
     async def presigned_url(self, key: str) -> str:
         """Временная ссылка на чтение. Бакет остаётся приватным, ссылка живёт `image_url_ttl_seconds`."""
