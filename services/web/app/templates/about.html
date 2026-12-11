@@ -43,10 +43,10 @@
 <section class="mt-10">
   <h2 class="text-xl font-medium">Контакты</h2>
   <div class="mt-2 space-y-1 text-slate-700 dark:text-slate-300">
-    <div>{{ shop.shop_phone }}</div>
-    <div>{{ shop.shop_email }}</div>
-    <div>{{ shop.shop_address }}</div>
-    <div>{{ shop.shop_hours }}</div>
+    {% if shop.shop_phone %}<div>{{ shop.shop_phone }}</div>{% endif %}
+    {% if shop.shop_email %}<div>{{ shop.shop_email }}</div>{% endif %}
+    {% if shop.shop_address %}<div>{{ shop.shop_address }}</div>{% endif %}
+    {% if shop.shop_hours %}<div>{{ shop.shop_hours }}</div>{% endif %}
   </div>
 </section>
 {% endblock %}

@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 from app.config import Settings
 from app.deps import CurrentUser, current_user
 from app.sessions import Session
+from app.shop_profile import shop_of
 
 BASE = Path(__file__).parent
 templates = Jinja2Templates(directory=BASE / "templates")
@@ -119,7 +120,8 @@ def render(
         "user": user,
         "csrf_token": session.csrf_token,
         "flash": session.pop_flash(),
-        "shop": settings,
+        "shop": shop_of(request),  # название, контакты, реквизиты (правятся в админке)
+        "app_settings": settings,  # настройки процесса (например, лимит изображений)
         **(context or {}),
     }
     full["og"] = open_graph(request, settings, full)

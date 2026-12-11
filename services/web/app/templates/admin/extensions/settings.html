@@ -5,7 +5,8 @@
 <p class="mt-1 max-w-3xl text-sm text-slate-300">Переключатели действуют сразу. Если выключить оба способа оплаты, оформление заказов закроется: каталог, корзина и заявки на ремонт и товар продолжат работать. Уже оформленные онлайн-заказы можно оплатить и после отключения.</p>
 <p class="mt-2"><a href="/admin/extensions" class="text-sm text-brand-300 hover:underline">← Расширение</a></p>
 
-<div class="mt-6 grid gap-4 sm:grid-cols-2">
+<h2 class="mt-6 text-lg font-medium">Способы оплаты</h2>
+<div class="mt-3 grid gap-4 sm:grid-cols-2">
   {% for s in items %}
   <section class="card p-5" aria-labelledby="s-{{ s.key }}">
     <div class="flex items-start justify-between gap-3">
@@ -22,4 +23,51 @@
   </section>
   {% endfor %}
 </div>
+<section class="mt-10 max-w-3xl" id="shop-data" aria-labelledby="shop-data-title">
+  <h2 id="shop-data-title" class="text-lg font-medium">Данные сайта</h2>
+  <p class="mt-1 text-sm text-slate-300">Название в шапке слева, контакты в подвале и на страницах «О нас» и «Ремонт», реквизиты владельца. Пустое поле на сайте не показывается (название обязательно). Изменения видны сразу; письма тоже подписываются этим названием.</p>
+  <form method="post" action="/admin/extensions/settings/shop" class="card mt-4 space-y-4 p-5">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% set v = form if form else profile %}
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="sm:col-span-2">
+        <label class="label" for="shop_name">Название сайта *</label>
+        <input id="shop_name" name="shop_name" class="input" required maxlength="40" value="{{ v.shop_name }}">
+        {% if field_errors and field_errors.shop_name %}<p class="field-error">{{ field_errors.shop_name }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="label" for="shop_phone">Телефон</label>
+        <input id="shop_phone" name="shop_phone" class="input" maxlength="32" value="{{ v.shop_phone }}">
+        {% if field_errors and field_errors.shop_phone %}<p class="field-error">{{ field_errors.shop_phone }}</p>{% endif %}
+      </div>
+      <div>
+        <label class="label" for="shop_email">Почта</label>
+        <input id="shop_email" name="shop_email" type="email" class="input" maxlength="254" value="{{ v.shop_email }}">
+        {% if field_errors and field_errors.shop_email %}<p class="field-error">{{ field_errors.shop_email }}</p>{% endif %}
+      </div>
+      <div class="sm:col-span-2">
+        <label class="label" for="shop_address">Адрес сервиса</label>
+        <input id="shop_address" name="shop_address" class="input" maxlength="200" value="{{ v.shop_address }}">
+        {% if field_errors and field_errors.shop_address %}<p class="field-error">{{ field_errors.shop_address }}</p>{% endif %}
+      </div>
+      <div class="sm:col-span-2">
+        <label class="label" for="shop_hours">Часы работы</label>
+        <input id="shop_hours" name="shop_hours" class="input" maxlength="100" value="{{ v.shop_hours }}">
+        {% if field_errors and field_errors.shop_hours %}<p class="field-error">{{ field_errors.shop_hours }}</p>{% endif %}
+      </div>
+      <div class="sm:col-span-2">
+        <label class="label" for="owner_name">Владелец сайта (ФИО или название ИП)</label>
+        <input id="owner_name" name="owner_name" class="input" maxlength="150" value="{{ v.owner_name }}">
+        {% if field_errors and field_errors.owner_name %}<p class="field-error">{{ field_errors.owner_name }}</p>{% endif %}
+      </div>
+      <div class="sm:col-span-2">
+        <label class="label" for="owner_tax_id">ИНН или ОГРНИП</label>
+        <input id="owner_tax_id" name="owner_tax_id" class="input" maxlength="30" value="{{ v.owner_tax_id }}">
+        {% if field_errors and field_errors.owner_tax_id %}<p class="field-error">{{ field_errors.owner_tax_id }}</p>{% endif %}
+      </div>
+    </div>
+    <button class="btn-primary" type="submit">Сохранить</button>
+    <p class="text-xs text-slate-300">{% if profile.updated_at %}Изменено {{ profile.updated_at | dt }}{% if profile.updated_by_email %}, {{ profile.updated_by_email }}{% endif %}{% else %}Значения по умолчанию, ещё не менялись{% endif %}</p>
+  </form>
+</section>
 {% endblock %}

@@ -18,6 +18,7 @@ from app.core.config import Settings
 from app.core.mail import Mailer
 from app.core.messaging.errors import PermanentError
 from app.modules.repair.models import RepairRequest, RequestKind
+from app.modules.site_settings.service import SiteSettingsService
 from app.modules.users.repository import UserRepository
 
 log = structlog.get_logger("notifications")
@@ -67,18 +68,34 @@ class NotificationService:
         self._session = session
         self._settings = settings
         self._mailer = mailer
+        self._shop_name_value: str | None = None
 
-    def _message(self, to: str, subject: str, template: str, **context: object) -> EmailMessage:
+    async def _shop_name(self) -> str:
+        """Название сайта из настроек (Расширение → Настройки сайта); читается один раз на экземпляр сервиса."""
+        if self._shop_name_value is None:
+            profile = await SiteSettingsService(self._session).shop_profile()
+            self._shop_name_value = profile.shop_name
+        return self._shop_name_value
+
+    async def _message(
+        self, to: str, subject: str, template: str, **context: object
+    ) -> EmailMessage:
         return build_message(
             sender=self._settings.mail_from,
             to=to,
             subject=subject,
             template=template,
-            context={"shop_url": self._settings.shop_base_url.rstrip("/"), **context},
+            context={
+                "shop_url": self._settings.shop_base_url.rstrip("/"),
+                "shop_name": await self._shop_name(),
+                **context,
+            },
         )
 
     async def welcome(self, email: str) -> None:
-        await self._mailer.send(self._message(email, "Добро пожаловать в Forsunki", "welcome"))
+        await self._mailer.send(
+            await self._message(email, f"Добро пожаловать в {await self._shop_name()}", "welcome")
+        )
 
     async def order_paid(self, user_id: uuid.UUID, order_id: uuid.UUID, total_kopecks: int) -> None:
         await self._order_mail(
@@ -139,7 +156,7 @@ class NotificationService:
             return
         number = short_number(order_id)
         await self._mailer.send(
-            self._message(
+            await self._message(
                 user.email,
                 subject.format(number=number),
                 template,
@@ -163,7 +180,7 @@ class NotificationService:
         number = short_number(r.id)
         if r.kind == RequestKind.PART:
             await self._mailer.send(
-                self._message(
+                await self._message(
                     self._settings.repair_notify_email,
                     f"Заявка на товар № {number}",
                     "part_master",
@@ -182,7 +199,7 @@ class NotificationService:
             )
             return
         await self._mailer.send(
-            self._message(
+            await self._message(
                 self._settings.repair_notify_email,
                 f"Заявка на ремонт № {number}",
                 "repair_master",
@@ -203,7 +220,7 @@ class NotificationService:
         number = short_number(r.id)
         if r.kind == RequestKind.PART:
             await self._mailer.send(
-                self._message(
+                await self._message(
                     r.email,
                     f"Заявка на товар № {number} принята",
                     "part_customer",
@@ -215,7 +232,7 @@ class NotificationService:
             )
             return
         await self._mailer.send(
-            self._message(
+            await self._message(
                 r.email,
                 f"Заявка на ремонт № {number} принята",
                 "repair_customer",

@@ -2,7 +2,7 @@
 
 import contextlib
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse, Response
@@ -16,16 +16,14 @@ from app.templating import render
 router = APIRouter()
 health_router = APIRouter(prefix="/health")
 
-REPAIR_PRICES = [
-    ("Диагностика форсунок на стенде", "от 1 500 ₽"),
-    ("Диагностика ТНВД на стенде", "от 2 000 ₽"),
-    ("Ремонт ТНВД (топливный насос высокого давления)", "от 8 000 ₽"),
-    ("Чистка и проверка (ультразвук)", "от 2 500 ₽"),
-    ("Ремонт Common Rail (Bosch, Denso, Delphi, Siemens)", "от 6 000 ₽"),
-    ("Ремонт насос-форсунки", "от 5 500 ₽"),
-    ("Замена распылителя и клапана", "от 3 500 ₽"),
-    ("Кодирование и адаптация (IMA/C2I)", "от 1 000 ₽"),
-]
+
+async def repair_services(api: ApiDep) -> list[dict[str, Any]]:
+    """Услуги и цены для таблицы на странице «Ремонт» (правятся в админке). Если api не ответил, таблица скрывается."""
+    try:
+        items: list[dict[str, Any]] = await api.get("/repair-services")
+    except (ApiError, ApiUnavailable):
+        return []
+    return items
 
 
 @router.get("/")
@@ -40,11 +38,13 @@ async def home(request: Request, api: ApiDep) -> Response:
 
 
 @router.get("/repair")
-async def repair_page(request: Request) -> Response:
+async def repair_page(request: Request, api: ApiDep) -> Response:
     # Ключ идемпотентности создаётся при показе формы: повторная отправка той же формы (двойной клик,
     # «обновить страницу») не создаст вторую заявку.
     return render(
-        request, "repair.html", {"prices": REPAIR_PRICES, "idem": str(uuid.uuid4()), "form": {}}
+        request,
+        "repair.html",
+        {"services": await repair_services(api), "idem": str(uuid.uuid4()), "form": {}},
     )
 
 
@@ -81,7 +81,7 @@ async def repair_submit(
         if exc.status not in (422, 429, 409):
             raise
         context = {
-            "prices": REPAIR_PRICES,
+            "services": await repair_services(api),
             "idem": key,
             "form": form,
             "error": exc.detail if exc.status != 422 else "Проверьте поля формы",
@@ -94,7 +94,9 @@ async def repair_submit(
     if is_htmx(request):
         return render(request, "partials/_repair_done.html")
     return render(
-        request, "repair.html", {"prices": REPAIR_PRICES, "idem": key, "form": {}, "done": True}
+        request,
+        "repair.html",
+        {"services": await repair_services(api), "idem": key, "form": {}, "done": True},
     )
 
 

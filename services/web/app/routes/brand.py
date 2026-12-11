@@ -10,6 +10,8 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
+from app.shop_profile import shop_of
+
 router = APIRouter()
 
 BRAND = Path(__file__).resolve().parent.parent / "static" / "brand"
@@ -25,7 +27,7 @@ async def favicon() -> Response:
 
 @router.get("/site.webmanifest", include_in_schema=False)
 async def manifest(request: Request) -> Response:
-    name: str = request.app.state.settings.shop_name
+    name = shop_of(request).shop_name
     body = {
         "name": name,
         "short_name": name,
