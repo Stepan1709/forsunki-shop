@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Услуги и цены: {{ shop.shop_name }}{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <h1 class="text-2xl font-medium tracking-tight">Услуги и цены</h1>
+  <a href="/repair" class="text-sm text-brand-300 hover:underline">Открыть на сайте</a>
+</div>
+<p class="mt-1 max-w-3xl text-sm text-slate-300">Таблица на странице «Ремонт». Цена обычным текстом: «от 1 500 ₽», «1 200-2 000 ₽», «по договорённости». Порядок строк меняется кнопками со стрелками.</p>
+
+<div class="mt-6 space-y-3">
+  {% for s in items %}
+  <div class="card p-4">
+    <form method="post" action="/admin/services/{{ s.id }}" class="grid gap-3 sm:grid-cols-[1fr_14rem_auto] sm:items-end">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div>
+        <label class="label" for="t{{ s.id }}">Услуга</label>
+        <input id="t{{ s.id }}" name="title" class="input" required minlength="2" maxlength="200" value="{{ s.title }}">
+      </div>
+      <div>
+        <label class="label" for="p{{ s.id }}">Цена</label>
+        <input id="p{{ s.id }}" name="price" class="input" required maxlength="100" value="{{ s.price }}">
+      </div>
+      <button class="btn-primary" type="submit">Сохранить</button>
+    </form>
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      <form method="post" action="/admin/services/{{ s.id }}/move">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="direction" value="up">
+        <button class="btn-secondary" type="submit" aria-label="Выше: {{ s.title }}" {{ 'disabled' if loop.first }}>↑ Выше</button>
+      </form>
+      <form method="post" action="/admin/services/{{ s.id }}/move">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="direction" value="down">
+        <button class="btn-secondary" type="submit" aria-label="Ниже: {{ s.title }}" {{ 'disabled' if loop.last }}>↓ Ниже</button>
+      </form>
+      <form method="post" action="/admin/services/{{ s.id }}/delete" class="ml-auto">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn-danger" type="submit">Удалить</button>
+      </form>
+    </div>
+  </div>
+  {% else %}
+  <p class="text-sm text-slate-300">Услуг пока нет. На странице «Ремонт» будет написано «Цены уточняйте у мастера».</p>
+  {% endfor %}
+</div>
+
+<section class="mt-8 max-w-3xl" aria-labelledby="add-title">
+  <h2 id="add-title" class="text-lg font-medium">Добавить услугу</h2>
+  <form method="post" action="/admin/services" class="card mt-3 grid gap-3 p-4 sm:grid-cols-[1fr_14rem_auto] sm:items-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div>
+      <label class="label" for="new-title">Услуга</label>
+      <input id="new-title" name="title" class="input" required minlength="2" maxlength="200" placeholder="Например, Проверка на стенде">
+    </div>
+    <div>
+      <label class="label" for="new-price">Цена</label>
+      <input id="new-price" name="price" class="input" required maxlength="100" placeholder="от 1 500 ₽">
+    </div>
+    <button class="btn-primary" type="submit">Добавить</button>
+  </form>
+</section>
+{% endblock %}

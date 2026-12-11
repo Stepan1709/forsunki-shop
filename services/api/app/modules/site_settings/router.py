@@ -1,8 +1,16 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_session
-from app.modules.site_settings.schemas import PublicSettings, SettingOut, SettingUpdate
+from app.core.cache import Cache
+from app.core.deps import get_cache, get_session
+from app.modules.site_settings.schemas import (
+    PublicSettings,
+    SettingOut,
+    SettingUpdate,
+    ShopProfile,
+    ShopProfileAdminOut,
+    ShopProfileIn,
+)
 from app.modules.site_settings.service import SiteSettingsService
 from app.modules.users.deps import require_admin
 from app.modules.users.models import User
@@ -16,13 +24,38 @@ admin_router = APIRouter(
 )
 
 
-def get_service(session: AsyncSession = Depends(get_session)) -> SiteSettingsService:
-    return SiteSettingsService(session)
+def get_service(
+    session: AsyncSession = Depends(get_session), cache: Cache = Depends(get_cache)
+) -> SiteSettingsService:
+    return SiteSettingsService(session, cache)
 
 
 @router.get("/public", response_model=PublicSettings)
 async def public_settings(service: SiteSettingsService = Depends(get_service)) -> PublicSettings:
     return await service.public()
+
+
+@router.get("/shop", response_model=ShopProfile)
+async def shop_profile(service: SiteSettingsService = Depends(get_service)) -> ShopProfile:
+    """Название, контакты и реквизиты сайта: шапка, подвал, страницы, письма."""
+    return await service.shop_profile()
+
+
+# Маршруты /shop стоят выше `/{key}`: иначе «shop» приняли бы за ключ переключателя.
+@admin_router.get("/shop", response_model=ShopProfileAdminOut)
+async def shop_profile_admin(
+    service: SiteSettingsService = Depends(get_service),
+) -> ShopProfileAdminOut:
+    return await service.shop_profile_admin()
+
+
+@admin_router.put("/shop", response_model=ShopProfileAdminOut)
+async def update_shop_profile(
+    body: ShopProfileIn,
+    admin: User = Depends(require_admin),
+    service: SiteSettingsService = Depends(get_service),
+) -> ShopProfileAdminOut:
+    return await service.update_shop_profile(body, admin)
 
 
 @admin_router.get("", response_model=list[SettingOut])

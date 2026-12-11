@@ -10,6 +10,7 @@ from app.api_client import ApiError, ApiUnavailable
 from app.deps import ApiDep
 from app.errors import is_htmx
 from app.routes.garage import list_vehicles, selected_vehicle
+from app.shop_profile import shop_of
 from app.stats import record_product_view
 from app.templating import money, render
 
@@ -162,7 +163,7 @@ def _card_preview(request: Request, card: dict[str, Any]) -> dict[str, Any]:
         parts.append(description[:160])
     preview: dict[str, Any] = {
         "og_type": "product",
-        "og_title": f"{card['title']}: {request.app.state.settings.shop_name}",
+        "og_title": f"{card['title']}: {shop_of(request).shop_name}",
         "og_description": ". ".join(parts),
     }
     if card.get("image_url"):

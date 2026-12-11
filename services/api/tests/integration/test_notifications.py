@@ -499,3 +499,28 @@ async def test_online_order_created_sends_no_cash_mail(
         )
         await asyncio.sleep(1.5)
     assert mailbox.to("online-buyer@example.com") == []  # у онлайн-заказа свои письма
+
+
+async def test_emails_use_the_shop_name_from_settings(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    admin_headers: dict[str, str],
+    harness: Harness,
+    publisher: Any,
+    infra_settings: Settings,
+    mailbox: Mailbox,
+) -> None:
+    await client.put(
+        "/admin/settings/shop",
+        json={"shop_name": "Дизель-Сервис", "shop_phone": "", "shop_email": ""},
+        headers=admin_headers,
+    )
+    spec = make_spec()
+    handler = make_welcome_handler(infra_settings, smtp(infra_settings))
+    async with harness.running(spec, handler):
+        await send(publisher, spec, {"email": "named@example.com"})
+        found = await wait_for_mail(mailbox, "named@example.com")
+    assert "Дизель-Сервис" in found[0]["Subject"]
+    full = mailbox.full(found[0]["ID"])
+    assert "Дизель-Сервис" in full["Text"]
+    assert "Forsunki" not in found[0]["Subject"]

@@ -201,6 +201,29 @@ class FakeApi:
     settings: dict[str, bool] = field(
         default_factory=lambda: {"online_payment_enabled": True, "cash_payment_enabled": True}
     )
+    # данные сайта (название, контакты, реквизиты) и услуги ремонта, которые api отдаёт сайту и админке
+    shop: dict[str, str] = field(
+        default_factory=lambda: {
+            "shop_name": "Forsunki",
+            "shop_phone": "+7 000 000-00-00",
+            "shop_email": "repair@forsunki.local",
+            "shop_address": "г. Москва, ул. Примерная, 1 (мастерская)",
+            "shop_hours": "Пн-Сб, 9:00-19:00",
+            "owner_name": "",
+            "owner_tax_id": "",
+        }
+    )
+    services: list[dict[str, Any]] = field(
+        default_factory=lambda: [
+            {
+                "id": 1,
+                "title": "Диагностика форсунок на стенде",
+                "price": "от 1 500 ₽",
+                "position": 1,
+            },
+            {"id": 2, "title": "Ремонт ТНВД", "price": "от 8 000 ₽", "position": 2},
+        ]
+    )
     # что api отдаёт на GET /catalog/new (блок «Новинки» в магазине)
     new_items: list[dict[str, Any]] = field(default_factory=list)
     # типы техники, которые api отдаёт в фильтр магазина и в форму товара
@@ -320,6 +343,12 @@ class FakeApi:
             return httpx.Response(200, json=DICT_ACTUATORS)
         if (m, p) == ("GET", "/catalog/vehicle-categories"):
             return httpx.Response(200, json=self.vehicle_categories)
+        if (m, p) == ("GET", "/settings/shop"):
+            return httpx.Response(200, json=self.shop)
+        if (m, p) == ("GET", "/repair-services"):
+            return httpx.Response(
+                200, json=[{k: s[k] for k in ("id", "title", "price")} for s in self.services]
+            )
         if (m, p) == ("GET", "/settings/public"):
             return httpx.Response(200, json=self.settings)
         if (m, p) == ("GET", "/catalog/new"):
@@ -419,6 +448,8 @@ class FakeApi:
                 return self._problem(409, "Недопустимый переход")
             self.order_status = "CANCELLED"
             return httpx.Response(200, json=self.orders[found.group(1)])
+        if p.startswith("/admin/repair-services"):
+            return self._admin_services(call)
         if p.startswith("/admin/settings"):
             return self._admin_settings(call)
         if p.startswith("/admin/repair"):
@@ -429,6 +460,46 @@ class FakeApi:
             m in ("POST", "PUT", "DELETE") and re.match(r"/catalog/injectors/\d+/images", p)
         ):
             return self._admin(call, email)
+        return self._problem(404, "Не найдено")
+
+    def _admin_services(self, call: Call) -> httpx.Response:
+        m, p = call.method, call.path
+        base = "/admin/repair-services"
+        if (m, p) == ("GET", base):
+            return httpx.Response(200, json=self.services)
+        if (m, p) == ("POST", base):
+            if len(call.json.get("title", "")) < 2:
+                return self._problem(422, "Ошибка валидации")
+            created = {
+                "id": 100 + len(self.services),
+                "position": len(self.services) + 1,
+                **call.json,
+            }
+            self.services.append(created)
+            return httpx.Response(201, json=created)
+        found = re.fullmatch(rf"{base}/(\d+)(/move)?", p)
+        if not found:
+            return self._problem(404, "Не найдено")
+        item: dict[str, Any] | None = next(
+            (s for s in self.services if s["id"] == int(found.group(1))), None
+        )
+        if item is None:
+            return self._problem(404, "Услуга не найдена")
+        if m == "PATCH":
+            item.update(call.json)
+            return httpx.Response(200, json=item)
+        if m == "DELETE":
+            self.services.remove(item)
+            return httpx.Response(204)
+        if m == "POST" and found.group(2):
+            index = self.services.index(item)
+            other = index - 1 if call.params["direction"] == "up" else index + 1
+            if 0 <= other < len(self.services):
+                self.services[index], self.services[other] = (
+                    self.services[other],
+                    self.services[index],
+                )
+            return httpx.Response(204)
         return self._problem(404, "Не найдено")
 
     def _admin_settings(self, call: Call) -> httpx.Response:
@@ -448,6 +519,23 @@ class FakeApi:
             }
 
         m, p = call.method, call.path
+        if (m, p) == ("GET", "/admin/settings/shop"):
+            return httpx.Response(
+                200, json={**self.shop, "updated_at": None, "updated_by_email": None}
+            )
+        if (m, p) == ("PUT", "/admin/settings/shop"):
+            if not call.json.get("shop_name", "").strip():
+                return self._problem(
+                    422,
+                    "Ошибка валидации",
+                    errors=[
+                        {"loc": ["body", "shop_name"], "msg": "Название обязательно", "type": "x"}
+                    ],
+                )
+            self.shop.update(call.json)
+            return httpx.Response(
+                200, json={**self.shop, "updated_at": None, "updated_by_email": None}
+            )
         if (m, p) == ("GET", "/admin/settings"):
             return httpx.Response(200, json=[item(k) for k in titles])
         key = p.rsplit("/", 1)[1]
