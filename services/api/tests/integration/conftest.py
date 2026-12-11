@@ -146,7 +146,7 @@ async def app(infra_settings: Settings, migrated_db: None) -> AsyncIterator[Fast
                     " manufacturers, outbox, processed_messages, provider_events, repair_requests,"
                     " site_pages, faq_items, site_stats_daily, product_views_daily, vehicle_categories,"
                     " repair_jobs, repair_clients, injector_types, injector_actuators,"
-                    " product_classes, class_manufacturers, site_settings"
+                    " product_classes, class_manufacturers, site_settings, site_texts, repair_services"
                     " RESTART IDENTITY CASCADE"
                 )
             )

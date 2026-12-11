@@ -113,7 +113,62 @@ async def extensions_home(request: Request, _admin: AdminDep) -> Response:
 @router.get("/settings")
 async def settings_page(request: Request, api: ApiDep, _admin: AdminDep) -> Response:
     items = await api.get("/admin/settings", auth=True)
-    return render(request, "admin/extensions/settings.html", {"items": items})
+    profile = await api.get("/admin/settings/shop", auth=True)
+    return render(
+        request, "admin/extensions/settings.html", {"items": items, "profile": profile, "form": {}}
+    )
+
+
+SHOP_FIELDS = (
+    "shop_name",
+    "shop_phone",
+    "shop_email",
+    "shop_address",
+    "shop_hours",
+    "owner_name",
+    "owner_tax_id",
+)
+
+
+@router.post("/settings/shop")
+async def settings_shop_save(
+    request: Request,
+    api: ApiDep,
+    _admin: AdminDep,
+    shop_name: Annotated[str, Form()] = "",
+    shop_phone: Annotated[str, Form()] = "",
+    shop_email: Annotated[str, Form()] = "",
+    shop_address: Annotated[str, Form()] = "",
+    shop_hours: Annotated[str, Form()] = "",
+    owner_name: Annotated[str, Form()] = "",
+    owner_tax_id: Annotated[str, Form()] = "",
+) -> Response:
+    """Сохраняет данные сайта. При ошибке проверки форма показывается заново с введёнными значениями."""
+    values = {
+        "shop_name": shop_name,
+        "shop_phone": shop_phone,
+        "shop_email": shop_email,
+        "shop_address": shop_address,
+        "shop_hours": shop_hours,
+        "owner_name": owner_name,
+        "owner_tax_id": owner_tax_id,
+    }
+    try:
+        await api.put("/admin/settings/shop", auth=True, json=values)
+    except ApiError as exc:
+        if exc.status != 422:
+            raise
+        items = await api.get("/admin/settings", auth=True)
+        profile = await api.get("/admin/settings/shop", auth=True)
+        return render(
+            request,
+            "admin/extensions/settings.html",
+            {"items": items, "profile": profile, "form": values, "field_errors": exc.field_errors},
+            status_code=422,
+        )
+    request.app.state.shop_profile.invalidate()  # на этом экземпляре новое название видно сразу
+    request.state.session.flash("Данные сайта сохранены.", "success")
+    return RedirectResponse("/admin/extensions/settings", status_code=303)
 
 
 @router.post("/settings/{setting_key}")
