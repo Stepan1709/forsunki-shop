@@ -43,6 +43,7 @@
         {% if user and user.is_staff %}<a href="/admin/repair" class="hover:text-brand-400">Клиенты</a>{% endif %}
         {% if user and user.is_admin %}<a href="/admin/orders" class="hover:text-brand-400">Заказы</a>{% endif %}
         {% if user and user.is_admin %}<a href="/admin/products" class="hover:text-brand-400">Товары</a>{% endif %}
+        {% if user and user.is_admin %}<a href="/admin/services" class="hover:text-brand-400">Услуги</a>{% endif %}
         {% if user and user.is_admin %}<a href="/admin/about" class="hover:text-brand-400">Тексты</a>{% endif %}
         {% if user and user.is_admin %}<a href="/admin/stats" class="hover:text-brand-400">Статистика</a>{% endif %}
         {% if user and user.is_admin %}<a href="/admin/extensions" class="hover:text-brand-400">Расширение</a>{% endif %}
@@ -74,7 +75,7 @@
         <a href="/about">О нас</a>
         {% if user %}
           {% if user.is_staff %}<a href="/admin/repair">Клиенты</a>{% endif %}
-          {% if user.is_admin %}<a href="/admin/orders">Заказы</a><a href="/admin/products">Товары</a><a href="/admin/about">Тексты</a><a href="/admin/stats">Статистика</a><a href="/admin/extensions">Расширение</a>{% endif %}
+          {% if user.is_admin %}<a href="/admin/orders">Заказы</a><a href="/admin/products">Товары</a><a href="/admin/services">Услуги</a><a href="/admin/about">Тексты</a><a href="/admin/stats">Статистика</a><a href="/admin/extensions">Расширение</a>{% endif %}
           <a href="/cart">Корзина</a>
           <a href="/profile">Профиль</a>
           <form method="post" action="/logout">
@@ -111,10 +112,11 @@
         <div>Дизельные форсунки: продажа и ремонт</div>
       </div>
       <div>
-        <div>{{ shop.shop_phone }}</div>
-        <div>{{ shop.shop_email }}</div>
-        <div>{{ shop.shop_address }}</div>
-        <div>{{ shop.shop_hours }}</div>
+        {% if shop.shop_phone %}<div>{{ shop.shop_phone }}</div>{% endif %}
+        {% if shop.shop_email %}<div>{{ shop.shop_email }}</div>{% endif %}
+        {% if shop.shop_address %}<div>{{ shop.shop_address }}</div>{% endif %}
+        {% if shop.shop_hours %}<div>{{ shop.shop_hours }}</div>{% endif %}
+        {% if shop.owner_name or shop.owner_tax_id %}<div class="mt-2 text-slate-400">{{ shop.owner_name }}{% if shop.owner_name and shop.owner_tax_id %}, {% endif %}{{ shop.owner_tax_id }}</div>{% endif %}
       </div>
     </div>
   </footer>

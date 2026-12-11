@@ -24,6 +24,7 @@ from app.routes import (
     admin_clients,
     admin_extensions,
     admin_orders,
+    admin_services,
     admin_stats,
     auth,
     brand,
@@ -35,6 +36,7 @@ from app.routes import (
     shop,
 )
 from app.sessions import SessionMiddleware, SessionStore
+from app.shop_profile import ShopProfileCache, ShopProfileMiddleware
 from app.stats import StatsMiddleware
 from app.tracing import instrument_app, setup_tracing, shutdown_tracing
 
@@ -76,10 +78,12 @@ def create_app(
     app.state.redis = redis
     app.state.session_store = store
     app.state.http = http
+    app.state.shop_profile = ShopProfileCache(http, settings)
 
     # Порядок: внешний (последний добавленный) выполняется первым. Сначала correlation_id, затем сессия.
     # Счётчик просмотров самый внутренний: он видит итоговый статус и тип ответа; сессию берёт из состояния запроса.
     app.add_middleware(StatsMiddleware)
+    app.add_middleware(ShopProfileMiddleware)  # данные сайта (название, контакты) для всех страниц
     app.add_middleware(SessionMiddleware, store=store, settings=settings)
     app.add_middleware(MetricsMiddleware)
     app.add_middleware(CorrelationIdMiddleware)
@@ -103,6 +107,7 @@ def create_app(
         garage.router,
         admin.router,
         admin_about.router,
+        admin_services.router,
         admin_stats.router,
         admin_categories.router,
         admin_clients.router,

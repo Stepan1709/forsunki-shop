@@ -113,7 +113,7 @@
   {% if item %}
   <div class="space-y-6">
   <aside class="card h-fit space-y-3 p-5">
-    <h2 class="font-medium">Изображения <span class="text-sm font-normal text-slate-500 dark:text-slate-300">({{ item.images | length }} из {{ shop.image_max_per_product }})</span></h2>
+    <h2 class="font-medium">Изображения <span class="text-sm font-normal text-slate-500 dark:text-slate-300">({{ item.images | length }} из {{ app_settings.image_max_per_product }})</span></h2>
     {# Первое изображение главное: его видно в списке магазина. Порядок меняется кнопками (работают без JavaScript). #}
     {% if item.images %}
       <ul class="grid grid-cols-2 gap-3">
@@ -151,15 +151,15 @@
     {% else %}
       <div class="aspect-square bg-slate-100 p-4 dark:bg-slate-700/40">{% include "partials/_placeholder.html" %}</div>
     {% endif %}
-    {% if item.images | length < shop.image_max_per_product %}
+    {% if item.images | length < app_settings.image_max_per_product %}
       <form method="post" action="/admin/products/{{ item.id }}/images" enctype="multipart/form-data" class="space-y-2">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="file" name="files" accept="image/jpeg,image/png,image/webp" multiple required class="block w-full text-sm">
-        <p class="text-xs text-slate-500 dark:text-slate-300">JPEG, PNG или WebP до 2 МБ, не больше {{ shop.image_max_per_product }} изображений на товар.</p>
+        <p class="text-xs text-slate-500 dark:text-slate-300">JPEG, PNG или WebP до 2 МБ, не больше {{ app_settings.image_max_per_product }} изображений на товар.</p>
         <button class="btn-secondary" type="submit">Загрузить</button>
       </form>
     {% else %}
-      <p class="text-sm text-slate-500 dark:text-slate-300">Достигнут лимит изображений ({{ shop.image_max_per_product }}). Удалите лишнее, чтобы добавить новое.</p>
+      <p class="text-sm text-slate-500 dark:text-slate-300">Достигнут лимит изображений ({{ app_settings.image_max_per_product }}). Удалите лишнее, чтобы добавить новое.</p>
     {% endif %}
     <a href="/shop/{{ item.id }}" class="text-sm text-brand-700 hover:underline dark:text-brand-300">Открыть в магазине</a>
   </aside>

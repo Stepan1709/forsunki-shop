@@ -5,18 +5,35 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import Cache
 from app.core.errors import NotFoundError
-from app.modules.site_settings.models import SiteSetting
-from app.modules.site_settings.registry import CASH_PAYMENT, ONLINE_PAYMENT, SETTINGS
-from app.modules.site_settings.schemas import PublicSettings, SettingOut
+from app.modules.site_settings.models import SiteSetting, SiteText
+from app.modules.site_settings.registry import (
+    CASH_PAYMENT,
+    ONLINE_PAYMENT,
+    SETTINGS,
+    SHOP_FIELDS,
+)
+from app.modules.site_settings.schemas import (
+    PublicSettings,
+    SettingOut,
+    ShopProfile,
+    ShopProfileAdminOut,
+    ShopProfileIn,
+)
 from app.modules.users.models import User
 
 log = structlog.get_logger("site_settings")
 
 
+SHOP_CACHE_KEY = "site:shop_profile"
+SHOP_CACHE_TTL = 300
+
+
 class SiteSettingsService:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, cache: Cache | None = None) -> None:
         self._session = session
+        self._cache = cache
 
     async def values(self) -> dict[str, bool]:
         """Значения всех известных настроек: сохранённые, а для остальных значение по умолчанию из кода."""
@@ -71,3 +88,51 @@ class SiteSettingsService:
         await self._session.commit()
         log.info("site_setting_changed", key=key, value=value, admin_id=str(admin.id))
         return next(item for item in await self.list_all() if item.key == key)
+
+    # --------------------------------------------------------------------------------------- данные сайта
+    async def _shop_values(self) -> dict[str, str]:
+        rows = (await self._session.execute(select(SiteText.key, SiteText.value))).all()
+        stored = {key: value for key, value in rows}  # noqa: C416
+        return {key: stored.get(key, default) for key, (_, default, _) in SHOP_FIELDS.items()}
+
+    async def shop_profile(self) -> ShopProfile:
+        if self._cache is None:
+            return ShopProfile(**await self._shop_values())
+        data, _ = await self._cache.get_or_load(SHOP_CACHE_KEY, SHOP_CACHE_TTL, self._shop_values)
+        return ShopProfile(**data)
+
+    async def shop_profile_admin(self) -> ShopProfileAdminOut:
+        """Данные сайта и кто и когда менял их в последний раз (без кеша: страница настроек всегда свежая)."""
+        values = await self._shop_values()
+        last = (
+            await self._session.execute(
+                select(SiteText.updated_at, User.email)
+                .outerjoin(User, User.id == SiteText.updated_by)
+                .order_by(SiteText.updated_at.desc())
+                .limit(1)
+            )
+        ).first()
+        return ShopProfileAdminOut(
+            **values,
+            updated_at=last.updated_at if last else None,
+            updated_by_email=last.email if last else None,
+        )
+
+    async def update_shop_profile(self, data: ShopProfileIn, admin: User) -> ShopProfileAdminOut:
+        values = data.model_dump()
+        # Одним оператором: одновременная правка двумя администраторами не даёт ошибки уникальности.
+        stmt = insert(SiteText).values(
+            [{"key": key, "value": value, "updated_by": admin.id} for key, value in values.items()]
+        )
+        await self._session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["key"],
+                set_={"value": stmt.excluded.value, "updated_by": admin.id},
+            )
+        )
+        await self._session.commit()
+        if self._cache is not None:
+            # Сброс после commit: иначе параллельный запрос мог бы снова положить в кеш старое.
+            await self._cache.delete(SHOP_CACHE_KEY)
+        log.info("shop_profile_changed", fields=sorted(values), admin_id=str(admin.id))
+        return await self.shop_profile_admin()
