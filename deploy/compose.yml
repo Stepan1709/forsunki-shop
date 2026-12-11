@@ -523,7 +523,8 @@ services:
       redis: {condition: service_healthy}
     networks: [backend, data]
     # healthcheck описан в Dockerfile (/health/live)
+    # Целое ядро: web это один процесс и рендерит страницы; при 0.5 под нагрузкой процессор притормаживали.
     deploy:
       resources:
-        limits: {cpus: "0.5", memory: 256M}
+        limits: {cpus: "1.0", memory: 256M}
     logging: *default-logging
