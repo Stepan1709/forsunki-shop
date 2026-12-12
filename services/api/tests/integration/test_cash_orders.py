@@ -353,15 +353,14 @@ async def test_admin_lists_orders_with_filters(
     assert page["next_cursor"]
 
 
-async def test_admin_order_endpoints_require_admin(
+async def test_order_management_endpoints_are_closed_to_customers_and_guests(
     client: httpx.AsyncClient,
     customer_headers: dict[str, str],
-    master_headers: dict[str, str],
     catalog: dict[str, int],
 ) -> None:
     order = await cash_order(client, customer_headers, catalog["bosch_new"], 1)
     oid = order["id"]
-    for headers in (customer_headers, master_headers, {}):
+    for headers in (customer_headers, {}):
         assert (await client.get("/admin/orders", headers=headers)).status_code in (401, 403)
         assert (await client.get(f"/admin/orders/{oid}", headers=headers)).status_code in (401, 403)
         assert (
@@ -370,6 +369,36 @@ async def test_admin_order_endpoints_require_admin(
         assert (
             await client.post(f"/admin/orders/{oid}/extend", json={"add_days": 1}, headers=headers)
         ).status_code in (401, 403)
+
+
+async def test_master_works_with_orders_like_an_admin(
+    client: httpx.AsyncClient,
+    customer_headers: dict[str, str],
+    master_headers: dict[str, str],
+    catalog: dict[str, int],
+) -> None:
+    """Мастер заказывает детали для ремонта, поэтому видит все заказы, продлевает срок и подтверждает оплату."""
+    first = await cash_order(client, customer_headers, catalog["bosch_new"], 1)
+    second = await cash_order(client, customer_headers, catalog["denso_new"], 1)
+    listing = await client.get("/admin/orders", headers=master_headers)
+    assert listing.status_code == 200
+    assert {o["id"] for o in listing.json()["items"]} == {first["id"], second["id"]}
+    assert (
+        await client.get(f"/admin/orders/{first['id']}", headers=master_headers)
+    ).status_code == 200
+
+    extended = await client.post(
+        f"/admin/orders/{first['id']}/extend", json={"add_days": 2}, headers=master_headers
+    )
+    assert extended.status_code == 200
+    confirmed = await client.post(
+        f"/admin/orders/{second['id']}/confirm-payment", headers=master_headers
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["status"] == "PAID"
+    assert (
+        confirmed.json()["confirmed_by_email"] == "master@example.com"
+    )  # кто подтвердил, записано
 
 
 class _NullEvents:

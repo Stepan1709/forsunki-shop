@@ -36,19 +36,13 @@
       <a href="/" class="flex items-center gap-2 text-xl font-bold uppercase tracking-[0.08em]">
         <img src="/static/brand/logo-256.png" width="36" height="36" alt="" class="h-9 w-9">{{ shop.shop_name }}
       </a>
-      <nav class="hidden items-center gap-6 text-[13px] font-semibold uppercase tracking-[0.05em] md:flex" aria-label="Основное меню">
+      <nav class="hidden items-center gap-6 text-[13px] font-semibold uppercase tracking-[0.05em] lg:flex" aria-label="Основное меню">
         <a href="/shop" class="hover:text-brand-400">Магазин</a>
         <a href="/repair" class="hover:text-brand-400">Ремонт</a>
         <a href="/about" class="hover:text-brand-400">О нас</a>
-        {% if user and user.is_staff %}<a href="/admin/repair" class="hover:text-brand-400">Клиенты</a>{% endif %}
-        {% if user and user.is_admin %}<a href="/admin/orders" class="hover:text-brand-400">Заказы</a>{% endif %}
-        {% if user and user.is_admin %}<a href="/admin/products" class="hover:text-brand-400">Товары</a>{% endif %}
-        {% if user and user.is_admin %}<a href="/admin/services" class="hover:text-brand-400">Услуги</a>{% endif %}
-        {% if user and user.is_admin %}<a href="/admin/about" class="hover:text-brand-400">Тексты</a>{% endif %}
-        {% if user and user.is_admin %}<a href="/admin/stats" class="hover:text-brand-400">Статистика</a>{% endif %}
-        {% if user and user.is_admin %}<a href="/admin/extensions" class="hover:text-brand-400">Расширение</a>{% endif %}
+        {% if user and user.is_staff %}{% include "partials/_staff_menu.html" %}{% endif %}
       </nav>
-      <div class="hidden items-center gap-3 md:flex">
+      <div class="hidden items-center gap-3 lg:flex">
         {% if user %}
           <a href="/cart" class="btn-secondary relative" aria-label="Корзина">
             Корзина
@@ -64,18 +58,17 @@
           <a href="/register" class="btn-primary">Регистрация</a>
         {% endif %}
       </div>
-      <button class="rounded-lg p-2 md:hidden" @click="open = !open" :aria-expanded="open" aria-label="Меню">
+      <button class="rounded-lg p-2 lg:hidden" @click="open = !open" :aria-expanded="open" aria-label="Меню">
         <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
     </div>
-    <div class="border-t border-slate-700 px-4 py-3 md:hidden" x-show="open" x-cloak>
+    <div class="border-t border-slate-700 px-4 py-3 lg:hidden" x-show="open" x-cloak>
       <div class="flex flex-col gap-3 text-sm font-medium">
         <a href="/shop">Магазин</a>
         <a href="/repair">Ремонт</a>
         <a href="/about">О нас</a>
         {% if user %}
-          {% if user.is_staff %}<a href="/admin/repair">Клиенты</a>{% endif %}
-          {% if user.is_admin %}<a href="/admin/orders">Заказы</a><a href="/admin/products">Товары</a><a href="/admin/services">Услуги</a><a href="/admin/about">Тексты</a><a href="/admin/stats">Статистика</a><a href="/admin/extensions">Расширение</a>{% endif %}
+          {% if user.is_staff %}{% with mobile = true %}{% include "partials/_staff_menu.html" %}{% endwith %}{% endif %}
           <a href="/cart">Корзина</a>
           <a href="/profile">Профиль</a>
           <form method="post" action="/logout">

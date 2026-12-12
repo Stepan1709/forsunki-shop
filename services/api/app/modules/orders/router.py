@@ -18,7 +18,7 @@ from app.modules.orders.schemas import (
 )
 from app.modules.orders.service import DEFAULT_LIMIT, MAX_LIMIT, OrderService
 from app.modules.orders.state import OrderStatus, PaymentMethod
-from app.modules.users.deps import get_current_user, require_admin
+from app.modules.users.deps import get_current_user, require_staff
 from app.modules.users.models import User
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -83,7 +83,7 @@ async def cancel_order(
 
 # ---------------------------------------------------------------------------------------- администратор
 admin_router = APIRouter(
-    prefix="/admin/orders", tags=["admin"], dependencies=[Depends(require_admin)]
+    prefix="/admin/orders", tags=["admin"], dependencies=[Depends(require_staff)]
 )
 
 
@@ -118,8 +118,8 @@ async def extend_order(
 @admin_router.post("/{order_id}/confirm-payment", response_model=AdminOrderOut)
 async def confirm_cash_payment(
     order_id: uuid.UUID,
-    admin: User = Depends(require_admin),
+    staff: User = Depends(require_staff),
     service: OrderService = Depends(get_order_service),
 ) -> AdminOrderOut:
     """Подтверждает получение денег при передаче товара: заказ становится оплаченным (PAID)."""
-    return await service.confirm_cash_payment(order_id, admin.id)
+    return await service.confirm_cash_payment(order_id, staff.id)
