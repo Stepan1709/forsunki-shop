@@ -152,12 +152,22 @@
       <div class="aspect-square bg-slate-100 p-4 dark:bg-slate-700/40">{% include "partials/_placeholder.html" %}</div>
     {% endif %}
     {% if item.images | length < app_settings.image_max_per_product %}
-      <form method="post" action="/admin/products/{{ item.id }}/images" enctype="multipart/form-data" class="space-y-2">
+      {# Загрузка: перетащите файлы в зону, нажмите на неё или вставьте картинку из буфера (Ctrl+V). Без JavaScript это
+         обычная форма с полем выбора файлов и кнопкой «Загрузить»; скрипт (static/js/image_drop.js) её улучшает. #}
+      <form method="post" action="/admin/products/{{ item.id }}/images" enctype="multipart/form-data" class="space-y-3"
+            data-image-drop data-url="/admin/products/{{ item.id }}/images" data-max-bytes="{{ max_image_bytes }}"
+            data-slots="{{ app_settings.image_max_per_product - (item.images | length) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="file" name="files" accept="image/jpeg,image/png,image/webp" multiple required class="block w-full text-sm">
-        <p class="text-xs text-slate-500 dark:text-slate-300">JPEG, PNG или WebP до 2 МБ, не больше {{ app_settings.image_max_per_product }} изображений на товар.</p>
-        <button class="btn-secondary" type="submit">Загрузить</button>
+        <label data-dropzone for="image-files" class="dropzone flex cursor-pointer flex-col items-center justify-center gap-1 border-2 border-dashed border-slate-600 p-5 text-center text-sm text-slate-300 hover:border-brand-400 focus-within:border-brand-400">
+          <span class="font-medium text-white">Перетащите фото сюда</span>
+          <span>или нажмите, чтобы выбрать файлы. Можно вставить картинку: Ctrl+V.</span>
+          <input id="image-files" type="file" name="files" accept="image/jpeg,image/png,image/webp" multiple required class="mt-2 block w-full text-sm">
+        </label>
+        <p class="text-xs text-slate-300">JPEG, PNG или WebP до 2 МБ, не больше {{ app_settings.image_max_per_product }} изображений на товар. Файлы загружаются сразу.</p>
+        <button data-fallback class="btn-secondary" type="submit">Загрузить</button>
+        <ul data-upload-list class="space-y-2" aria-live="polite"></ul>
       </form>
+      <script src="/static/js/image_drop.js" defer></script>
     {% else %}
       <p class="text-sm text-slate-500 dark:text-slate-300">Достигнут лимит изображений ({{ app_settings.image_max_per_product }}). Удалите лишнее, чтобы добавить новое.</p>
     {% endif %}

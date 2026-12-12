@@ -22,6 +22,8 @@
   .input { @apply block w-full rounded-input border border-slate-600 bg-slate-900 px-3 py-3 text-sm text-white placeholder-slate-400 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500; }
   /* Подписи полей: мелкие заглавные. */
   .label { @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-300; }
+  /* Зона перетаскивания файлов (загрузка картинок товара): при перетаскивании над ней подсвечивается. */
+  .dropzone.is-over { @apply border-brand-400 bg-slate-800; }
   /* Карточки: графитовая плашка на тёмном фоне, тонкая линия вместо тени. */
   .card { @apply border border-slate-700 bg-slate-800; }
   .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em]; }
