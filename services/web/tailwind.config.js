@@ -34,7 +34,7 @@ const tone = {
 };
 
 module.exports = {
-  content: ["./app/templates/**/*.html"],
+  content: ["./app/templates/**/*.html", "./app/static/js/*.js"],  // классы из js/ тоже попадают в стили
   // Сайт тёмный всегда: на <html> стоит class="dark" (см. base.html), поэтому все варианты dark: включены. Светлого режима нет:
   // стиль строится на тёмной графитовой «сцене» (как у премиальных автомобильных сайтов).
   darkMode: "class",

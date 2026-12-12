@@ -7,16 +7,14 @@
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from app.api_client import ApiError
 from app.deps import AdminDep, ApiDep
 from app.errors import is_htmx
-from app.templating import parse_rubles, render
+from app.templating import MAX_IMAGE_BYTES, parse_rubles, render
 
 router = APIRouter(prefix="/admin")
-
-MAX_IMAGE_BYTES = 2 * 1024 * 1024
 
 
 @router.get("/products")
@@ -410,7 +408,10 @@ async def product_images_upload(
     # Пустое поле выбора файла приходит как обычная строка, а не файл: принимаем и его и пропускаем ниже.
     files: Annotated[list[UploadFile | str] | None, File()] = None,
 ) -> Response:
-    """Загружает выбранные файлы по одному (api принимает по одному) и показывает одно итоговое сообщение."""
+    """Загружает выбранные файлы по одному (api принимает по одному) и показывает одно итоговое сообщение.
+
+    Скрипт перетаскивания (static/js/image_drop.js) просит ответ в JSON (`Accept: application/json`): без перенаправления
+    и без сообщений в сессии, итог по каждому файлу он показывает сам."""
     session = request.state.session
     uploaded = 0
     problems: list[str] = []
@@ -442,6 +443,8 @@ async def product_images_upload(
                 problems.append(exc.detail if exc.status in (404, 409) else f"{name}: {exc.detail}")
                 if exc.status in (404, 409):
                     break  # товара нет или лимит достигнут: остальные файлы не отправляем
+    if "application/json" in request.headers.get("accept", ""):
+        return JSONResponse({"chosen": chosen, "uploaded": uploaded, "problems": problems})
     if not chosen:
         session.flash("Выберите файлы с изображениями.", "error")
     else:
