@@ -49,7 +49,13 @@ def main() -> None:
     token = csrf(client.get("/register").text)
     response = client.post(
         "/register",
-        data={"email": email, "password": PASSWORD, "password2": PASSWORD, "csrf_token": token},
+        data={
+            "email": email,
+            "password": PASSWORD,
+            "password2": PASSWORD,
+            "consent": "on",  # галочка согласия на обработку персональных данных
+            "csrf_token": token,
+        },
     )
     if response.status_code != 303:
         fail(f"регистрация не удалась: {response.status_code}")

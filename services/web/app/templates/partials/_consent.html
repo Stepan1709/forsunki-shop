@@ -1,0 +1,9 @@
+{# Галочка согласия на обработку персональных данных: не отмечена по умолчанию, форма без неё не отправляется.
+   Для заявок значение берётся из form.consent, для регистрации из consent_checked. #}
+<div>
+  <label class="flex items-start gap-3 text-sm text-slate-300" for="consent">
+    <input id="consent" name="consent" type="checkbox" value="on" required class="mt-1 h-4 w-4 shrink-0" {{ 'checked' if (form and form.consent) or consent_checked }}>
+    <span>Я даю <a href="/consent" target="_blank" rel="noopener" class="text-brand-300 underline">согласие на обработку персональных данных</a> и ознакомлен(а) с <a href="/privacy" target="_blank" rel="noopener" class="text-brand-300 underline">Политикой обработки персональных данных</a> *</span>
+  </label>
+  {% if field_errors and field_errors.consent %}<p class="field-error">{{ field_errors.consent }}</p>{% endif %}
+</div>

@@ -82,7 +82,7 @@ async def test_registration_writes_event_to_outbox_in_same_transaction(
 ) -> None:
     response = await client.post(
         "/auth/register",
-        json={"email": "new@example.com", "password": "long-enough-pass"},
+        json={"email": "new@example.com", "password": "long-enough-pass", "consent": True},
         headers={"X-Request-ID": "req-abc-123"},
     )
 
@@ -98,7 +98,7 @@ async def test_registration_writes_event_to_outbox_in_same_transaction(
 async def test_duplicate_registration_does_not_leave_event_behind(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
-    body = {"email": "dup@example.com", "password": "long-enough-pass"}
+    body = {"email": "dup@example.com", "password": "long-enough-pass", "consent": True}
     await client.post("/auth/register", json=body)
     await client.post("/auth/register", json=body)  # 409: транзакция откатилась
 
@@ -208,7 +208,7 @@ async def test_registered_user_event_reaches_worker_handler_with_same_correlatio
     try:
         response = await client.post(
             "/auth/register",
-            json={"email": "e2e@example.com", "password": "long-enough-pass"},
+            json={"email": "e2e@example.com", "password": "long-enough-pass", "consent": True},
             headers={"X-Request-ID": "e2e-correlation-1"},
         )
         await wait_until(lambda: len(received) == 1, limit=15)

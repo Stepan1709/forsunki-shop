@@ -102,7 +102,7 @@ class BuyerUser(HttpUser):
             email = f"load-{uuid.uuid4().hex[:12]}@example.com"
             self.client.post(
                 "/auth/register",
-                json={"email": email, "password": PASSWORD},
+                json={"email": email, "password": PASSWORD, "consent": True},
                 name="[setup] register",
             )
             token = self.client.post(
