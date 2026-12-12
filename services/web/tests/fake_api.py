@@ -598,9 +598,9 @@ class FakeApi:
         }
 
     def _admin_orders(self, call: Call, email: str) -> httpx.Response:
-        """Раздел «Заказы»: только администратор. Продление и подтверждение оплаты только у заказа при получении."""
+        """Раздел «Заказы»: администратор и мастер. Продление и подтверждение оплаты только у заказа при получении."""
         m, p = call.method, call.path
-        if USERS[email][1] != "admin":
+        if USERS[email][1] not in ("admin", "master"):
             return self._problem(403, "Недостаточно прав")
 
         def admin_view(order: dict[str, Any]) -> dict[str, Any]:

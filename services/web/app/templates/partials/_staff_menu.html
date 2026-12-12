@@ -1,0 +1,44 @@
+{# Меню сотрудника в шапке: администратору «Управление» (три группы), мастеру «Работа» (Клиенты и Заказы).
+   Выпадающий список на <details>: открывается без JavaScript, работает с клавиатуры; Alpine закрывает его по клику вне
+   меню и по Esc. Кнопка подсвечена, пока открыта любая страница раздела /admin. #}
+{% set in_admin = request.url.path.startswith('/admin') %}
+{% if user.is_admin %}
+  {% set groups = [
+    ('Работа', [('/admin/repair', 'Клиенты'), ('/admin/orders', 'Заказы')]),
+    ('Каталог', [('/admin/products', 'Товары'), ('/admin/services', 'Услуги'), ('/admin/extensions', 'Расширение')]),
+    ('Сайт', [('/admin/about', 'Тексты'), ('/admin/stats', 'Статистика')]),
+  ] %}
+  {% set label = 'Управление' %}
+{% else %}
+  {% set groups = [(None, [('/admin/repair', 'Клиенты'), ('/admin/orders', 'Заказы')])] %}
+  {% set label = 'Работа' %}
+{% endif %}
+
+{% if mobile %}
+  <details class="group border-t border-slate-700 pt-3" {{ 'open' if in_admin }}>
+    <summary class="flex cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden {{ 'text-brand-400' if in_admin }}">{{ label }}
+      <svg class="h-4 w-4 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <div class="mt-2 flex flex-col gap-2 pl-3">
+      {% for title, items in groups %}
+        {% if title %}<div class="mt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">{{ title }}</div>{% endif %}
+        {% for href, text in items %}<a href="{{ href }}" {{ 'aria-current=page' if request.url.path.startswith(href) }}>{{ text }}</a>{% endfor %}
+      {% endfor %}
+    </div>
+  </details>
+{% else %}
+  <details class="relative" data-staff-menu x-data @click.outside="$el.open = false" @keydown.escape.window="$el.open = false">
+    <summary class="flex cursor-pointer list-none items-center gap-1 hover:text-brand-400 [&::-webkit-details-marker]:hidden {{ 'text-brand-400' if in_admin }}" aria-label="{{ label }}: разделы для сотрудников">
+      {{ label }}
+      <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <div class="absolute right-0 top-full z-40 mt-3 w-64 border border-slate-700 bg-slate-900 py-2 shadow-xl normal-case tracking-normal">
+      {% for title, items in groups %}
+        {% if title %}<div class="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">{{ title }}</div>{% endif %}
+        {% for href, text in items %}
+          <a href="{{ href }}" class="block px-4 py-2 text-sm font-medium hover:bg-slate-800 hover:text-brand-400 {{ 'text-brand-400' if request.url.path.startswith(href) }}" {{ 'aria-current=page' if request.url.path.startswith(href) }}>{{ text }}</a>
+        {% endfor %}
+      {% endfor %}
+    </div>
+  </details>
+{% endif %}

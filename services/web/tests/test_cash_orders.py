@@ -195,8 +195,9 @@ async def test_orders_section_requires_admin(buyer: httpx.AsyncClient, api: Fake
     assert not [c for c in api.calls if c.path.startswith("/admin/orders")]
 
 
-async def test_master_cannot_open_orders(master: httpx.AsyncClient) -> None:
-    assert (await master.get("/admin/orders")).status_code == 403
+async def test_master_can_open_orders(master: httpx.AsyncClient) -> None:
+    """Мастер заказывает детали для ремонта: раздел «Заказы» ему открыт (см. test_staff_menu.py)."""
+    assert (await master.get("/admin/orders")).status_code == 200
 
 
 async def test_order_actions_require_csrf(admin: httpx.AsyncClient, api: FakeApi) -> None:
