@@ -1,3 +1,5 @@
+{# Первая строка: новинки подменяются вместе с результатами (см. _new_block.html). Только для ответа на смену фильтра. #}
+{% if new_block_oob %}{% with oob = true %}{% include "shop/_new_block.html" %}{% endwith %}{% endif %}
 {% if notice %}<p class="mb-3 text-sm text-amber-700 dark:text-amber-400">{{ notice }}</p>{% endif %}
 {% if items %}
   <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
