@@ -125,12 +125,19 @@ async def shop_list(
         if page["next_cursor"]
         else None
     )
-    context = {"items": page["items"], "next_query": next_query, "notice": notice}
+    context: dict[str, Any] = {"items": page["items"], "next_query": next_query, "notice": notice}
+    # Блок «Новинки» только на «чистой» странице: без поиска, фильтров и курсора. Иначе он мешал бы результатам и
+    # дублировал бы карточки; сбой этого блока не должен ломать магазин, поэтому ошибки api глотаются.
+    clean = not (q or cursor or vehicle or fit_on or any(filters.values()))
 
     if is_htmx(request):
-        # «Показать ещё» присылает только следующие карточки, смена фильтра заменяет весь блок результатов.
-        name = "shop/_page.html" if cursor else "shop/_results.html"
-        return render(request, name, context)
+        # «Показать ещё» присылает только следующие карточки. Смена фильтра заменяет блок результатов и, через
+        # hx-swap-oob, блок новинок: он исчезает, как только начат поиск или фильтр, и возвращается, когда они очищены.
+        if cursor:
+            return render(request, "shop/_page.html", context)
+        context["new_items"] = await _new_items(api, product_class) if clean else []
+        context["new_block_oob"] = True
+        return render(request, "shop/_results.html", context)
 
     scope = {"class": product_class} if product_class else {}
     context.update(
@@ -145,9 +152,6 @@ async def shop_list(
         garage=await list_vehicles(api) if request.state.session.is_authenticated else [],
         current_url=request.url.path + ("?" + request.url.query if request.url.query else ""),
     )
-    # Блок «Новинки» только на «чистой» странице: без поиска, фильтров и курсора. Иначе он мешал бы результатам и
-    # дублировал бы карточки; сбой этого блока не должен ломать магазин, поэтому ошибки api глотаются.
-    clean = not (q or cursor or vehicle or fit_on or any(filters.values()))
     context["new_items"] = await _new_items(api, product_class) if clean else []
     return render(request, "shop/list.html", context)
 

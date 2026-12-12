@@ -104,22 +104,10 @@
   </div>
 </form>
 
-{# Блок «Новинки»: только на чистой странице магазина (см. routes/shop.py). Карточки те же, что в основном списке. #}
-{% if new_items %}
-<section class="mt-6" aria-labelledby="new-title">
-  <h2 id="new-title" class="text-xl font-medium">Новинки</h2>
-  <div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-    {% for i in new_items %}{% include "shop/_card.html" %}{% endfor %}
-  </div>
-</section>
-{# Разделитель и заголовок основного списка: только когда выше показан блок новинок. Новинки остаются и в списке ниже
-   (с бейджем «Новинка» в карточке). Заголовок вне #results: htmx заменяет только содержимое результатов. #}
-<div class="mt-10 border-t border-slate-200 pt-6 dark:border-slate-700">
-  <h2 id="all-title" class="text-xl font-medium">Все товары</h2>
-</div>
-{% endif %}
+{% include "shop/_new_block.html" %}
 
-<div id="results" class="{{ 'mt-3' if new_items else 'mt-6' }}">
+{# Отступ результатов: 12 px под заголовком «Все товары» (когда блок новинок не пустой), иначе 24 px. #}
+<div id="results" class="mt-6 [#new-block:not(:empty)+&]:mt-3">
   {% include "shop/_results.html" %}
 </div>
 {% endblock %}
