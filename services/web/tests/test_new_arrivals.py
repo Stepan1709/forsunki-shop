@@ -52,11 +52,88 @@ async def test_new_block_is_not_shown_with_search_filters_or_cursor(
     assert not api.called("GET", "/catalog/new")  # лишнего запроса к api нет
 
 
-async def test_new_block_is_not_in_htmx_responses(client: httpx.AsyncClient, api: FakeApi) -> None:
+OOB_EMPTY = '<div id="new-block" hx-swap-oob="true"></div>'
+
+
+async def test_new_block_is_in_a_container_that_htmx_can_replace(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    api.new_items = [new_item(7, "Новая форсунка Bosch")]
+    page = (await client.get("/shop")).text
+    assert (
+        page.index('id="new-block"')
+        < page.index("Новая форсунка Bosch")
+        < page.index('id="results"')
+    )
+    assert "hx-swap-oob" not in page  # при обычной загрузке контейнер просто часть страницы
+    empty = (await client.get("/shop?q=0445")).text
+    assert '<div id="new-block"></div>' in empty  # контейнер на месте, но пустой
+    assert 'id="new-title"' not in empty
+    assert 'id="all-title"' not in empty
+
+
+async def test_htmx_filter_removes_the_new_block_without_reloading(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
     api.new_items = [new_item()]
+    for query in ("?q=0445", "?manufacturer=bosch", "?condition=new", "?type=common_rail"):
+        response = await client.get("/shop" + query, headers=HTMX)
+        assert OOB_EMPTY in response.text, query  # htmx заменит контейнер пустым
+        assert 'id="new-title"' not in response.text, query
+    assert not api.called("GET", "/catalog/new")  # при фильтре лишнего запроса к api нет
+
+
+async def test_htmx_request_with_cleared_filters_brings_the_new_block_back(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    api.new_items = [new_item(7, "Новая форсунка Bosch")]
     response = await client.get("/shop", headers=HTMX)
+    assert '<div id="new-block" hx-swap-oob="true">' in response.text
+    assert "Новая форсунка Bosch" in response.text
+    assert 'id="all-title"' in response.text
+    assert api.called("GET", "/catalog/new")
+
+
+async def test_htmx_clean_request_without_new_items_returns_an_empty_container(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.get("/shop", headers=HTMX)
+    assert OOB_EMPTY in response.text
     assert 'id="new-title"' not in response.text
+
+
+async def test_show_more_does_not_touch_the_new_block(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    api.new_items = [new_item()]
+    response = await client.get("/shop?cursor=c2", headers=HTMX)
+    assert "new-block" not in response.text
+    assert "hx-swap-oob" not in response.text
     assert not api.called("GET", "/catalog/new")
+
+
+async def test_htmx_response_still_contains_the_results(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    api.new_items = [new_item()]
+    response = await client.get("/shop?manufacturer=bosch", headers=HTMX)
+    assert "Форсунка Bosch" in response.text
+    assert "<html" not in response.text  # только фрагменты
+
+
+async def test_htmx_new_block_failure_does_not_break_the_filter_response(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    api.overrides["/catalog/new"] = lambda call: Response(500, json={"detail": "boom"})
+    response = await client.get("/shop", headers=HTMX)
+    assert response.status_code == 200
+    assert OOB_EMPTY in response.text
+    assert "Форсунка Bosch" in response.text
+
+
+async def test_results_spacing_depends_on_the_new_block(client: httpx.AsyncClient) -> None:
+    page = (await client.get("/shop")).text
+    assert 'id="results" class="mt-6 [#new-block:not(:empty)+&]:mt-3"' in page
 
 
 async def test_shop_still_opens_when_new_items_request_fails(
