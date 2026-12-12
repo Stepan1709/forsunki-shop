@@ -133,6 +133,7 @@ async def test_register_logs_in_and_validates(client: httpx.AsyncClient) -> None
             "email": "n@example.com",
             "password": "pass-12345",
             "password2": "other",
+            "consent": "on",
             "csrf_token": token,
         },
     )
@@ -145,6 +146,7 @@ async def test_register_logs_in_and_validates(client: httpx.AsyncClient) -> None
             "email": "n@example.com",
             "password": "short",
             "password2": "short",
+            "consent": "on",
             "csrf_token": token,
         },
     )
@@ -157,6 +159,7 @@ async def test_register_logs_in_and_validates(client: httpx.AsyncClient) -> None
             "email": "new@example.com",
             "password": "pass-12345",
             "password2": "pass-12345",
+            "consent": "on",
             "csrf_token": token,
         },
     )

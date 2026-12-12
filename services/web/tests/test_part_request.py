@@ -31,6 +31,7 @@ def data_for(token: str, **fields: str) -> dict[str, str]:
         "vehicle": "",
         "comment": "",
         "website": "",
+        "consent": "on",
     }
     return {**base, **fields}
 

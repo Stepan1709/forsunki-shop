@@ -21,6 +21,7 @@
       <label class="label" for="password2">Повторите пароль</label>
       <input id="password2" name="password2" type="password" class="input" required minlength="8" maxlength="128" autocomplete="new-password">
     </div>
+    {% include "partials/_consent.html" %}
     <button class="btn-primary w-full" type="submit">Зарегистрироваться</button>
   </form>
   <p class="mt-4 text-center text-sm text-slate-500 dark:text-slate-300">Уже есть аккаунт? <a class="text-brand-700 underline dark:text-brand-300" href="/login">Войти</a></p>

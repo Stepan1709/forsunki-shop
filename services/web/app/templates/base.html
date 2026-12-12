@@ -110,6 +110,10 @@
       <div>
         <div class="flex items-center gap-2 font-semibold text-white"><img src="/static/brand/logo-256.png" width="24" height="24" alt="" class="h-6 w-6">{{ shop.shop_name }}</div>
         <div>Дизельные форсунки: продажа и ремонт</div>
+        <div class="mt-3 space-y-1">
+          <div><a href="/privacy" class="hover:text-white hover:underline">Политика обработки персональных данных</a></div>
+          <div><a href="/consent" class="hover:text-white hover:underline">Согласие на обработку персональных данных</a></div>
+        </div>
       </div>
       <div>
         {% if shop.shop_phone %}<div>{{ shop.shop_phone }}</div>{% endif %}

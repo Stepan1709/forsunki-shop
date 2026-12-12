@@ -43,5 +43,6 @@
       {% if field_errors and field_errors.description %}<p class="field-error">{{ field_errors.description }}</p>{% endif %}
     </div>
   </div>
+  {% include "partials/_consent.html" %}
   <button class="btn-primary" type="submit">Отправить заявку <span id="repair-spinner" class="spinner"></span></button>
 </form>

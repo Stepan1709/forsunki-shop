@@ -72,6 +72,9 @@ class RepairRequest(Base):
     part_article: Mapped[str | None] = mapped_column(String(100), default=None)
     part_manufacturer: Mapped[str | None] = mapped_column(String(100), default=None)
     part_name: Mapped[str | None] = mapped_column(String(200), default=None)
+    # Согласие на обработку персональных данных (см. core/consent.py); пусто у заявок до его появления.
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    consent_version: Mapped[str | None] = mapped_column(String(20), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (

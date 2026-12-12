@@ -29,6 +29,10 @@ class User(Base):
         default=UserRole.CUSTOMER,
     )
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # Согласие на обработку персональных данных при регистрации (см. core/consent.py). Пусто у аккаунтов, созданных
+    # администратором (команда create-user) и до появления согласия.
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    consent_version: Mapped[str | None] = mapped_column(String(20), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

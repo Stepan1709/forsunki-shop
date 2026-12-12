@@ -60,5 +60,6 @@
       <textarea id="comment" name="comment" class="input" rows="4" maxlength="2000" placeholder="Нужна новая или восстановленная, к какому сроку…">{{ form.comment or '' }}</textarea>
     </div>
   </div>
+  {% include "partials/_consent.html" %}
   <button class="btn-primary" type="submit">Отправить заявку <span id="part-spinner" class="spinner"></span></button>
 </form>

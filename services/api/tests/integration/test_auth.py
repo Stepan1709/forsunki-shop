@@ -23,7 +23,9 @@ class RecordingSink:
 async def register(
     client: httpx.AsyncClient, email: str = "ivan@example.com", password: str = PASSWORD
 ) -> httpx.Response:
-    return await client.post("/auth/register", json={"email": email, "password": password})
+    return await client.post(
+        "/auth/register", json={"email": email, "password": password, "consent": True}
+    )
 
 
 async def login(

@@ -195,7 +195,9 @@ PASSWORD = "correct-horse-battery"
 async def _login_headers(
     client: httpx.AsyncClient, email: str, role: str, app: FastAPI
 ) -> dict[str, str]:
-    await client.post("/auth/register", json={"email": email, "password": PASSWORD})
+    await client.post(
+        "/auth/register", json={"email": email, "password": PASSWORD, "consent": True}
+    )
     if role != "customer":
         async with app.state.resources.engine.begin() as conn:
             await conn.execute(

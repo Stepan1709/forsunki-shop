@@ -50,6 +50,7 @@ REPAIR_BODY: dict[str, Any] = {
     "vehicle": "Mercedes Sprinter 2.1 CDI, OM651",
     "injector": "Bosch 0 445 110 183",
     "description": "Двигатель троит на холодную, дымит чёрным.",
+    "consent": True,
 }
 
 
