@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.consent import consent_now
 from app.core.errors import ConflictError, UnauthorizedError
 from app.core.events import EventSink
 from app.core.ratelimit import RateLimiter
@@ -46,10 +47,14 @@ class AuthService:
         self._users = UserRepository(session)
         self._tokens = RefreshTokenRepository(session)
 
-    async def create_user(self, email: str, password: str, role: UserRole) -> User:
+    async def create_user(
+        self, email: str, password: str, role: UserRole, *, consent: bool = False
+    ) -> User:
         """Создаёт пользователя. Дубль email отсекает UNIQUE в БД, а не проверка «сначала SELECT»:
         проверка-затем-вставка при двух параллельных запросах пропустила бы оба."""
         user = User(email=email, password_hash=await hash_password(password), role=role)
+        if consent:
+            user.consent_at, user.consent_version = consent_now()
         try:
             await self._users.add(user)
         except IntegrityError:
@@ -67,7 +72,7 @@ class AuthService:
         await self._limiter.check(
             f"register:ip:{client_ip}", s.register_ip_limit, s.register_window_seconds
         )
-        user = await self.create_user(email, password, UserRole.CUSTOMER)
+        user = await self.create_user(email, password, UserRole.CUSTOMER, consent=True)
         log.info("user_registered", user_id=str(user.id))
         return user
 

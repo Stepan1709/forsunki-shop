@@ -30,6 +30,7 @@ PART_BODY: dict[str, Any] = {
     "part_name": "Форсунка Common Rail",
     "quantity": 4,
     "comment": "Нужны четыре штуки одной партии.",
+    "consent": True,
 }
 
 

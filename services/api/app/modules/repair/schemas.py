@@ -2,7 +2,16 @@ import re
 import uuid
 from typing import Self
 
-from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    EmailStr,
+    Field,
+    StrictBool,
+    field_validator,
+    model_validator,
+)
+
+from app.core.consent import require_consent
 
 _PHONE = re.compile(r"[0-9+()\- ]{6,32}")
 
@@ -18,6 +27,10 @@ class RepairRequestIn(BaseModel):
     description: str = Field(min_length=10, max_length=2000)
     # Поле-ловушка для ботов: в форме оно скрыто от людей, а бот заполняет все поля подряд.
     website: str = Field(default="", max_length=200)
+    # Явное согласие на обработку персональных данных (без него заявка не принимается).
+    consent: StrictBool  # обязательное поле: только настоящее true (не строка и не число)
+
+    _consent_given = field_validator("consent")(require_consent)
 
     @field_validator("name", "vehicle", "description", "injector", "phone", mode="before")
     @classmethod
@@ -64,6 +77,9 @@ class PartRequestIn(BaseModel):
     )
     comment: str | None = Field(default=None, max_length=2000)
     website: str = Field(default="", max_length=200)  # поле-ловушка для ботов
+    consent: StrictBool  # обязательное поле: только настоящее true (не строка и не число)
+
+    _consent_given = field_validator("consent")(require_consent)
 
     @field_validator(
         "name",

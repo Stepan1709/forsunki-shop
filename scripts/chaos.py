@@ -129,7 +129,8 @@ class Buyer:
         self.client = client
         self.email = f"chaos-{uuid.uuid4().hex[:10]}@example.com"
         client.post(
-            f"{API}/auth/register", json={"email": self.email, "password": PASSWORD}
+            f"{API}/auth/register",
+            json={"email": self.email, "password": PASSWORD, "consent": True},
         ).raise_for_status()
         tokens = client.post(
             f"{API}/auth/login", json={"email": self.email, "password": PASSWORD}

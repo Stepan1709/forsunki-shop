@@ -11,6 +11,7 @@ from redis.exceptions import RedisError
 from app.api_client import ApiError, ApiUnavailable
 from app.deps import ApiDep
 from app.errors import is_htmx
+from app.legal import CONSENT_REQUIRED, POLICY_DATE
 from app.templating import render
 
 router = APIRouter()
@@ -37,6 +38,16 @@ async def home(request: Request, api: ApiDep) -> Response:
     return render(request, "index.html", {"featured": featured})
 
 
+@router.get("/privacy")
+async def privacy_page(request: Request) -> Response:
+    return render(request, "privacy.html", {"policy_date": POLICY_DATE})
+
+
+@router.get("/consent")
+async def consent_page(request: Request) -> Response:
+    return render(request, "consent.html", {"policy_date": POLICY_DATE})
+
+
 @router.get("/repair")
 async def repair_page(request: Request, api: ApiDep) -> Response:
     # Ключ идемпотентности создаётся при показе формы: повторная отправка той же формы (двойной клик,
@@ -46,6 +57,28 @@ async def repair_page(request: Request, api: ApiDep) -> Response:
         "repair.html",
         {"services": await repair_services(api), "idem": str(uuid.uuid4()), "form": {}},
     )
+
+
+async def _repair_failure(
+    request: Request,
+    api: ApiDep,
+    key: str,
+    form: dict[str, Any],
+    error: str,
+    field_errors: dict[str, str],
+    status: int,
+) -> Response:
+    """Форма заявки с сообщением об ошибке: введённое не теряется, галочка согласия остаётся как была."""
+    context = {
+        "services": await repair_services(api),
+        "idem": key,
+        "form": form,
+        "error": error,
+        "field_errors": field_errors,
+    }
+    if is_htmx(request):
+        return render(request, "partials/_repair_form.html", context, status_code=200)
+    return render(request, "repair.html", context, status)
 
 
 @router.post("/repair")
@@ -60,6 +93,7 @@ async def repair_submit(
     description: Annotated[str, Form()] = "",
     website: Annotated[str, Form()] = "",  # поле-ловушка для ботов, человек его не видит
     idem: Annotated[str, Form()] = "",
+    consent: Annotated[str, Form()] = "",  # галочка согласия на обработку персональных данных
 ) -> Response:
     form = {
         "name": name,
@@ -73,24 +107,32 @@ async def repair_submit(
         key = str(uuid.UUID(idem))
     except ValueError:
         key = str(uuid.uuid4())
-    payload = {k: (v.strip() or None) for k, v in form.items()}
+    consented = bool(consent.strip())
+    form_view: dict[str, Any] = {
+        **form,
+        "consent": consented,
+    }  # галочка остаётся отмеченной при ошибке
+    if not consented:
+        return await _repair_failure(
+            request, api, key, form_view, CONSENT_REQUIRED, {"consent": CONSENT_REQUIRED}, 422
+        )
+    payload: dict[str, Any] = {k: (v.strip() or None) for k, v in form.items()}
     payload["website"] = website
+    payload["consent"] = True
     try:
         await api.post("/repair-requests", json=payload, headers={"Idempotency-Key": key})
     except ApiError as exc:
         if exc.status not in (422, 429, 409):
             raise
-        context = {
-            "services": await repair_services(api),
-            "idem": key,
-            "form": form,
-            "error": exc.detail if exc.status != 422 else "Проверьте поля формы",
-            "field_errors": exc.field_errors,
-        }
-        status = 429 if exc.status == 429 else 422
-        if is_htmx(request):
-            return render(request, "partials/_repair_form.html", context, status_code=200)
-        return render(request, "repair.html", context, status)
+        return await _repair_failure(
+            request,
+            api,
+            key,
+            form_view,
+            exc.detail if exc.status != 422 else "Проверьте поля формы",
+            exc.field_errors,
+            429 if exc.status == 429 else 422,
+        )
     if is_htmx(request):
         return render(request, "partials/_repair_done.html")
     return render(
