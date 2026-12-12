@@ -67,6 +67,9 @@ def paragraphs(text: str) -> list[str]:
     return [p.strip() for p in str(text).replace("\r\n", "\n").split("\n\n") if p.strip()]
 
 
+# Размер одной картинки товара (совпадает с настройкой api; настоящая проверка там и в маршруте загрузки).
+MAX_IMAGE_BYTES = 2 * 1024 * 1024
+
 templates.env.filters["money"] = money
 templates.env.filters["paragraphs"] = paragraphs
 templates.env.filters["dt"] = dt
@@ -75,6 +78,7 @@ templates.env.globals.update(
     payment_method_labels=PAYMENT_METHOD_LABELS,
     condition_labels=CONDITION_LABELS,
     rubles_input=rubles_input,
+    max_image_bytes=MAX_IMAGE_BYTES,  # лимит одной картинки: нужен скрипту загрузки (data-max-bytes)
 )
 
 

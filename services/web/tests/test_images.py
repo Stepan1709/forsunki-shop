@@ -132,6 +132,71 @@ async def test_upload_to_missing_product_is_reported(
     assert "Товар не найден" in (await admin.get("/admin/products/1")).text
 
 
+# ------------------------------------------------------------------------------------ перетаскивание
+async def test_form_has_dropzone_markup_for_the_script(admin: httpx.AsyncClient) -> None:
+    page = (await admin.get("/admin/products/2")).text  # у товара 2 два изображения из пяти
+    assert "data-image-drop" in page
+    assert 'data-url="/admin/products/2/images"' in page
+    assert 'data-max-bytes="2097152"' in page
+    assert 'data-slots="3"' in page
+    assert "data-dropzone" in page
+    assert "data-upload-list" in page
+    assert "/static/js/image_drop.js" in page
+    # Запасной вариант без JavaScript остаётся: поле выбора и кнопка.
+    assert 'name="files"' in page
+    assert "data-fallback" in page
+
+
+async def test_json_mode_reports_result_without_redirect_or_flash(
+    admin: httpx.AsyncClient, api: FakeApi
+) -> None:
+    response = await admin.post(
+        "/admin/products/1/images",
+        data={"csrf_token": await token(admin)},
+        files=[("files", ("a.png", PNG, "image/png"))],
+        headers={"Accept": "application/json"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"chosen": 1, "uploaded": 1, "problems": []}
+    assert len(api.called("POST", "/catalog/injectors/1/images")) == 1
+    # Итог показывает сам скрипт: сообщений в сессии не остаётся.
+    assert "Загружено изображений" not in (await admin.get("/admin/products/1")).text
+
+
+async def test_json_mode_reports_oversized_file(admin: httpx.AsyncClient, api: FakeApi) -> None:
+    response = await admin.post(
+        "/admin/products/1/images",
+        data={"csrf_token": await token(admin)},
+        files=[("files", ("big.png", BIG, "image/png"))],
+        headers={"Accept": "application/json"},
+    )
+    assert response.json() == {"chosen": 1, "uploaded": 0, "problems": ["big.png: больше 2 МБ"]}
+    assert not api.called("POST", "/catalog/injectors/1/images")
+
+
+async def test_json_mode_reports_the_limit(admin: httpx.AsyncClient, api: FakeApi) -> None:
+    api.image_limit_reached = True
+    response = await admin.post(
+        "/admin/products/1/images",
+        data={"csrf_token": await token(admin)},
+        files=[("files", ("a.png", PNG, "image/png"))],
+        headers={"Accept": "application/json"},
+    )
+    body = response.json()
+    assert body["uploaded"] == 0
+    assert "лимит" in body["problems"][0].lower()
+
+
+async def test_json_mode_requires_csrf(admin: httpx.AsyncClient, api: FakeApi) -> None:
+    response = await admin.post(
+        "/admin/products/1/images",
+        files=[("files", ("a.png", PNG, "image/png"))],
+        headers={"Accept": "application/json"},
+    )
+    assert response.status_code == 403
+    assert not api.called("POST", "/catalog/injectors/1/images")
+
+
 # ------------------------------------------------------------------------------------ порядок и удаление
 async def test_move_right_swaps_with_neighbour(admin: httpx.AsyncClient, api: FakeApi) -> None:
     response = await admin.post(
