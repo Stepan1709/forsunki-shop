@@ -2,8 +2,17 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StrictBool,
+    field_validator,
+)
 
+from app.core.consent import require_consent
 from app.modules.users.models import UserRole
 
 
@@ -19,6 +28,10 @@ class RegisterRequest(BaseModel):
     email: NormalizedEmail
     # Верхний предел защищает от огромных «паролей», на хэширование которых уходил бы CPU.
     password: str = Field(min_length=8, max_length=128)
+    # Явное согласие на обработку персональных данных: без него регистрация не проходит.
+    consent: StrictBool  # обязательное поле: только настоящее true (не строка и не число)
+
+    _consent_given = field_validator("consent")(require_consent)
 
 
 class LoginRequest(BaseModel):

@@ -7,6 +7,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.api_client import ApiError
 from app.deps import ApiDep, MaybeUserDep, SessionDep
+from app.legal import CONSENT_REQUIRED
 from app.templating import render
 
 router = APIRouter()
@@ -71,22 +72,35 @@ async def register(
     email: Annotated[str, Form()],
     password: Annotated[str, Form()],
     password2: Annotated[str, Form()],
+    consent: Annotated[str, Form()] = "",  # галочка согласия на обработку персональных данных
 ) -> Response:
     def failed(error: str, fields: dict[str, str] | None = None, status: int = 400) -> Response:
         return render(
             request,
             "auth/register.html",
-            {"error": error, "field_errors": fields or {}, "email": email},
+            {
+                "error": error,
+                "field_errors": fields or {},
+                "email": email,
+                "consent_checked": bool(consent.strip()),  # галочка остаётся отмеченной при ошибке
+            },
             status,
         )
 
     if password != password2:
         return failed("Пароли не совпадают")
+    if not consent.strip():
+        return failed(CONSENT_REQUIRED, {"consent": CONSENT_REQUIRED})
     try:
-        await api.post("/auth/register", json={"email": email.strip(), "password": password})
+        await api.post(
+            "/auth/register",
+            json={"email": email.strip(), "password": password, "consent": True},
+        )
         await api.login(email.strip(), password)
     except ApiError as exc:
-        fields = {k: v for k, v in exc.field_errors.items() if k in ("email", "password")}
+        fields = {
+            k: v for k, v in exc.field_errors.items() if k in ("email", "password", "consent")
+        }
         return failed(
             _error_text(exc) if not fields else "Проверьте поля формы",
             fields,

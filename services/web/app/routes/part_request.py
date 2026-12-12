@@ -13,6 +13,7 @@ from fastapi.responses import Response
 from app.api_client import ApiError
 from app.deps import ApiDep
 from app.errors import is_htmx
+from app.legal import CONSENT_REQUIRED
 from app.routes.garage import selected_vehicle
 from app.templating import render
 
@@ -70,8 +71,9 @@ async def part_request_submit(
     comment: Annotated[str, Form()] = "",
     website: Annotated[str, Form()] = "",  # поле-ловушка для ботов
     idem: Annotated[str, Form()] = "",
+    consent: Annotated[str, Form()] = "",  # галочка согласия на обработку персональных данных
 ) -> Response:
-    form = {
+    form: dict[str, Any] = {
         "name": name,
         "phone": phone,
         "email": email,
@@ -82,6 +84,7 @@ async def part_request_submit(
         "quantity": quantity,
         "vehicle": vehicle,
         "comment": comment,
+        "consent": bool(consent.strip()),  # галочка остаётся отмеченной при ошибке
     }
     try:
         key = str(uuid.UUID(idem))
@@ -93,8 +96,11 @@ async def part_request_submit(
         return _failure(request, form, key, "Проверьте поля формы", errors, 422)
 
     payload: dict[str, Any] = {
-        k: (v.strip() or None) for k, v in form.items() if k not in ("injector_id", "quantity")
+        k: (v.strip() or None)
+        for k, v in form.items()
+        if k not in ("injector_id", "quantity", "consent") and isinstance(v, str)
     }
+    payload["consent"] = True
     payload["injector_id"] = int(injector_id) if injector_id.isdigit() else None
     payload["quantity"] = int(quantity)
     payload["website"] = website
@@ -114,7 +120,7 @@ async def part_request_submit(
     return render(request, _PAGE, {"idem": key, "form": {}, "done": True})
 
 
-def _validate(form: dict[str, str]) -> dict[str, str]:
+def _validate(form: dict[str, Any]) -> dict[str, str]:
     """Те же правила, что в api, чтобы показать понятное сообщение у нужного поля (api остаётся главным)."""
     errors: dict[str, str] = {}
     if len(form["name"].strip()) < 2:
@@ -127,6 +133,8 @@ def _validate(form: dict[str, str]) -> dict[str, str]:
         or form["part_name"].strip()
     ):
         errors["part_name"] = "Укажите артикул, производителя или название товара"
+    if not form["consent"]:
+        errors["consent"] = CONSENT_REQUIRED
     quantity = form["quantity"].strip()
     if not quantity.isdigit() or not 1 <= int(quantity) <= 999:
         errors["quantity"] = "Укажите количество: от 1 до 999"
@@ -135,7 +143,7 @@ def _validate(form: dict[str, str]) -> dict[str, str]:
 
 def _failure(
     request: Request,
-    form: dict[str, str],
+    form: dict[str, Any],
     key: str,
     error: str,
     field_errors: dict[str, str],

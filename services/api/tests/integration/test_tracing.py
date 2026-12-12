@@ -186,7 +186,8 @@ async def test_event_published_during_http_request_belongs_to_the_request_trace(
 ) -> None:
     """Событие, созданное в обработчике запроса, получает контекст серверного спана этого запроса."""
     await client.post(
-        "/auth/register", json={"email": "t@example.com", "password": "correct-horse-1"}
+        "/auth/register",
+        json={"email": "t@example.com", "password": "correct-horse-1", "consent": True},
     )
     await asyncio.sleep(0.05)
     (request_span,) = finished(exporter, "POST /auth/register")

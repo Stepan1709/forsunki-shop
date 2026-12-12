@@ -128,7 +128,9 @@ def register_buyers(count: int) -> None:
     def one(_: int) -> str:
         email = f"load-{uuid.uuid4().hex[:12]}@example.com"
         httpx.post(
-            f"{API}/auth/register", json={"email": email, "password": password}, timeout=60
+            f"{API}/auth/register",
+            json={"email": email, "password": password, "consent": True},
+            timeout=60,
         ).raise_for_status()
         login = httpx.post(
             f"{API}/auth/login", json={"email": email, "password": password}, timeout=60

@@ -358,6 +358,7 @@ async def test_repair_submit_passes_idempotency_key_and_honeypot(
         "injector": "",
         "description": "Двигатель троит на холодную",
         "website": "",
+        "consent": "on",
     }
     response = await client.post("/repair", data=data, headers=HTMX)
     assert "Заявка принята" in response.text
@@ -385,6 +386,7 @@ async def test_repair_validation_error_is_shown_next_to_form(client: httpx.Async
             "vehicle": "Sprinter",
             "injector": "",
             "description": "Двигатель троит на холодную",
+            "consent": "on",
         },
     )
     assert response.status_code == 422
@@ -406,6 +408,7 @@ async def test_repair_rate_limit_message(client: httpx.AsyncClient) -> None:
             "vehicle": "Sprinter",
             "injector": "",
             "description": "Двигатель троит на холодную",
+            "consent": "on",
         },
     )
     assert response.status_code == 429

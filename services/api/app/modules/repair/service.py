@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.consent import consent_now
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.events import EventSink
 from app.core.idempotency import fingerprint
@@ -117,6 +118,7 @@ class RepairService:
             log.warning("repair_honeypot_triggered", kind=kind.value)
             return 201, {"id": str(uuid.uuid4()), "status": RepairStatus.NEW.value}
 
+        consent_at, consent_version = consent_now()
         # Атомарно: либо вставили новую заявку, либо ключ уже занят (повтор или одновременный дубль).
         inserted = await self._session.execute(
             pg_insert(RepairRequest)
@@ -126,6 +128,8 @@ class RepairService:
                 request_hash=request_hash,
                 status=RepairStatus.NEW,
                 kind=kind,
+                consent_at=consent_at,
+                consent_version=consent_version,
                 **values,
             )
             .on_conflict_do_nothing(index_elements=["idempotency_key"])

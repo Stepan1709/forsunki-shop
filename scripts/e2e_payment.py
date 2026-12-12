@@ -44,7 +44,7 @@ def main() -> None:
     # 1. Регистрация и вход
     email = f"e2e-{uuid.uuid4().hex[:10]}@example.com"
     client.post(
-        f"{API}/auth/register", json={"email": email, "password": PASSWORD}
+        f"{API}/auth/register", json={"email": email, "password": PASSWORD, "consent": True}
     ).raise_for_status()
     tokens = client.post(f"{API}/auth/login", json={"email": email, "password": PASSWORD}).json()
     auth = {"Authorization": f"Bearer {tokens['access_token']}"}
