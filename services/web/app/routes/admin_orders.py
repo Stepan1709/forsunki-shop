@@ -1,6 +1,6 @@
 """Раздел «Заказы» в админке: список, заказ с оплатой при получении (продлить срок, подтвердить оплату).
 
-Доступ только администратору. Настоящая проверка роли и все правила (срок не дальше предела, подтвердить можно
+Доступ администратору и мастеру (мастер заказывает детали для ремонта). Настоящая проверка роли и все правила (срок не дальше предела, подтвердить можно
 только оплату при получении, закрытый заказ оплатить нельзя) выполняются в api; здесь собираем форму и показываем
 понятные сообщения об отказах.
 """
@@ -15,7 +15,7 @@ from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.api_client import ApiError
-from app.deps import AdminDep, ApiDep
+from app.deps import ApiDep, StaffDep
 from app.templating import render
 
 router = APIRouter(prefix="/admin/orders")
@@ -41,7 +41,7 @@ def _back(order_id: uuid.UUID) -> Response:
 async def orders_list(
     request: Request,
     api: ApiDep,
-    _admin: AdminDep,
+    _staff: StaffDep,
     status: Annotated[str, Query()] = "",
     method: Annotated[str, Query()] = "",
     cursor: Annotated[str, Query()] = "",
@@ -70,7 +70,7 @@ async def orders_list(
 
 @router.get("/{order_id}")
 async def order_detail(
-    request: Request, api: ApiDep, _admin: AdminDep, order_id: uuid.UUID
+    request: Request, api: ApiDep, _staff: StaffDep, order_id: uuid.UUID
 ) -> Response:
     order = await api.get(f"/admin/orders/{order_id}", auth=True)
     return render(request, "admin/orders/detail.html", {"order": order})
@@ -80,7 +80,7 @@ async def order_detail(
 async def extend(
     request: Request,
     api: ApiDep,
-    _admin: AdminDep,
+    _staff: StaffDep,
     order_id: uuid.UUID,
     add_days: Annotated[str, Form()] = "",
     until: Annotated[str, Form()] = "",
@@ -111,7 +111,7 @@ async def extend(
 
 @router.post("/{order_id}/confirm-payment")
 async def confirm_payment(
-    request: Request, api: ApiDep, _admin: AdminDep, order_id: uuid.UUID
+    request: Request, api: ApiDep, _staff: StaffDep, order_id: uuid.UUID
 ) -> Response:
     session = request.state.session
     try:
