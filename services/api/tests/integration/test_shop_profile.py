@@ -72,6 +72,70 @@ async def test_optional_fields_can_be_cleared(
     assert body["owner_name"] == ""
 
 
+# ------------------------------------------------------------------------------------ тексты главной
+async def test_home_texts_have_defaults_about_all_fuel_equipment(client: httpx.AsyncClient) -> None:
+    body = (await client.get("/settings/shop")).json()
+    assert body["home_title"].startswith("Продажа и ремонт: дизельные форсунки, ТНВД")
+    assert body["home_cta_title"] == "Не работает что-то из топливной аппаратуры?"
+    assert body["footer_tagline"]
+    assert body["seo_description"]
+
+
+async def test_admin_changes_home_texts_without_touching_shop_data(
+    client: httpx.AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    await save(client, admin_headers)
+    response = await client.put(
+        "/admin/settings/home",
+        json={"home_title": "  Новый заголовок  ", "home_cta_button": "Позвонить"},
+        headers=admin_headers,
+    )
+    assert response.status_code == 200
+    public = (await client.get("/settings/shop")).json()
+    assert public["home_title"] == "Новый заголовок"  # пробелы по краям убраны
+    assert public["home_cta_button"] == "Позвонить"
+    assert public["shop_name"] == "Дизель-Сервис"  # данные сайта не затронуты
+    # Не указанные поля вернулись к значениям по умолчанию.
+    assert public["home_cta_title"] == "Не работает что-то из топливной аппаратуры?"
+
+
+async def test_shop_data_save_does_not_reset_home_texts(
+    client: httpx.AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    await client.put("/admin/settings/home", json={"home_title": "Свой"}, headers=admin_headers)
+    await save(client, admin_headers)
+    assert (await client.get("/settings/shop")).json()["home_title"] == "Свой"
+
+
+async def test_cleared_home_text_falls_back_to_default(
+    client: httpx.AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    await client.put("/admin/settings/home", json={"home_title": "Свой"}, headers=admin_headers)
+    await client.put("/admin/settings/home", json={"home_title": ""}, headers=admin_headers)
+    title = (await client.get("/settings/shop")).json()["home_title"]
+    assert title.startswith("Продажа и ремонт: дизельные форсунки")
+
+
+async def test_home_text_too_long_is_rejected(
+    client: httpx.AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    response = await client.put(
+        "/admin/settings/home", json={"home_cta_button": "я" * 41}, headers=admin_headers
+    )
+    assert response.status_code == 422
+
+
+async def test_home_texts_are_admin_only(
+    client: httpx.AsyncClient,
+    master_headers: dict[str, str],
+    customer_headers: dict[str, str],
+) -> None:
+    for headers in (master_headers, customer_headers):
+        response = await client.put("/admin/settings/home", json={}, headers=headers)
+        assert response.status_code == 403
+    assert (await client.put("/admin/settings/home", json={})).status_code == 401
+
+
 @pytest.mark.parametrize(
     "patch",
     [

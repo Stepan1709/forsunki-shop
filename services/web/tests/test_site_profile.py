@@ -345,3 +345,77 @@ async def test_services_forms_need_csrf(admin: httpx.AsyncClient, api: FakeApi) 
     ):
         assert (await admin.post(path, data=data)).status_code == 403
     assert len(api.services) == 2
+
+
+# ------------------------------------------------------------------------------------ тексты главной страницы
+async def test_home_page_uses_texts_about_all_fuel_equipment(client: httpx.AsyncClient) -> None:
+    page = (await client.get("/")).text
+    assert "Продажа и ремонт: дизельные форсунки, ТНВД и другая топливная аппаратура" in page
+    assert "Не работает что-то из топливной аппаратуры?" in page
+    assert "Форсунка не работает?" not in page
+    assert "Продажа и ремонт дизельной топливной аппаратуры" in page  # строка в подвале
+    assert "<title>Forsunki: дизельная топливная аппаратура</title>" in page
+
+
+async def test_home_page_shows_edited_texts_and_escapes_them(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    api.shop["home_title"] = "Свой <b>заголовок</b>"
+    api.shop["home_benefit2_title"] = "Своя карточка"
+    page = (await client.get("/")).text
+    assert "Свой &lt;b&gt;заголовок&lt;/b&gt;" in page
+    assert "<b>заголовок</b>" not in page
+    assert "Своя карточка" in page
+
+
+async def test_settings_page_has_the_home_texts_form(admin: httpx.AsyncClient) -> None:
+    page = (await admin.get("/admin/extensions/settings")).text
+    assert 'action="/admin/extensions/settings/home"' in page
+    for name in (
+        "home_title",
+        "home_subtitle",
+        "home_cta_title",
+        "home_cta_button",
+        "footer_tagline",
+        "seo_title",
+        "seo_description",
+    ):
+        assert f'name="{name}"' in page
+    assert "Не работает что-то из топливной аппаратуры?" in page  # текущее значение в поле
+
+
+async def test_saving_home_texts_goes_to_api_and_is_visible_at_once(
+    admin: httpx.AsyncClient, api: FakeApi
+) -> None:
+    token = csrf_of((await admin.get("/admin/extensions/settings")).text)
+    response = await admin.post(
+        "/admin/extensions/settings/home",
+        data={"csrf_token": token, "home_title": "Ремонт и продажа", "home_cta_title": ""},
+    )
+    assert response.status_code == 303
+    sent = api.called("PUT", "/admin/settings/home")[-1].json
+    assert sent["home_title"] == "Ремонт и продажа"
+    assert "csrf_token" not in sent
+    assert (
+        "Тексты главной страницы сохранены" in (await admin.get("/admin/extensions/settings")).text
+    )
+    page = (await admin.get("/")).text
+    assert "Ремонт и продажа" in page  # кеш сброшен после сохранения
+    assert "Не работает что-то из топливной аппаратуры?" in page  # пустое поле = по умолчанию
+
+
+async def _forbidden_home_save(other: httpx.AsyncClient, api: FakeApi) -> None:
+    token = csrf_of((await other.get("/profile")).text)
+    response = await other.post(
+        "/admin/extensions/settings/home", data={"csrf_token": token, "home_title": "Взлом"}
+    )
+    assert response.status_code == 403
+    assert not api.called("PUT", "/admin/settings/home")
+
+
+async def test_master_cannot_save_home_texts(master: httpx.AsyncClient, api: FakeApi) -> None:
+    await _forbidden_home_save(master, api)
+
+
+async def test_customer_cannot_save_home_texts(buyer: httpx.AsyncClient, api: FakeApi) -> None:
+    await _forbidden_home_save(buyer, api)

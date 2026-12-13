@@ -110,13 +110,40 @@ async def extensions_home(request: Request, _admin: AdminDep) -> Response:
 
 
 # Настройки сайта (переключатели). Маршруты стоят выше общих `/{key}`, иначе «settings» приняли бы за справочник.
+# Тексты главной страницы, подвала и описания: ключ, подпись, предел длины, многострочное ли поле. Пределы совпадают с
+# api (HomeTextsIn); пустое поле api заменяет текстом по умолчанию.
+HOME_FIELDS: tuple[tuple[str, str, int, bool], ...] = (
+    ("home_title", "Заголовок", 160, True),
+    ("home_subtitle", "Подзаголовок", 500, True),
+    ("home_benefit1_title", "Карточка 1: заголовок", 60, False),
+    ("home_benefit1_text", "Карточка 1: текст", 300, True),
+    ("home_benefit2_title", "Карточка 2: заголовок", 60, False),
+    ("home_benefit2_text", "Карточка 2: текст", 300, True),
+    ("home_benefit3_title", "Карточка 3: заголовок", 60, False),
+    ("home_benefit3_text", "Карточка 3: текст", 300, True),
+    ("home_cta_title", "Нижний синий блок: заголовок", 120, False),
+    ("home_cta_text", "Нижний синий блок: текст", 300, True),
+    ("home_cta_button", "Нижний синий блок: кнопка", 40, False),
+    ("footer_tagline", "Строка в подвале под названием", 120, False),
+    ("seo_title", "Вкладка браузера: после названия сайта", 80, False),
+    ("seo_description", "Описание для поисковиков и превью ссылок", 300, True),
+)
+
+
+async def _settings_context(api: ApiDep, **extra: Any) -> dict[str, Any]:
+    return {
+        "items": await api.get("/admin/settings", auth=True),
+        "profile": await api.get("/admin/settings/shop", auth=True),
+        "home_fields": HOME_FIELDS,
+        "form": {},
+        "home_form": {},
+        **extra,
+    }
+
+
 @router.get("/settings")
 async def settings_page(request: Request, api: ApiDep, _admin: AdminDep) -> Response:
-    items = await api.get("/admin/settings", auth=True)
-    profile = await api.get("/admin/settings/shop", auth=True)
-    return render(
-        request, "admin/extensions/settings.html", {"items": items, "profile": profile, "form": {}}
-    )
+    return render(request, "admin/extensions/settings.html", await _settings_context(api))
 
 
 SHOP_FIELDS = (
@@ -158,17 +185,28 @@ async def settings_shop_save(
     except ApiError as exc:
         if exc.status != 422:
             raise
-        items = await api.get("/admin/settings", auth=True)
-        profile = await api.get("/admin/settings/shop", auth=True)
-        return render(
-            request,
-            "admin/extensions/settings.html",
-            {"items": items, "profile": profile, "form": values, "field_errors": exc.field_errors},
-            status_code=422,
-        )
+        context = await _settings_context(api, form=values, field_errors=exc.field_errors)
+        return render(request, "admin/extensions/settings.html", context, status_code=422)
     request.app.state.shop_profile.invalidate()  # на этом экземпляре новое название видно сразу
     request.state.session.flash("Данные сайта сохранены.", "success")
     return RedirectResponse("/admin/extensions/settings", status_code=303)
+
+
+@router.post("/settings/home")
+async def settings_home_save(request: Request, api: ApiDep, _admin: AdminDep) -> Response:
+    """Сохраняет тексты главной страницы. Пустое поле api заменяет текстом по умолчанию."""
+    form = await request.form()
+    values = {key: str(form.get(key) or "") for key, _label, _max, _area in HOME_FIELDS}
+    try:
+        await api.put("/admin/settings/home", auth=True, json=values)
+    except ApiError as exc:
+        if exc.status != 422:
+            raise
+        context = await _settings_context(api, home_form=values, home_errors=exc.field_errors)
+        return render(request, "admin/extensions/settings.html", context, status_code=422)
+    request.app.state.shop_profile.invalidate()
+    request.state.session.flash("Тексты главной страницы сохранены.", "success")
+    return RedirectResponse("/admin/extensions/settings#home-texts", status_code=303)
 
 
 @router.post("/settings/{setting_key}")

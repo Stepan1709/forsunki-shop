@@ -94,7 +94,7 @@ async def test_home_repair_band_is_full_width_and_keeps_its_link(client: httpx.A
     band_start = page.index('aria-label="Заявка на ремонт"')
     assert band_start > page.index("max-w-[1280px] px-4 py-8")  # после контейнера содержимого
     band = page[band_start : page.index("</section>", band_start)]
-    assert "Форсунка не работает?" in band
+    assert "Не работает что-то из топливной аппаратуры?" in band
     assert 'href="/repair"' in band
     assert "Оставить заявку" in band
 

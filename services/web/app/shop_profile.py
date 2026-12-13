@@ -26,6 +26,32 @@ FETCH_TIMEOUT_SECONDS = 2.0
 _SKIPPED_PREFIXES = ("/static", "/health", "/metrics", "/favicon.ico")
 
 
+# Тексты главной страницы, подвала и описания по умолчанию. Те же значения хранятся в api (HOME_FIELDS в registry.py),
+# здесь они нужны только до первого ответа api (холодный старт) и тестам.
+HOME_DEFAULTS: dict[str, str] = {
+    "home_title": "Продажа и ремонт: дизельные форсунки, ТНВД и другая топливная аппаратура для дизельных двигателей",
+    "home_subtitle": (
+        "Новые и восстановленные форсунки Bosch, Denso, Delphi и Siemens для Common Rail и насос-форсунок. "
+        "Собственный стенд для диагностики и ремонта форсунок, ТНВД и другой топливной аппаратуры."
+    ),
+    "home_benefit1_title": "Подбор по артикулу",
+    "home_benefit1_text": "Поиск работает с любыми пробелами и дефисами в номере, а также по названию двигателя.",
+    "home_benefit2_title": "Проверка на стенде",
+    "home_benefit2_text": "Каждая восстановленная форсунка проходит испытания по производительности и герметичности.",
+    "home_benefit3_title": "Честный остаток",
+    "home_benefit3_text": "Товар резервируется при оформлении заказа, поэтому вы не купите то, чего уже нет на складе.",
+    "home_cta_title": "Не работает что-то из топливной аппаратуры?",
+    "home_cta_text": "Опишите проблему, и мастер свяжется с вами, чтобы согласовать диагностику и цену.",
+    "home_cta_button": "Оставить заявку",
+    "footer_tagline": "Продажа и ремонт дизельной топливной аппаратуры",
+    "seo_title": "дизельная топливная аппаратура",
+    "seo_description": (
+        "Продажа и ремонт дизельных форсунок, ТНВД и другой топливной аппаратуры: новые и восстановленные, "
+        "ремонт на стенде."
+    ),
+}
+
+
 @dataclass(frozen=True)
 class ShopInfo:
     shop_name: str
@@ -35,6 +61,20 @@ class ShopInfo:
     shop_hours: str = ""
     owner_name: str = ""
     owner_tax_id: str = ""
+    home_title: str = HOME_DEFAULTS["home_title"]
+    home_subtitle: str = HOME_DEFAULTS["home_subtitle"]
+    home_benefit1_title: str = HOME_DEFAULTS["home_benefit1_title"]
+    home_benefit1_text: str = HOME_DEFAULTS["home_benefit1_text"]
+    home_benefit2_title: str = HOME_DEFAULTS["home_benefit2_title"]
+    home_benefit2_text: str = HOME_DEFAULTS["home_benefit2_text"]
+    home_benefit3_title: str = HOME_DEFAULTS["home_benefit3_title"]
+    home_benefit3_text: str = HOME_DEFAULTS["home_benefit3_text"]
+    home_cta_title: str = HOME_DEFAULTS["home_cta_title"]
+    home_cta_text: str = HOME_DEFAULTS["home_cta_text"]
+    home_cta_button: str = HOME_DEFAULTS["home_cta_button"]
+    footer_tagline: str = HOME_DEFAULTS["footer_tagline"]
+    seo_title: str = HOME_DEFAULTS["seo_title"]
+    seo_description: str = HOME_DEFAULTS["seo_description"]
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "ShopInfo":
