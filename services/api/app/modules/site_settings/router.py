@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.cache import Cache
 from app.core.deps import get_cache, get_session
 from app.modules.site_settings.schemas import (
+    HomeTextsIn,
     PublicSettings,
     SettingOut,
     SettingUpdate,
@@ -41,7 +42,7 @@ async def shop_profile(service: SiteSettingsService = Depends(get_service)) -> S
     return await service.shop_profile()
 
 
-# Маршруты /shop стоят выше `/{key}`: иначе «shop» приняли бы за ключ переключателя.
+# Маршруты /shop и /home стоят выше `/{key}`: иначе «shop» приняли бы за ключ переключателя.
 @admin_router.get("/shop", response_model=ShopProfileAdminOut)
 async def shop_profile_admin(
     service: SiteSettingsService = Depends(get_service),
@@ -56,6 +57,16 @@ async def update_shop_profile(
     service: SiteSettingsService = Depends(get_service),
 ) -> ShopProfileAdminOut:
     return await service.update_shop_profile(body, admin)
+
+
+@admin_router.put("/home", response_model=ShopProfileAdminOut)
+async def update_home_texts(
+    body: HomeTextsIn,
+    admin: User = Depends(require_admin),
+    service: SiteSettingsService = Depends(get_service),
+) -> ShopProfileAdminOut:
+    """Тексты главной страницы, подвала и описания; пустое поле возвращает текст по умолчанию."""
+    return await service.update_home_texts(body, admin)
 
 
 @admin_router.get("", response_model=list[SettingOut])
