@@ -33,6 +33,21 @@ class ShopProfile(BaseModel):
     shop_hours: str
     owner_name: str
     owner_tax_id: str
+    # Тексты главной страницы, подвала и описания (см. HOME_FIELDS в registry.py).
+    home_title: str
+    home_subtitle: str
+    home_benefit1_title: str
+    home_benefit1_text: str
+    home_benefit2_title: str
+    home_benefit2_text: str
+    home_benefit3_title: str
+    home_benefit3_text: str
+    home_cta_title: str
+    home_cta_text: str
+    home_cta_button: str
+    footer_tagline: str
+    seo_title: str
+    seo_description: str
 
 
 class ShopProfileAdminOut(ShopProfile):
@@ -72,3 +87,27 @@ class ShopProfileIn(BaseModel):
         if value:
             _EMAIL.validate_python(value)
         return value
+
+
+class HomeTextsIn(BaseModel):
+    """Изменение текстов главной страницы. Пустое поле означает «вернуть текст по умолчанию»."""
+
+    home_title: str = Field(default="", max_length=160)
+    home_subtitle: str = Field(default="", max_length=500)
+    home_benefit1_title: str = Field(default="", max_length=60)
+    home_benefit1_text: str = Field(default="", max_length=300)
+    home_benefit2_title: str = Field(default="", max_length=60)
+    home_benefit2_text: str = Field(default="", max_length=300)
+    home_benefit3_title: str = Field(default="", max_length=60)
+    home_benefit3_text: str = Field(default="", max_length=300)
+    home_cta_title: str = Field(default="", max_length=120)
+    home_cta_text: str = Field(default="", max_length=300)
+    home_cta_button: str = Field(default="", max_length=40)
+    footer_tagline: str = Field(default="", max_length=120)
+    seo_title: str = Field(default="", max_length=80)
+    seo_description: str = Field(default="", max_length=300)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _strip(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value

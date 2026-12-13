@@ -70,4 +70,21 @@
     <p class="text-xs text-slate-300">{% if profile.updated_at %}Изменено {{ profile.updated_at | dt }}{% if profile.updated_by_email %}, {{ profile.updated_by_email }}{% endif %}{% else %}Значения по умолчанию, ещё не менялись{% endif %}</p>
   </form>
 </section>
+<section class="mt-10 max-w-3xl" id="home-texts" aria-labelledby="home-texts-title">
+  <h2 id="home-texts-title" class="text-lg font-medium">Тексты главной страницы</h2>
+  <p class="mt-1 text-sm text-slate-300">Заголовок и подзаголовок вверху, три карточки, нижний синий блок, строка в подвале, вкладка браузера и описание для поисковиков. Если очистить поле и сохранить, вернётся текст по умолчанию.</p>
+  <form method="post" action="/admin/extensions/settings/home" class="card mt-4 space-y-4 p-5">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% set hv = home_form if home_form else profile %}
+    {% for key, label, limit, area in home_fields %}
+    <div>
+      <label class="label" for="{{ key }}">{{ label }}</label>
+      {% if area %}<textarea id="{{ key }}" name="{{ key }}" class="input" rows="2" maxlength="{{ limit }}">{{ hv[key] }}</textarea>
+      {% else %}<input id="{{ key }}" name="{{ key }}" class="input" maxlength="{{ limit }}" value="{{ hv[key] }}">{% endif %}
+      {% if home_errors and home_errors[key] %}<p class="field-error">{{ home_errors[key] }}</p>{% endif %}
+    </div>
+    {% endfor %}
+    <button class="btn-primary" type="submit">Сохранить</button>
+  </form>
+</section>
 {% endblock %}

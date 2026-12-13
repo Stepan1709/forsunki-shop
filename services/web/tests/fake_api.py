@@ -14,6 +14,8 @@ from typing import Any
 
 import httpx
 
+from app.shop_profile import HOME_DEFAULTS
+
 USERS = {
     "buyer@example.com": ("pass-12345", "customer"),
     "admin@example.com": ("pass-12345", "admin"),
@@ -211,6 +213,7 @@ class FakeApi:
             "shop_hours": "Пн-Сб, 9:00-19:00",
             "owner_name": "",
             "owner_tax_id": "",
+            **HOME_DEFAULTS,
         }
     )
     services: list[dict[str, Any]] = field(
@@ -533,6 +536,12 @@ class FakeApi:
                     ],
                 )
             self.shop.update(call.json)
+            return httpx.Response(
+                200, json={**self.shop, "updated_at": None, "updated_by_email": None}
+            )
+        if (m, p) == ("PUT", "/admin/settings/home"):
+            # Как в api: пустое поле означает «текст по умолчанию».
+            self.shop.update({k: v.strip() or HOME_DEFAULTS[k] for k, v in call.json.items()})
             return httpx.Response(
                 200, json={**self.shop, "updated_at": None, "updated_by_email": None}
             )

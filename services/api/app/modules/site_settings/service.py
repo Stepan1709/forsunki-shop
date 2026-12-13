@@ -10,11 +10,13 @@ from app.core.errors import NotFoundError
 from app.modules.site_settings.models import SiteSetting, SiteText
 from app.modules.site_settings.registry import (
     CASH_PAYMENT,
+    HOME_FIELDS,
     ONLINE_PAYMENT,
     SETTINGS,
     SHOP_FIELDS,
 )
 from app.modules.site_settings.schemas import (
+    HomeTextsIn,
     PublicSettings,
     SettingOut,
     ShopProfile,
@@ -93,7 +95,12 @@ class SiteSettingsService:
     async def _shop_values(self) -> dict[str, str]:
         rows = (await self._session.execute(select(SiteText.key, SiteText.value))).all()
         stored = {key: value for key, value in rows}  # noqa: C416
-        return {key: stored.get(key, default) for key, (_, default, _) in SHOP_FIELDS.items()}
+        values = {key: stored.get(key, default) for key, (_, default, _) in SHOP_FIELDS.items()}
+        # У текстов главной пустое значение значит «по умолчанию» (страница не остаётся без заголовка).
+        values.update(
+            {key: stored.get(key) or default for key, (_, default, _) in HOME_FIELDS.items()}
+        )
+        return values
 
     async def shop_profile(self) -> ShopProfile:
         if self._cache is None:
@@ -119,7 +126,14 @@ class SiteSettingsService:
         )
 
     async def update_shop_profile(self, data: ShopProfileIn, admin: User) -> ShopProfileAdminOut:
-        values = data.model_dump()
+        return await self._save_texts(data.model_dump(), admin, "shop_profile_changed")
+
+    async def update_home_texts(self, data: HomeTextsIn, admin: User) -> ShopProfileAdminOut:
+        return await self._save_texts(data.model_dump(), admin, "home_texts_changed")
+
+    async def _save_texts(
+        self, values: dict[str, str], admin: User, event: str
+    ) -> ShopProfileAdminOut:
         # Одним оператором: одновременная правка двумя администраторами не даёт ошибки уникальности.
         stmt = insert(SiteText).values(
             [{"key": key, "value": value, "updated_by": admin.id} for key, value in values.items()]
@@ -134,5 +148,5 @@ class SiteSettingsService:
         if self._cache is not None:
             # Сброс после commit: иначе параллельный запрос мог бы снова положить в кеш старое.
             await self._cache.delete(SHOP_CACHE_KEY)
-        log.info("shop_profile_changed", fields=sorted(values), admin_id=str(admin.id))
+        log.info(event, fields=sorted(values), admin_id=str(admin.id))
         return await self.shop_profile_admin()
