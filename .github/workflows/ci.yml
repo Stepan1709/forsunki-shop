@@ -3,15 +3,25 @@ name: CI
 # Запускается на каждом PR и на каждом слиянии в main. Порядок проверок от дешёвых к дорогим:
 #   lint (ruff, mypy) и проверка конфигурации  ->  тесты с порогом покрытия  ->  сборка образов и их сканирование (Trivy)
 #   ->  сквозные сценарии на настоящем compose-стеке (dev и prod с nginx/HTTPS) и проверка восстановления бэкапа.
+#
+# Экономия минут GitHub Actions (в приватном репозитории их 2000 в месяц, каждая задача округляется вверх до минуты):
+#   * первая лёгкая задача `changes` смотрит, какие каталоги изменены; lint, тесты и сборка образа каждого сервиса идут
+#     только для изменённых сервисов. Фильтр стоит на уровне задач, а не в `on:`, поэтому проверки не «зависают» в
+#     ожидании, если их когда-нибудь сделают обязательными в защите ветки;
+#   * сквозные сценарии (dev и prod) идут после слияния в main, по метке `e2e` на PR и вручную (workflow_dispatch), а не
+#     на каждый push в PR; на main и по метке образы собираются все, так как сценариям нужны все три;
+#   * новый коммит в том же PR отменяет устаревший запуск; лишние метки (dependabot и т. п.) запуска не вызывают.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
+  workflow_dispatch:
 
-# Новый коммит в том же PR отменяет устаревший запуск.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Запуск от постороннего ярлыка получает свою группу: иначе он отменил бы настоящий запуск того же PR.
+  group: ci-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name != 'e2e' && github.run_id || 'run' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,13 +30,89 @@ env:
   UV_VERSION: "0.5.14"   # та же версия, что в Dockerfile
 
 jobs:
+  changes:
+    name: что изменилось
+    runs-on: ubuntu-24.04
+    # Ярлык, не относящийся к запуску (его ставит, например, dependabot), ничего не запускает.
+    if: github.event.action != 'labeled' || github.event.label.name == 'e2e'
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      lint_matrix: ${{ steps.plan.outputs.lint_matrix }}
+      test_matrix: ${{ steps.plan.outputs.test_matrix }}
+      build_matrix: ${{ steps.plan.outputs.build_matrix }}
+      config: ${{ steps.plan.outputs.config }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            api: ['services/api/**']
+            web: ['services/web/**']
+            stub: ['services/payment_stub/**']
+            infra: ['deploy/**', 'Makefile', 'scripts/**', '.github/**']
+            ci: ['.github/workflows/ci.yml']
+      - name: Составить план запуска
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          HAS_E2E_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'e2e') }}
+          API: ${{ steps.filter.outputs.api }}
+          WEB: ${{ steps.filter.outputs.web }}
+          STUB: ${{ steps.filter.outputs.stub }}
+          INFRA: ${{ steps.filter.outputs.infra }}
+          CI_CHANGED: ${{ steps.filter.outputs.ci }}
+        run: |
+          # Ручной запуск и правка самого workflow проверяют всё.
+          if [ "$EVENT" = workflow_dispatch ] || [ "$CI_CHANGED" = true ]; then API=true; WEB=true; STUB=true; INFRA=true; fi
+          # Сквозные сценарии: после слияния в main, вручную или по метке e2e; и только если что-то менялось.
+          e2e=false
+          if [ "$EVENT" != pull_request ] || [ "$HAS_E2E_LABEL" = true ]; then
+            if [ "$API" = true ] || [ "$WEB" = true ] || [ "$STUB" = true ] || [ "$INFRA" = true ]; then e2e=true; fi
+          fi
+          lint=''; test=''; build=''
+          add() { # add <переменная> <json-элемент>: дописывает элемент в список через запятую
+            if [ -z "${!1}" ]; then printf -v "$1" '%s' "$2"; else printf -v "$1" '%s,%s' "${!1}" "$2"; fi
+          }
+          img_api='{"image":"api","dockerfile":"services/api/Dockerfile","tag":"forsunki-api:dev"}'
+          img_web='{"image":"web","dockerfile":"services/web/Dockerfile","tag":"forsunki-web:dev"}'
+          img_stub='{"image":"payment-stub","dockerfile":"services/payment_stub/Dockerfile","tag":"forsunki-payment-stub:dev"}'
+          # Порог ниже текущего покрытия на несколько пунктов: он ловит провал, а не мешает работать.
+          # Текущее (строки+ветки): api 94%, web 86%, payment_stub 91%.
+          if [ "$API" = true ]; then
+            add lint '"api"'; add test '{"service":"api","threshold":90}'
+          fi
+          if [ "$WEB" = true ]; then
+            add lint '"web"'; add test '{"service":"web","threshold":82}'
+          fi
+          if [ "$STUB" = true ]; then
+            add lint '"payment_stub"'; add test '{"service":"payment_stub","threshold":85}'
+          fi
+          # Для сквозных сценариев нужны образы всех сервисов; иначе собираем только изменённые.
+          if [ "$e2e" = true ] || [ "$API" = true ]; then add build "$img_api"; fi
+          if [ "$e2e" = true ] || [ "$WEB" = true ]; then add build "$img_web"; fi
+          if [ "$e2e" = true ] || [ "$STUB" = true ]; then add build "$img_stub"; fi
+          {
+            echo "lint_matrix=[$lint]"
+            echo "test_matrix=[$test]"
+            echo "build_matrix=[$build]"
+            echo "config=$INFRA"
+            echo "e2e=$e2e"
+          } >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
   lint:
     name: lint (${{ matrix.service }})
     runs-on: ubuntu-24.04
+    needs: [changes]
+    if: needs.changes.outputs.lint_matrix != '[]'
     strategy:
       fail-fast: false
       matrix:
-        service: [api, web, payment_stub]
+        service: ${{ fromJSON(needs.changes.outputs.lint_matrix) }}
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -45,6 +131,8 @@ jobs:
   config:
     name: проверка конфигурации (compose, workflows)
     runs-on: ubuntu-24.04
+    needs: [changes]
+    if: needs.changes.outputs.config == 'true'
     steps:
       - uses: actions/checkout@v7
       - name: Ротация логов и метки у всех сервисов compose (dev и prod)
@@ -59,15 +147,12 @@ jobs:
   test:
     name: тесты (${{ matrix.service }})
     runs-on: ubuntu-24.04
+    needs: [changes]
+    if: needs.changes.outputs.test_matrix != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Порог ниже текущего покрытия на несколько пунктов: он ловит провал, а не мешает работать.
-          # Текущее (строки+ветки): api 94%, web 86%, payment_stub 91%.
-          - {service: api, threshold: 90}
-          - {service: web, threshold: 82}
-          - {service: payment_stub, threshold: 85}
+        include: ${{ fromJSON(needs.changes.outputs.test_matrix) }}
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -90,14 +175,13 @@ jobs:
   build:
     name: образ ${{ matrix.image }} (сборка и Trivy)
     runs-on: ubuntu-24.04
-    needs: [lint, test]
+    needs: [changes, lint, test]
+    # Пропущенные lint и тесты (сервис не менялся) не мешают; упавшие останавливают сборку.
+    if: ${{ !cancelled() && !failure() && needs.changes.result == 'success' && needs.changes.outputs.build_matrix != '[]' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {image: api, dockerfile: services/api/Dockerfile, tag: "forsunki-api:dev"}
-          - {image: web, dockerfile: services/web/Dockerfile, tag: "forsunki-web:dev"}
-          - {image: payment-stub, dockerfile: services/payment_stub/Dockerfile, tag: "forsunki-payment-stub:dev"}
+        include: ${{ fromJSON(needs.changes.outputs.build_matrix) }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -139,7 +223,8 @@ jobs:
   e2e:
     name: сквозные сценарии (dev-стек)
     runs-on: ubuntu-24.04
-    needs: [build]
+    needs: [changes, build]
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.e2e == 'true' && needs.build.result == 'success' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -169,7 +254,8 @@ jobs:
   prod-smoke:
     name: "сквозной сценарий (prod, nginx и HTTPS)"
     runs-on: ubuntu-24.04
-    needs: [build]
+    needs: [changes, build]
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.e2e == 'true' && needs.build.result == 'success' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -205,22 +291,22 @@ jobs:
     name: бейдж покрытия
     runs-on: ubuntu-24.04
     needs: [test]
-    # Только после слияния в main: PR не должен менять бейдж.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Только после слияния в main (или ручного запуска на main): PR не должен менять бейдж.
+    if: ${{ !cancelled() && !failure() && needs.test.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      # Тесты идут только для изменённых сервисов, поэтому покрытие остальных берётся из прошлого запуска: файлы
+      # coverage.xml всех сервисов хранятся в ветке badges, свежие перезаписывают старые.
       - uses: actions/download-artifact@v8
         with:
           pattern: coverage-*
-      - name: Нарисовать бейдж
-        run: >
-          python3 scripts/coverage_badge.py
-          coverage-api/coverage.xml coverage-web/coverage.xml coverage-payment_stub/coverage.xml
-          > "$RUNNER_TEMP/coverage.svg"
-      - name: Записать в ветку badges
+          path: new-coverage
+      - name: Обновить бейдж
         run: |
+          cp scripts/coverage_badge.py "$RUNNER_TEMP/coverage_badge.py"
+          mv new-coverage "$RUNNER_TEMP/new-coverage"
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin badges >/dev/null 2>&1; then
@@ -230,8 +316,18 @@ jobs:
             git checkout --orphan badges
             git rm -rf --quiet .
           fi
-          cp "$RUNNER_TEMP/coverage.svg" coverage.svg
-          git add coverage.svg
+          mkdir -p coverage
+          for service in api web payment_stub; do
+            fresh="$RUNNER_TEMP/new-coverage/coverage-$service/coverage.xml"
+            if [ -f "$fresh" ]; then cp "$fresh" "coverage/$service.xml"; fi
+          done
+          if [ -f coverage/api.xml ] && [ -f coverage/web.xml ] && [ -f coverage/payment_stub.xml ]; then
+            python3 "$RUNNER_TEMP/coverage_badge.py" coverage/api.xml coverage/web.xml coverage/payment_stub.xml > coverage.svg
+          else
+            echo "нет данных покрытия всех сервисов: бейдж обновится после ручного запуска CI на main"
+          fi
+          git add coverage
+          if [ -f coverage.svg ]; then git add coverage.svg; fi
           if git diff --cached --quiet; then
             echo "бейдж не изменился"
           else
