@@ -427,7 +427,7 @@ services:
   # Профиль tracing (make up-full). Jaeger принимает трассы по OTLP/HTTP (порт 4318) и хранит их в памяти (dev): после
   # перезапуска трассы пропадают. Для prod нужно постоянное хранилище.
   jaeger:
-    image: jaegertracing/all-in-one:1.64.0
+    image: jaegertracing/all-in-one:1.76.0
     profiles: [tracing]
     restart: unless-stopped
     environment:
