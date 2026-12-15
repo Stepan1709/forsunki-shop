@@ -37,12 +37,32 @@ jobs:
     runs-on: ubuntu-24.04
     # По слиянию в main работаем, только если CI на этом коммите прошёл.
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    timeout-minutes: 5
     outputs:
+      build: ${{ steps.what.outputs.build }}
       tag: ${{ steps.tag.outputs.tag }}
       sha: ${{ steps.tag.outputs.sha }}
       latest: ${{ steps.tag.outputs.latest }}
       owner: ${{ steps.tag.outputs.owner }}
     steps:
+      # Слияние, не менявшее services/ и deploy/ (только документация, .github), не пересобирает образы и не выкатывает.
+      # Для тегов и ручного запуска всегда true. Слияние-коммит сравниваем с первым родителем: для merge, squash и rebase
+      # достаточно глубины 2.
+      - uses: actions/checkout@v7
+        if: github.event_name == 'workflow_run'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+      - id: what
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          build=true
+          if [ "$EVENT" = workflow_run ]; then
+            if ! git diff --name-only HEAD^1 HEAD | grep -qE '^(services|deploy)/'; then build=false; fi
+          fi
+          echo "build=${build}" >> "$GITHUB_OUTPUT"
+          echo "Образы и выкатка нужны: ${build}"
       - id: tag
         env:
           EVENT: ${{ github.event_name }}
@@ -69,7 +89,8 @@ jobs:
     runs-on: ubuntu-24.04
     needs: meta
     # Ручной запуск только пересобирать ничего не должен: образы тега уже опубликованы.
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && needs.meta.outputs.build == 'true'
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -120,7 +141,8 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [meta, images]
     # images пропускается при ручном запуске: ждём его, только если он был.
-    if: ${{ !cancelled() && needs.meta.result == 'success' && (needs.images.result == 'success' || needs.images.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.meta.result == 'success' && needs.meta.outputs.build == 'true' && (needs.images.result == 'success' || needs.images.result == 'skipped') }}
+    timeout-minutes: 15
     environment: production
     steps:
       - uses: actions/checkout@v7

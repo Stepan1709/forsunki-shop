@@ -10,10 +10,13 @@ name: CI
 #     ожидании, если их когда-нибудь сделают обязательными в защите ветки;
 #   * сквозные сценарии (dev и prod) идут после слияния в main, по метке `e2e` на PR и вручную (workflow_dispatch), а не
 #     на каждый push в PR; на main и по метке образы собираются все, так как сценариям нужны все три;
-#   * новый коммит в том же PR отменяет устаревший запуск; лишние метки (dependabot и т. п.) запуска не вызывают.
+#   * новый коммит в том же PR отменяет устаревший запуск; лишние метки (dependabot и т. п.) запуска не вызывают;
+#   * черновики (draft) PR не проверяются, проверка стартует, когда PR помечен готовым (ready_for_review);
+#   * у каждой задачи свой `timeout-minutes`: зависшая задача иначе жгла бы до 360 минут;
+#   * правка только .github (но не ci.yml) запускает лёгкую проверку конфигурации, а не сквозные сценарии на main.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -33,8 +36,9 @@ jobs:
   changes:
     name: что изменилось
     runs-on: ubuntu-24.04
-    # Ярлык, не относящийся к запуску (его ставит, например, dependabot), ничего не запускает.
-    if: github.event.action != 'labeled' || github.event.label.name == 'e2e'
+    timeout-minutes: 5
+    # Ярлык, не относящийся к запуску (его ставит, например, dependabot), ничего не запускает; черновики тоже.
+    if: ${{ (github.event.action != 'labeled' || github.event.label.name == 'e2e') && !github.event.pull_request.draft }}
     permissions:
       contents: read
       pull-requests: read
@@ -46,6 +50,10 @@ jobs:
       e2e: ${{ steps.plan.outputs.e2e }}
     steps:
       - uses: actions/checkout@v7
+      # Поиск секретов в дереве файлов (так же, как хук pre-commit, та же версия). Дерево, а не история: не нужен
+      # fetch-depth 0; историю проверяет хук на машине разработчика. Образ ~20 МБ, около 0,3 минуты.
+      - name: gitleaks (секреты в файлах)
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.22.1 detect --source /repo --no-git --redact --no-banner
       - uses: dorny/paths-filter@v4
         id: filter
         with:
@@ -53,7 +61,8 @@ jobs:
             api: ['services/api/**']
             web: ['services/web/**']
             stub: ['services/payment_stub/**']
-            infra: ['deploy/**', 'Makefile', 'scripts/**', '.github/**']
+            infra: ['deploy/**', 'Makefile', 'scripts/**']
+            workflows: ['.github/**']
             ci: ['.github/workflows/ci.yml']
       - name: Составить план запуска
         id: plan
@@ -64,6 +73,7 @@ jobs:
           WEB: ${{ steps.filter.outputs.web }}
           STUB: ${{ steps.filter.outputs.stub }}
           INFRA: ${{ steps.filter.outputs.infra }}
+          WORKFLOWS: ${{ steps.filter.outputs.workflows }}
           CI_CHANGED: ${{ steps.filter.outputs.ci }}
         run: |
           # Ручной запуск и правка самого workflow проверяют всё.
@@ -99,7 +109,8 @@ jobs:
             echo "lint_matrix=[$lint]"
             echo "test_matrix=[$test]"
             echo "build_matrix=[$build]"
-            echo "config=$INFRA"
+            # Проверка конфигурации (compose, actionlint) нужна и при правке .github, но сквозные сценарии ради неё не идут.
+            if [ "$INFRA" = true ] || [ "$WORKFLOWS" = true ]; then echo "config=true"; else echo "config=false"; fi
             echo "e2e=$e2e"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
@@ -109,6 +120,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [changes]
     if: needs.changes.outputs.lint_matrix != '[]'
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -133,6 +145,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [changes]
     if: needs.changes.outputs.config == 'true'
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - name: Ротация логов и метки у всех сервисов compose (dev и prod)
@@ -149,6 +162,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [changes]
     if: needs.changes.outputs.test_matrix != '[]'
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -178,6 +192,7 @@ jobs:
     needs: [changes, lint, test]
     # Пропущенные lint и тесты (сервис не менялся) не мешают; упавшие останавливают сборку.
     if: ${{ !cancelled() && !failure() && needs.changes.result == 'success' && needs.changes.outputs.build_matrix != '[]' }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -293,6 +308,7 @@ jobs:
     needs: [test]
     # Только после слияния в main (или ручного запуска на main): PR не должен менять бейдж.
     if: ${{ !cancelled() && !failure() && needs.test.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
