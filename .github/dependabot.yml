@@ -1,13 +1,14 @@
 # Автоматические PR с обновлениями зависимостей. Раз в месяц, обновления одного типа собираются в один PR, не больше
-# трёх открытых PR на каталог, новые версии ждут 7 дней после выхода (cooldown). Каждый PR проходит CI, а CI стоит минут
-# GitHub Actions, поэтому обновлений немного. Обновления безопасности это расписание не ограничивает.
+# двух открытых PR на каталог (одного для actions), новые версии ждут 7 дней после выхода (cooldown). Каждый PR проходит
+# CI, а слияние в main стоит около 35 минут GitHub Actions, поэтому обновлений немного: образы docker и compose тоже
+# сгруппированы (минор и патч одним PR). Обновления безопасности это расписание не ограничивает.
 version: 2
 updates:
   # Python-зависимости трёх независимых проектов (uv.lock обновляется вместе с pyproject.toml)
   - package-ecosystem: uv
     directory: /services/api
     schedule: {interval: monthly}
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 2
     cooldown: {default-days: 7}
     groups:
       python-minor-and-patch:
@@ -15,7 +16,7 @@ updates:
   - package-ecosystem: uv
     directory: /services/web
     schedule: {interval: monthly}
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 2
     cooldown: {default-days: 7}
     groups:
       python-minor-and-patch:
@@ -23,7 +24,7 @@ updates:
   - package-ecosystem: uv
     directory: /services/payment_stub
     schedule: {interval: monthly}
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 2
     cooldown: {default-days: 7}
     groups:
       python-minor-and-patch:
@@ -36,8 +37,11 @@ updates:
   - package-ecosystem: docker
     directories: [/services/api, /services/web, /services/payment_stub, /deploy/backup]
     schedule: {interval: monthly}
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 2
     cooldown: {default-days: 7}
+    groups:
+      docker-minor-and-patch:
+        update-types: [minor, patch]
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
@@ -48,8 +52,11 @@ updates:
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule: {interval: monthly}
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 2
     cooldown: {default-days: 7}
+    groups:
+      docker-minor-and-patch:
+        update-types: [minor, patch]
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
@@ -58,7 +65,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: monthly}
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 1
     cooldown: {default-days: 7}
     groups:
       actions:
