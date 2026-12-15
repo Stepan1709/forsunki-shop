@@ -36,7 +36,7 @@ def menu(page: str) -> str:
 
 # ------------------------------------------------------------------------------------ администратор
 async def test_admin_header_has_one_management_dropdown(admin: httpx.AsyncClient) -> None:
-    page = (await admin.get("/shop")).text
+    page = (await admin.get("/")).text  # на главной ни один раздел не подсвечен
     nav = desktop_nav(page)
     for public in ("/shop", "/repair", "/about"):
         assert f'<a href="{public}" class="hover:text-brand-400">' in nav

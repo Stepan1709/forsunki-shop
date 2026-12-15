@@ -37,9 +37,10 @@
         <img src="/static/brand/logo-256.png" width="36" height="36" alt="" class="h-9 w-9">{{ shop.shop_name }}
       </a>
       <nav class="hidden items-center gap-6 text-[13px] font-semibold uppercase tracking-[0.05em] lg:flex" aria-label="Основное меню">
-        <a href="/shop" class="hover:text-brand-400">Магазин</a>
-        <a href="/repair" class="hover:text-brand-400">Ремонт</a>
-        <a href="/about" class="hover:text-brand-400">О нас</a>
+        {# Текущий раздел оранжевый: пользователь видит, где он. Страница товара (/shop/12) относится к магазину. #}
+        {% for href, text in main_tabs %}
+        <a href="{{ href }}" class="{{ 'text-brand-400' if current_tab == href else 'hover:text-brand-400' }}"{{ ' aria-current="page"' | safe if current_tab == href }}>{{ text }}</a>
+        {% endfor %}
         {% if user and user.is_staff %}{% include "partials/_staff_menu.html" %}{% endif %}
       </nav>
       <div class="hidden items-center gap-3 lg:flex">
@@ -48,13 +49,13 @@
             Корзина
             <span hx-get="/cart/badge" hx-trigger="load, cart-changed from:body" hx-swap="innerHTML"></span>
           </a>
-          <a href="/profile" class="text-sm hover:text-brand-400" title="{{ user.email }}">Профиль</a>
+          <a href="/profile" class="header-link" title="{{ user.email }}">Профиль</a>
           <form method="post" action="/logout">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button class="text-sm text-slate-300 hover:text-brand-400" type="submit">Выйти</button>
+            <button class="header-link" type="submit">Выйти</button>
           </form>
         {% else %}
-          <a href="/login" class="text-sm font-medium hover:text-brand-400">Войти</a>
+          <a href="/login" class="header-link">Войти</a>
           <a href="/register" class="btn-primary">Регистрация</a>
         {% endif %}
       </div>
@@ -64,9 +65,9 @@
     </div>
     <div class="border-t border-slate-700 px-4 py-3 lg:hidden" x-show="open" x-cloak>
       <div class="flex flex-col gap-3 text-sm font-medium">
-        <a href="/shop">Магазин</a>
-        <a href="/repair">Ремонт</a>
-        <a href="/about">О нас</a>
+        {% for href, text in main_tabs %}
+        <a href="{{ href }}"{% if current_tab == href %} class="text-brand-400" aria-current="page"{% endif %}>{{ text }}</a>
+        {% endfor %}
         {% if user %}
           {% if user.is_staff %}{% with mobile = true %}{% include "partials/_staff_menu.html" %}{% endwith %}{% endif %}
           <a href="/cart">Корзина</a>

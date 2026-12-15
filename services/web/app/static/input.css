@@ -16,6 +16,8 @@
   /* Кнопки: резкие углы, заглавные буквы с разрядкой, высота около 48 px (небольшие кнопки задают свои отступы). */
   .btn { @apply inline-flex items-center justify-center gap-2 px-8 py-3.5 text-sm font-bold uppercase tracking-[0.1em] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:opacity-50; }
   .btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
+  /* Ссылки в правой части шапки (Войти, Профиль, Выйти): тот же вид текста, что у кнопки «Регистрация», но без рамки. */
+  .header-link { @apply text-sm font-bold uppercase tracking-[0.1em] text-white hover:text-brand-400; }
   .btn-secondary { @apply btn border border-slate-400 bg-transparent text-white hover:border-white hover:bg-slate-800; }
   .btn-danger { @apply btn border border-brand-400 bg-transparent text-brand-300 hover:bg-brand-950; }
   /* Поля ввода: единственные скруглённые элементы, тёмный фон глубже карточки, тонкая рамка, оранжевая при фокусе. */
