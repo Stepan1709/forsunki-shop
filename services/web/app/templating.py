@@ -70,6 +70,22 @@ def paragraphs(text: str) -> list[str]:
 # Размер одной картинки товара (совпадает с настройкой api; настоящая проверка там и в маршруте загрузки).
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
 
+# Разделы в шапке: адрес и подпись. Страница относится к разделу, если её адрес совпадает с ним или вложен в него.
+MAIN_TABS: tuple[tuple[str, str], ...] = (
+    ("/shop", "Магазин"),
+    ("/repair", "Ремонт"),
+    ("/about", "О нас"),
+)
+
+
+def current_tab(path: str) -> str:
+    """Адрес раздела шапки, к которому относится страница (`/shop/12` -> `/shop`), или пустая строка."""
+    for href, _text in MAIN_TABS:
+        if path == href or path.startswith(href + "/"):
+            return href
+    return ""
+
+
 templates.env.filters["money"] = money
 templates.env.filters["paragraphs"] = paragraphs
 templates.env.filters["dt"] = dt
@@ -78,6 +94,7 @@ templates.env.globals.update(
     payment_method_labels=PAYMENT_METHOD_LABELS,
     condition_labels=CONDITION_LABELS,
     rubles_input=rubles_input,
+    main_tabs=MAIN_TABS,
     max_image_bytes=MAX_IMAGE_BYTES,  # лимит одной картинки: нужен скрипту загрузки (data-max-bytes)
 )
 
@@ -126,6 +143,7 @@ def render(
         "flash": session.pop_flash(),
         "shop": shop_of(request),  # название, контакты, реквизиты (правятся в админке)
         "app_settings": settings,  # настройки процесса (например, лимит изображений)
+        "current_tab": current_tab(request.url.path),  # какой раздел шапки подсветить
         **(context or {}),
     }
     full["og"] = open_graph(request, settings, full)

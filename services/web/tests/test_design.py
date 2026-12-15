@@ -6,6 +6,8 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests.fake_api import INJECTORS, FakeApi
+
 WEB = Path(__file__).resolve().parents[1]
 ROOT = WEB.parents[1]
 CONFIG = (WEB / "tailwind.config.js").read_text(encoding="utf-8")
@@ -156,3 +158,73 @@ def test_status_badges_use_the_yellow_green_scale() -> None:
         text = template.read_text(encoding="utf-8")
         assert "bg-amber-100" not in text, template.name  # «ожидание» теперь светло-жёлтое
         assert "bg-green-100" not in text, template.name  # «хорошо» теперь светло-зелёное
+
+
+# ------------------------------------------------------------------------------------ шапка: текущий раздел и ссылки
+@pytest.mark.parametrize(
+    ("path", "tab"),
+    [
+        ("/shop", "/shop"),
+        ("/shop/1", "/shop"),  # карточка товара относится к магазину
+        ("/repair", "/repair"),
+        ("/about", "/about"),
+    ],
+)
+async def test_current_tab_is_orange_and_marked_for_screen_readers(
+    client: httpx.AsyncClient, path: str, tab: str
+) -> None:
+    page = (await client.get(path)).text
+    assert page.count('aria-current="page"') == 2  # в меню на компьютере и в мобильном меню
+    assert f'<a href="{tab}" class="text-brand-400" aria-current="page">' in page
+    for other in ("/shop", "/repair", "/about"):
+        if other != tab:
+            assert f'<a href="{other}" class="hover:text-brand-400">' in page
+
+
+@pytest.mark.parametrize("path", ["/", "/login", "/register", "/privacy"])
+async def test_no_tab_is_highlighted_outside_the_sections(
+    client: httpx.AsyncClient, path: str
+) -> None:
+    page = (await client.get(path)).text
+    assert 'aria-current="page"' not in page
+
+
+def test_current_tab_matches_the_section_and_its_subpages_only() -> None:
+    from app.templating import current_tab
+
+    assert current_tab("/shop") == "/shop"
+    assert current_tab("/shop/12") == "/shop"
+    assert current_tab("/repair") == "/repair"
+    assert current_tab("/about") == "/about"
+    assert current_tab("/shopping") == ""  # похожее начало адреса не считается
+    assert current_tab("/") == ""
+    assert current_tab("/cart") == ""
+
+
+def test_header_link_looks_like_the_button_text() -> None:
+    link = component("header-link")
+    for part in ("text-sm", "font-bold", "uppercase", "tracking-[0.1em]"):
+        assert part in link
+    assert "tracking-[0.1em]" in component("btn")  # то же начертание, что у «Регистрация»
+
+
+async def test_login_link_uses_the_header_link_style(client: httpx.AsyncClient) -> None:
+    page = (await client.get("/")).text
+    assert '<a href="/login" class="header-link">Войти</a>' in page
+
+
+async def test_profile_and_logout_use_the_same_style(buyer: httpx.AsyncClient) -> None:
+    page = (await buyer.get("/")).text
+    assert 'class="header-link" title=' in page  # «Профиль»
+    assert '<button class="header-link" type="submit">Выйти</button>' in page
+
+
+async def test_home_catalog_link_is_as_big_as_the_section_heading(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    api.new_items = [
+        {**INJECTORS[1], "is_new": True}
+    ]  # блок «Новинки каталога» виден, только если есть что показать
+    page = (await client.get("/")).text
+    assert 'text-lg font-medium text-brand-300 hover:underline sm:text-2xl">Весь каталог' in page
+    assert '<h2 class="text-2xl font-medium tracking-tight">Новинки каталога</h2>' in page
