@@ -65,7 +65,7 @@ flowchart LR
 
 | Компонент | Назначение | Состояние |
 |---|---|---|
-| `api` | бизнес-логика и REST API (модули users, catalog, cart, orders, payments, repair, repair_clients, notifications, content, stats, garage) | работает |
+| `api` | бизнес-логика и REST API (модули users, catalog, cart, orders, payments, repair, repair_clients, repair_services, notifications, content, site_settings, stats, garage) | работает |
 | `worker` | потребители RabbitMQ и relay outbox (тот же образ, что `api`) | работает |
 | PostgreSQL, Redis, RabbitMQ, S3-хранилище | данные, кэш и лимиты, очереди, картинки | работают |
 | `payment_stub` | заглушка платёжного провайдера (страница оплаты, подписанные webhook'и) | работает |
