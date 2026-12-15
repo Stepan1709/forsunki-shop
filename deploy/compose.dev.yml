@@ -75,7 +75,7 @@ services:
       - fluent_bit_data:/var/lib/fluent-bit
 
   s3_logs_init:
-    image: amazon/aws-cli:2.43.3
+    image: amazon/aws-cli:2.43.4
     profiles: [logs, logging]
     restart: "no"
     entrypoint:
@@ -124,7 +124,7 @@ services:
   # Ключи доступа берём из файлов секретов (общих с api): образ их напрямую не читает, поэтому
   # экспортируем в переменные окружения внутри контейнера перед запуском.
   s3:
-    image: rustfs/rustfs:1.0.4
+    image: rustfs/rustfs:1.0.7
     restart: unless-stopped
     init: true
     entrypoint:
@@ -159,7 +159,7 @@ services:
       options: {max-size: "10m", max-file: "3", labels: "com.docker.compose.service"}
 
   adminer:
-    image: adminer:4.8.1
+    image: adminer:4.17.1
     restart: unless-stopped
     environment:
       ADMINER_DEFAULT_SERVER: postgres
@@ -176,7 +176,7 @@ services:
 
   # Принимает письма вместо реальной отправки (SMTP :1025, интерфейс :8025).
   mailpit:
-    image: axllent/mailpit:v1.21.8
+    image: axllent/mailpit:v1.34.1
     restart: unless-stopped
     networks: [backend, dev]
     ports:
