@@ -5,7 +5,7 @@
     <div class="max-w-3xl">
       <h1 class="text-3xl font-medium leading-[1.1] tracking-[-0.02em] sm:text-5xl lg:text-6xl">{{ shop.home_title }}</h1>
       <p class="mt-6 text-lg text-slate-300">{{ shop.home_subtitle }}</p>
-      <div class="mt-10 flex flex-wrap gap-3">
+      <div class="mt-10 flex flex-col gap-3 sm:flex-row">
         <a href="/shop" class="btn-primary">Перейти в магазин</a>
         <a href="/repair" class="btn-secondary">Заказать ремонт</a>
       </div>
@@ -35,7 +35,7 @@
 <section class="mt-16">
   <div class="mb-6 flex items-end justify-between">
     <h2 class="text-2xl font-medium tracking-tight">Новинки каталога</h2>
-    <a href="/shop" class="text-lg font-medium text-brand-300 hover:underline sm:text-2xl">Весь каталог</a>
+    <a href="/shop" class="tap text-lg font-medium text-brand-300 hover:underline sm:text-2xl">Весь каталог</a>
   </div>
   <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
     {% for i in featured %}{% include "shop/_card.html" %}{% endfor %}

@@ -33,7 +33,7 @@
   <header class="sticky top-0 z-30 border-b-[3px] border-brand-500 bg-slate-950 text-white"
           x-data="{ open: false }">
     <div class="mx-auto flex min-h-[64px] max-w-[1280px] items-center justify-between gap-4 px-4 py-3">
-      <a href="/" class="flex items-center gap-2 text-xl font-bold uppercase tracking-[0.08em]">
+      <a href="/" class="flex min-h-[44px] items-center gap-2 text-xl font-bold uppercase tracking-[0.08em]">
         <img src="/static/brand/logo-256.png" width="36" height="36" alt="" class="h-9 w-9">{{ shop.shop_name }}
       </a>
       <nav class="hidden items-center gap-6 text-[13px] font-semibold uppercase tracking-[0.05em] lg:flex" aria-label="Основное меню">
@@ -64,7 +64,7 @@
       </button>
     </div>
     <div class="border-t border-slate-700 px-4 py-3 lg:hidden" x-show="open" x-cloak>
-      <div class="flex flex-col gap-3 text-sm font-medium">
+      <div class="flex flex-col text-base font-medium [&>a]:py-3 [&_button]:py-3 [&_button]:text-left">
         {% for href, text in main_tabs %}
         <a href="{{ href }}"{% if current_tab == href %} class="text-brand-400" aria-current="page"{% endif %}>{{ text }}</a>
         {% endfor %}
@@ -105,8 +105,8 @@
         <div class="flex items-center gap-2 font-semibold text-white"><img src="/static/brand/logo-256.png" width="24" height="24" alt="" class="h-6 w-6">{{ shop.shop_name }}</div>
         <div>{{ shop.footer_tagline }}</div>
         <div class="mt-3 space-y-1">
-          <div><a href="/privacy" class="hover:text-white hover:underline">Политика обработки персональных данных</a></div>
-          <div><a href="/consent" class="hover:text-white hover:underline">Согласие на обработку персональных данных</a></div>
+          <div><a href="/privacy" class="tap hover:text-white hover:underline">Политика обработки персональных данных</a></div>
+          <div><a href="/consent" class="tap hover:text-white hover:underline">Согласие на обработку персональных данных</a></div>
         </div>
       </div>
       <div>
