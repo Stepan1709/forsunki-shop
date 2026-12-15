@@ -36,7 +36,11 @@
 {% endif %}
 
 {# Форма работает и без JavaScript (обычный GET). С htmx обновляется только блок результатов, адрес в строке меняется. #}
+{# На телефоне все фильтры кроме поиска свёрнуты под кнопкой «Фильтры» (раскрыты, если какой-то уже выбран); от sm всегда видны.
+   Без JavaScript блок раскрыт (класс contents), кнопка тогда ничего не делает. #}
+{% set active_filters = [values.manufacturer, values.type, values.condition, values.actuator, values.fit] | select | list | length + (values.vehicle | length) %}
 <form method="get" action="/shop" class="card mt-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6"
+      x-data="{ filters: {{ 'true' if active_filters else 'false' }} }"
       hx-get="/shop" hx-target="#results" hx-push-url="true" hx-indicator="#loading"
       hx-trigger="submit, change from:select, change from:input[name=vehicle], change from:input[name=fit], input changed delay:400ms from:#q">
   {% if current_class %}<input type="hidden" name="class" value="{{ current_class }}">{% endif %}
@@ -44,6 +48,12 @@
     <label class="label" for="q">Артикул или двигатель</label>
     <input id="q" name="q" type="search" value="{{ values.q }}" class="input" placeholder="0 445 110 183 или OM651" autocomplete="off">
   </div>
+  <div class="sm:hidden">
+    <button type="button" class="btn-secondary w-full" @click="filters = !filters" :aria-expanded="filters" aria-controls="filter-fields">
+      Фильтры{% if active_filters %} ({{ active_filters }}){% endif %}
+    </button>
+  </div>
+  <div id="filter-fields" class="contents" :class="filters ? '' : 'hidden sm:contents'">
   <div>
     <label class="label" for="manufacturer">Производитель</label>
     <select id="manufacturer" name="manufacturer" class="input">
@@ -97,6 +107,7 @@
     </div>
   </fieldset>
   {% endif %}
+  </div>
   <div class="flex items-center gap-3 sm:col-span-2 lg:col-span-6">
     <button class="btn-primary" type="submit">Найти</button>
     <a href="/shop{{ '?class=' ~ current_class if current_class }}" class="tap text-sm text-slate-500 hover:text-brand-700 dark:hover:text-brand-200 dark:text-slate-300">Сбросить</a>

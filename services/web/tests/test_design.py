@@ -248,3 +248,14 @@ async def test_hero_buttons_stack_on_phone(client: httpx.AsyncClient) -> None:
 def test_field_labels_are_not_smaller_than_12px() -> None:
     assert "text-xs" in component("label")
     assert "text-[11px]" not in component("label")
+
+
+async def test_shop_filters_collapse_on_phone(client: httpx.AsyncClient) -> None:
+    """Фильтры магазина на телефоне свёрнуты под кнопкой; выбранный фильтр раскрывает блок и виден в счётчике."""
+    page = (await client.get("/shop")).text
+    assert 'id="filter-fields"' in page
+    assert 'x-data="{ filters: false }"' in page
+    assert re.search(r">\s*Фильтры\s*<", page)
+    picked = (await client.get("/shop", params={"condition": "new"})).text
+    assert 'x-data="{ filters: true }"' in picked
+    assert re.search(r">\s*Фильтры \(1\)\s*<", picked)
