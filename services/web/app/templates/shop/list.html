@@ -99,7 +99,7 @@
   {% endif %}
   <div class="flex items-center gap-3 sm:col-span-2 lg:col-span-6">
     <button class="btn-primary" type="submit">Найти</button>
-    <a href="/shop{{ '?class=' ~ current_class if current_class }}" class="text-sm text-slate-500 hover:text-brand-700 dark:hover:text-brand-200 dark:text-slate-300">Сбросить</a>
+    <a href="/shop{{ '?class=' ~ current_class if current_class }}" class="tap text-sm text-slate-500 hover:text-brand-700 dark:hover:text-brand-200 dark:text-slate-300">Сбросить</a>
     <span id="loading" class="htmx-indicator text-sm text-slate-500 dark:text-slate-300"><span class="spinner"></span> Загрузка…</span>
   </div>
 </form>

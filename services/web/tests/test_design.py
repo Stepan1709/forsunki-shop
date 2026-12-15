@@ -228,3 +228,23 @@ async def test_home_catalog_link_is_as_big_as_the_section_heading(
     page = (await client.get("/")).text
     assert 'text-lg font-medium text-brand-300 hover:underline sm:text-2xl">Весь каталог' in page
     assert '<h2 class="text-2xl font-medium tracking-tight">Новинки каталога</h2>' in page
+
+
+# ------------------------------------------------------------------------------------ мобильная версия
+def test_small_links_get_a_44px_touch_area() -> None:
+    """Мелкие ссылки получают класс tap: невидимая область нажатия ~44 px без изменения вёрстки."""
+    assert "absolute" in INPUT_CSS
+    assert "-inset-y-3" in INPUT_CSS
+    base = (WEB / "app" / "templates" / "base.html").read_text(encoding="utf-8")
+    assert base.count('class="tap hover:text-white hover:underline"') == 2  # ссылки футера
+    assert "min-h-[44px]" in base  # логотип в шапке
+
+
+async def test_hero_buttons_stack_on_phone(client: httpx.AsyncClient) -> None:
+    page = (await client.get("/")).text
+    assert 'class="mt-10 flex flex-col gap-3 sm:flex-row"' in page
+
+
+def test_field_labels_are_not_smaller_than_12px() -> None:
+    assert "text-xs" in component("label")
+    assert "text-[11px]" not in component("label")
