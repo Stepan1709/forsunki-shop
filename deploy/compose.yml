@@ -82,7 +82,7 @@ volumes:
 
 services:
   postgres:
-    image: postgres:16.6-alpine
+    image: postgres:16.15-alpine
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
@@ -106,7 +106,7 @@ services:
     logging: *default-logging
 
   redis:
-    image: redis:7.4.1-alpine
+    image: redis:7.4.12-alpine
     restart: unless-stopped
     init: true
     # Redis не умеет читать пароль из файла, поэтому подставляем его при старте.
@@ -295,7 +295,7 @@ services:
     logging: *default-logging
 
   kibana:
-    image: docker.elastic.co/kibana/kibana:8.17.0
+    image: docker.elastic.co/kibana/kibana:8.19.26
     profiles: [logging]
     restart: unless-stopped
     init: true
@@ -375,7 +375,7 @@ services:
   # Профили: `logs` (только S3, вариант A) и `logging` (S3 и Elasticsearch, вариант B). Какие выводы включены, решает
   # точка входа FLUENT_BIT_CONF (fluent-bit.conf или fluent-bit-elk.conf).
   fluent-bit:
-    image: fluent/fluent-bit:3.2.2-debug
+    image: fluent/fluent-bit:3.2.10-debug
     profiles: [logs, logging]
     restart: unless-stopped
     user: "0:0"
@@ -427,7 +427,7 @@ services:
   # Профиль tracing (make up-full). Jaeger принимает трассы по OTLP/HTTP (порт 4318) и хранит их в памяти (dev): после
   # перезапуска трассы пропадают. Для prod нужно постоянное хранилище.
   jaeger:
-    image: jaegertracing/all-in-one:1.64.0
+    image: jaegertracing/all-in-one:1.76.0
     profiles: [tracing]
     restart: unless-stopped
     environment:
@@ -470,7 +470,7 @@ services:
   # Grafana: источник данных и дашборд создаются из файлов репозитория (provisioning), вручную ничего настраивать не нужно.
   # Пароль администратора берётся из файла секрета (поддержка суффикса __FILE).
   grafana:
-    image: grafana/grafana:11.4.0
+    image: grafana/grafana:11.6.16
     profiles: [monitoring]
     restart: unless-stopped
     init: true
