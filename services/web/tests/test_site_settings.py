@@ -145,7 +145,7 @@ async def test_both_off_closes_checkout(buyer: httpx.AsyncClient, api: FakeApi) 
     page = await cart_page(buyer)
     assert "Оформление заказов временно приостановлено" in page
     assert 'name="payment_method"' not in page
-    assert re.search(r'<button class="btn-primary w-full" type="submit" disabled>', page)
+    assert re.search(r'<button class="btn-primary mt-5 w-full" type="submit" disabled>', page)
     assert 'href="/shop"' in page  # каталог доступен
 
 

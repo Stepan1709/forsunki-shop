@@ -19,6 +19,8 @@
             <div class="mt-1 text-sm text-red-600 dark:text-red-400">Недоступно в таком количестве (на складе {{ line.stock }}). Измените количество или удалите позицию.</div>
           {% endif %}
         </div>
+        {# На телефоне количество, сумма и «Удалить» в одной строке; от sm обёртка исчезает (contents). #}
+        <div class="flex items-center gap-4 sm:contents">
         <form method="post" action="/cart/items/{{ line.injector_id }}" class="flex items-center gap-2"
               hx-post="/cart/items/{{ line.injector_id }}" hx-target="#cart" hx-trigger="change">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -26,12 +28,13 @@
           <input id="q{{ line.injector_id }}" name="quantity" type="number" min="1" max="99" value="{{ line.quantity }}" class="input w-20">
           <noscript><button class="btn-secondary" type="submit">Обновить</button></noscript>
         </form>
-        <div class="w-32 text-right font-semibold">{{ line.line_total_kopecks | money }}</div>
+        <div class="flex-1 text-right font-semibold sm:w-32 sm:flex-none">{{ line.line_total_kopecks | money }}</div>
         <form method="post" action="/cart/items/{{ line.injector_id }}/remove"
               hx-post="/cart/items/{{ line.injector_id }}/remove" hx-target="#cart">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button class="text-sm text-slate-500 hover:text-red-600 dark:text-slate-300" type="submit" aria-label="Удалить {{ line.title }}">Удалить</button>
+          <button class="tap text-sm text-slate-500 hover:text-red-600 dark:text-slate-300" type="submit" aria-label="Удалить {{ line.title }}">Удалить</button>
         </form>
+        </div>
       </div>
       {% endfor %}
     </div>
@@ -64,7 +67,7 @@
           </label>
         </fieldset>
         {% endif %}
-        <button class="btn-primary w-full" type="submit" {{ 'disabled' if not cart["can_checkout"] or (not payment.online and not payment.cash) }}>Оформить заказ</button>
+        <button class="btn-primary mt-5 w-full" type="submit" {{ 'disabled' if not cart["can_checkout"] or (not payment.online and not payment.cash) }}>Оформить заказ</button>
       </form>
     </aside>
   </div>
