@@ -70,6 +70,27 @@
     });
   }
 
+  /* Снимок с телефона (3-8 МБ) уменьшается до maxSide по длинной стороне и сохраняется как JPEG. Перерисовка заодно
+   * убирает метаданные файла, в том числе координаты съёмки. Не получилось: возвращаем исходный файл. */
+  async function shrink(file, maxSide) {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fff"; // у JPEG нет прозрачности: без подложки она стала бы чёрной
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+      return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+    } catch (_) {
+      return file;
+    }
+  }
+
   function showReport(list) {
     let saved = null;
     try {
@@ -92,6 +113,7 @@
     const csrf = form.querySelector('input[name="csrf_token"]')?.value || "";
     const url = form.dataset.url;
     const maxBytes = Number(form.dataset.maxBytes);
+    const maxSide = Number(form.dataset.maxSide || 0); // 0: отправлять файлы как есть
     let slots = Number(form.dataset.slots);
     let busy = false;
     const queue = [];
@@ -113,7 +135,7 @@
       const name = file.name && file.name !== "image.png" ? file.name : `вставка-${Date.now()}-${index}.png`;
       if (!ALLOWED.includes(file.type)) return reject(name, "нужен JPEG, PNG или WebP");
       if (file.size === 0) return reject(name, "пустой файл");
-      if (file.size > maxBytes) return reject(name, `больше ${Math.round(maxBytes / MEGABYTE)} МБ`);
+      if (!maxSide && file.size > maxBytes) return reject(name, `больше ${Math.round(maxBytes / MEGABYTE)} МБ`);
       if (slots <= 0) return reject(name, "достигнут лимит изображений");
       slots -= 1;
       queue.push({ file, name, view: row(list, name) });
@@ -123,8 +145,16 @@
       if (busy) return;
       busy = true;
       while (queue.length) {
-        const { file, name, view } = queue.shift();
+        const { file: original, name, view } = queue.shift();
         view.status("загрузка…");
+        const file = maxSide ? await shrink(original, maxSide) : original;
+        if (file.size > maxBytes) {
+          const text = `больше ${Math.round(maxBytes / MEGABYTE)} МБ`;
+          view.fail(text);
+          report.problems.push(`${name}: ${text}`);
+          slots += 1;
+          continue;
+        }
         const answer = await upload(url, csrf, file, (value) => view.progress(value));
         const body = answer.body;
         if (answer.status === 200 && body && body.uploaded > 0) {
@@ -133,7 +163,7 @@
         } else {
           const text =
             body && body.problems && body.problems.length
-              ? body.problems.join("; ").replace(`${name}: `, "")
+              ? body.problems.join("; ").replace(`${file.name}: `, "")
               : answer.status === 0
                 ? "нет связи с сервером"
                 : answer.status === 403

@@ -40,6 +40,23 @@
 </section>
 {% endif %}
 
+{% if content.photos %}
+<section class="mt-10" aria-labelledby="photos-title">
+  <h2 id="photos-title" class="text-2xl font-medium">Наша мастерская</h2>
+  {# Плитка обрезает фото до 4:3, полный кадр открывается по нажатию в новой вкладке. #}
+  <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {% for photo in content.photos %}
+      <figure class="card">
+        <a href="{{ photo.url }}" target="_blank" rel="noopener" class="block aspect-[4/3] overflow-hidden">
+          <img src="{{ photo.url }}" alt="{{ photo.caption or 'Фото мастерской ' ~ loop.index }}" loading="lazy" class="h-full w-full object-cover">
+        </a>
+        {% if photo.caption %}<figcaption class="px-4 py-3 text-sm text-slate-300">{{ photo.caption }}</figcaption>{% endif %}
+      </figure>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <section class="mt-10">
   <h2 class="text-xl font-medium">Контакты</h2>
   <div class="mt-2 space-y-1 text-slate-700 dark:text-slate-300">

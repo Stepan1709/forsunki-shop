@@ -7,12 +7,13 @@
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 
 from app.api_client import ApiError
 from app.deps import AdminDep, ApiDep
 from app.errors import is_htmx
-from app.templating import MAX_IMAGE_BYTES, parse_rubles, render
+from app.templating import parse_rubles, render
+from app.uploads import forward_images, upload_response
 
 router = APIRouter(prefix="/admin")
 
@@ -408,51 +409,9 @@ async def product_images_upload(
     # Пустое поле выбора файла приходит как обычная строка, а не файл: принимаем и его и пропускаем ниже.
     files: Annotated[list[UploadFile | str] | None, File()] = None,
 ) -> Response:
-    """Загружает выбранные файлы по одному (api принимает по одному) и показывает одно итоговое сообщение.
-
-    Скрипт перетаскивания (static/js/image_drop.js) просит ответ в JSON (`Accept: application/json`): без перенаправления
-    и без сообщений в сессии, итог по каждому файлу он показывает сам."""
-    session = request.state.session
-    uploaded = 0
-    problems: list[str] = []
-    chosen = 0
-    for file in files or []:  # без выбранных файлов поле не приходит или приходит пустой строкой
-        if isinstance(file, str):
-            continue
-        # На 1 байт больше лимита: так видно превышение, не читая в память файл любого размера.
-        data = await file.read(MAX_IMAGE_BYTES + 1)
-        if not data and not file.filename:
-            continue  # браузер присылает пустую часть, когда файлы не выбраны
-        chosen += 1
-        name = file.filename or "файл"
-        if not data:
-            problems.append(f"{name}: пустой файл")
-        elif len(data) > MAX_IMAGE_BYTES:
-            problems.append(f"{name}: больше 2 МБ")
-        else:
-            try:
-                await api.post(
-                    f"/catalog/injectors/{injector_id}/images",
-                    auth=True,
-                    files={"file": (name, data, file.content_type or "")},
-                )
-                uploaded += 1
-            except ApiError as exc:
-                if exc.status not in (404, 409, 413, 415):
-                    raise
-                problems.append(exc.detail if exc.status in (404, 409) else f"{name}: {exc.detail}")
-                if exc.status in (404, 409):
-                    break  # товара нет или лимит достигнут: остальные файлы не отправляем
-    if "application/json" in request.headers.get("accept", ""):
-        return JSONResponse({"chosen": chosen, "uploaded": uploaded, "problems": problems})
-    if not chosen:
-        session.flash("Выберите файлы с изображениями.", "error")
-    else:
-        if uploaded:
-            session.flash(f"Загружено изображений: {uploaded}.", "success")
-        if problems:
-            session.flash("Не загружено: " + "; ".join(problems), "error")
-    return _product_page(injector_id)
+    """Загружает выбранные файлы по одному и показывает одно итоговое сообщение (или JSON для скрипта)."""
+    result = await forward_images(api, f"/catalog/injectors/{injector_id}/images", files)
+    return upload_response(request, result, _product_page(injector_id))
 
 
 async def _image_ids(api: ApiDep, injector_id: int) -> list[int]:

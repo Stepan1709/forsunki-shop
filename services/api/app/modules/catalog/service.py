@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.cache import Cache
 from app.core.config import Settings
 from app.core.errors import AppError, ConflictError, NotFoundError
+from app.core.images import image_extension
 from app.core.storage import ImageStorage
 from app.modules.catalog.models import Injector, InjectorImage
 from app.modules.catalog.repository import CatalogRepository, InjectorFilter
@@ -31,14 +32,6 @@ log = structlog.get_logger("catalog")
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
 NEW_LIMIT = 8  # сколько новинок показывает блок на странице магазина
-
-# Допустимые картинки: тип -> (расширение, начало файла). Заявленному Content-Type доверять нельзя
-# (его присылает клиент), поэтому проверяем ещё и «магические байты» самого файла.
-_IMAGE_TYPES: dict[str, tuple[str, bytes]] = {
-    "image/jpeg": ("jpg", b"\xff\xd8\xff"),
-    "image/png": ("png", b"\x89PNG\r\n\x1a\n"),
-    "image/webp": ("webp", b"RIFF"),
-}
 
 
 def encode_cursor(last_id: int) -> str:
@@ -234,17 +227,7 @@ class CatalogService:
 
     async def add_image(self, injector_id: int, data: bytes, content_type: str) -> None:
         """Добавляет изображение в конец. Лимит проверяется под блокировкой, поэтому его нельзя обойти параллельными загрузками."""
-        spec = _IMAGE_TYPES.get(content_type)
-        if spec is None:
-            raise AppError("Допустимы только JPEG, PNG и WebP", status_code=415)
-        extension, signature = spec
-        if len(data) > self._settings.image_max_bytes:
-            raise AppError("Файл слишком большой", status_code=413)
-        if not data.startswith(signature) or (
-            content_type == "image/webp" and data[8:12] != b"WEBP"
-        ):
-            raise AppError("Содержимое файла не соответствует его типу", status_code=415)
-
+        extension = image_extension(data, content_type, self._settings.image_max_bytes)
         injector = await self._locked(injector_id)
         limit = self._settings.image_max_per_injector
         if len(injector.images) >= limit:

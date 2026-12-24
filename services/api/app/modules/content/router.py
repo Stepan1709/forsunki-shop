@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import Cache
-from app.core.deps import get_cache, get_session
+from app.core.config import Settings
+from app.core.deps import get_cache, get_session, get_settings, get_storage
+from app.core.storage import ImageStorage
 from app.modules.content.schemas import (
     AboutAdminOut,
     AboutOut,
@@ -12,6 +14,8 @@ from app.modules.content.schemas import (
     MoveDirection,
     PageOut,
     PageUpdate,
+    PhotoOut,
+    PhotoUpdate,
 )
 from app.modules.content.service import ContentService
 from app.modules.users.deps import require_admin
@@ -26,9 +30,12 @@ admin_router = APIRouter(
 
 
 def get_content_service(
-    session: AsyncSession = Depends(get_session), cache: Cache = Depends(get_cache)
+    session: AsyncSession = Depends(get_session),
+    cache: Cache = Depends(get_cache),
+    storage: ImageStorage = Depends(get_storage),
+    settings: Settings = Depends(get_settings),
 ) -> ContentService:
-    return ContentService(session, cache)
+    return ContentService(session, cache, storage, settings)
 
 
 @router.get("/about", response_model=AboutOut)
@@ -78,4 +85,41 @@ async def move_faq(
     service: ContentService = Depends(get_content_service),
 ) -> Response:
     await service.move_faq(faq_id, direction)
+    return Response(status_code=204)
+
+
+@admin_router.post("/photos", response_model=PhotoOut, status_code=201)
+async def add_photo(
+    file: UploadFile,
+    settings: Settings = Depends(get_settings),
+    service: ContentService = Depends(get_content_service),
+) -> PhotoOut:
+    """Добавляет фото мастерской в конец списка (не больше `about_photos_max`)."""
+    # На 1 байт больше лимита: превышение видно, а файл любого размера в память не читается.
+    data = await file.read(settings.image_max_bytes + 1)
+    return await service.add_photo(data, file.content_type or "")
+
+
+@admin_router.patch("/photos/{photo_id}", response_model=PhotoOut)
+async def update_photo(
+    photo_id: int, body: PhotoUpdate, service: ContentService = Depends(get_content_service)
+) -> PhotoOut:
+    return await service.update_photo(photo_id, body)
+
+
+@admin_router.delete("/photos/{photo_id}", status_code=204)
+async def delete_photo(
+    photo_id: int, service: ContentService = Depends(get_content_service)
+) -> Response:
+    await service.delete_photo(photo_id)
+    return Response(status_code=204)
+
+
+@admin_router.post("/photos/{photo_id}/move", status_code=204)
+async def move_photo(
+    photo_id: int,
+    direction: MoveDirection = Query(description="up или down"),
+    service: ContentService = Depends(get_content_service),
+) -> Response:
+    await service.move_photo(photo_id, direction)
     return Response(status_code=204)
