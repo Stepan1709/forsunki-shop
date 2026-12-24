@@ -20,8 +20,9 @@
   .header-link { @apply text-sm font-bold uppercase tracking-[0.1em] text-white hover:text-brand-400; }
   .btn-secondary { @apply btn border border-slate-400 bg-transparent text-white hover:border-white hover:bg-slate-800; }
   .btn-danger { @apply btn border border-brand-400 bg-transparent text-brand-300 hover:bg-brand-950; }
+  /* На телефоне шрифт 16 px: при меньшем iOS сам приближает страницу, когда нажимаешь на поле. */
   /* Поля ввода: единственные скруглённые элементы, тёмный фон глубже карточки, тонкая рамка, оранжевая при фокусе. */
-  .input { @apply block w-full rounded-input border border-slate-600 bg-slate-900 px-3 py-3 text-sm text-white placeholder-slate-400 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500; }
+  .input { @apply block w-full rounded-input border border-slate-600 bg-slate-900 px-3 py-3 text-base text-white sm:text-sm placeholder-slate-400 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500; }
   /* Подписи полей: мелкие заглавные. */
   .label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-[0.1em] text-slate-300; }
   /* Зона перетаскивания файлов (загрузка картинок товара): при перетаскивании над ней подсвечивается. */
@@ -30,8 +31,9 @@
   .card { @apply border border-slate-700 bg-slate-800; }
   .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em]; }
   /* Увеличивает область нажатия мелкой ссылки до ~44 px, не меняя вёрстку (невидимая рамка вокруг). */
-  .tap { @apply relative; }
-  .tap::after { content: ""; @apply absolute -inset-x-1 -inset-y-3; }
+  /* Две соседние ссылки друг под другом так не помечать: области перекроются. */
+  .tap, nav[aria-label="Навигация"] a { @apply relative; }
+  .tap::after, nav[aria-label="Навигация"] a::after { content: ""; @apply absolute -inset-x-1 -inset-y-3; }
   .field-error { @apply mt-1 text-sm text-brand-300; }
   .htmx-request .spinner { @apply inline-block; }
   .spinner { @apply hidden h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent; }

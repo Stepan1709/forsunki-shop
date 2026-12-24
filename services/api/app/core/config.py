@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     image_url_ttl_seconds: int = 3600
     image_max_bytes: int = 2 * 1024 * 1024
     image_max_per_injector: int = 5  # главное и до четырёх дополнительных
+    about_photos_max: int = 12  # фото мастерской на странице «О нас»
     # Сколько автомобилей пользователь может сохранить в профиле («Мои автомобили»).
     user_vehicles_max: int = 5
 

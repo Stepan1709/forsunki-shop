@@ -190,3 +190,84 @@ async def test_missing_question_is_reported_as_message(
     response = await admin.post("/admin/about/faq/9999/delete", data={"csrf_token": token})
     assert response.status_code == 303
     assert "Вопрос не найден" in (await admin.get("/admin/about")).text
+
+
+# ------------------------------------------------------------------------------------ фото мастерской
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 100
+
+
+async def test_photos_are_shown_right_after_questions(client: httpx.AsyncClient) -> None:
+    page = (await client.get("/about")).text
+    assert (
+        page.index("Частые вопросы") < page.index("Наша мастерская") < page.index("Контакты</h2>")
+    )
+    assert "<figcaption" in page
+    assert 'alt="Стенд"' in page
+    assert 'alt="Фото мастерской 2"' in page  # без подписи есть запасной alt
+    assert page.count("<figcaption") == 1
+
+
+async def test_photo_section_is_hidden_without_photos(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    from tests.fake_api import ABOUT
+
+    api.overrides["/content/about"] = lambda call: Response(200, json={**ABOUT, "photos": []})
+    assert "Наша мастерская" not in (await client.get("/about")).text
+
+
+async def test_admin_manages_photos(admin: httpx.AsyncClient, api: FakeApi) -> None:
+    page = (await admin.get("/admin/about")).text
+    assert "(2 из 12)" in page
+    assert 'data-url="/admin/about/photos"' in page
+    token = csrf_of(page)
+
+    uploaded = await admin.post(
+        "/admin/about/photos",
+        data={"csrf_token": token},
+        files=[("files", ("a.png", PNG, "image/png")), ("files", ("b.png", PNG, "image/png"))],
+    )
+    assert uploaded.status_code == 303
+    assert uploaded.headers["location"] == "/admin/about#photos"
+    assert len(api.called("POST", "/admin/content/photos")) == 2
+    assert "Загружено изображений: 2." in (await admin.get("/admin/about")).text
+
+    await admin.post("/admin/about/photos/7", data={"csrf_token": token, "caption": " Цех "})
+    assert api.called("PATCH", "/admin/content/photos/7")[-1].json == {"caption": "Цех"}
+    await admin.post("/admin/about/photos/7", data={"csrf_token": token, "caption": ""})
+    assert api.called("PATCH", "/admin/content/photos/7")[-1].json == {"caption": ""}
+    await admin.post("/admin/about/photos/7/move", data={"csrf_token": token, "direction": "down"})
+    assert api.called("POST", "/admin/content/photos/7/move")[-1].params == {"direction": "down"}
+    await admin.post("/admin/about/photos/8/delete", data={"csrf_token": token})
+    assert api.called("DELETE", "/admin/content/photos/8")
+
+
+async def test_photo_upload_answers_json_to_script(admin: httpx.AsyncClient, api: FakeApi) -> None:
+    token = csrf_of((await admin.get("/admin/about")).text)
+    api.image_limit_reached = True
+    response = await admin.post(
+        "/admin/about/photos",
+        headers={"Accept": "application/json", "X-CSRF-Token": token},
+        files={"files": ("a.png", PNG, "image/png")},
+    )
+    assert response.json() == {
+        "chosen": 1,
+        "uploaded": 0,
+        "problems": ["Достигнут лимит фотографий: 12"],
+    }
+
+
+async def test_photo_actions_need_admin_and_csrf(admin: httpx.AsyncClient, api: FakeApi) -> None:
+    assert (await admin.post("/admin/about/photos/7/delete", data={})).status_code == 403
+    assert not api.called("DELETE", "/admin/content/photos/7")
+
+
+async def test_customer_cannot_upload_photos(buyer: httpx.AsyncClient, api: FakeApi) -> None:
+    token = csrf_of((await buyer.get("/profile")).text)
+    response = await buyer.post(
+        "/admin/about/photos",
+        data={"csrf_token": token},
+        files={"files": ("a.png", PNG, "image/png")},
+    )
+    assert response.status_code == 403
+    assert not api.called("POST", "/admin/content/photos")

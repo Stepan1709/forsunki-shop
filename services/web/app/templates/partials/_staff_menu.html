@@ -15,14 +15,14 @@
 {% endif %}
 
 {% if mobile %}
-  <details class="group border-t border-slate-700 pt-3" {{ 'open' if in_admin }}>
-    <summary class="flex cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden {{ 'text-brand-400' if in_admin }}">{{ label }}
+  <details class="group border-t border-slate-700" {{ 'open' if in_admin }}>
+    <summary class="flex cursor-pointer list-none items-center justify-between py-3 [&::-webkit-details-marker]:hidden {{ 'text-brand-400' if in_admin }}">{{ label }}
       <svg class="h-4 w-4 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
     </summary>
-    <div class="mt-2 flex flex-col gap-2 pl-3">
+    <div class="flex flex-col pb-2 pl-3">
       {% for title, items in groups %}
         {% if title %}<div class="mt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">{{ title }}</div>{% endif %}
-        {% for href, text in items %}<a href="{{ href }}" {{ 'aria-current=page' if request.url.path.startswith(href) }}>{{ text }}</a>{% endfor %}
+        {% for href, text in items %}<a href="{{ href }}" class="py-2.5" {{ 'aria-current=page' if request.url.path.startswith(href) }}>{{ text }}</a>{% endfor %}
       {% endfor %}
     </div>
   </details>

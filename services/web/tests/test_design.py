@@ -236,7 +236,8 @@ def test_small_links_get_a_44px_touch_area() -> None:
     assert "absolute" in INPUT_CSS
     assert "-inset-y-3" in INPUT_CSS
     base = (WEB / "app" / "templates" / "base.html").read_text(encoding="utf-8")
-    assert base.count('class="tap hover:text-white hover:underline"') == 2  # ссылки футера
+    # Ссылки футера стоят друг под другом: у них настоящий отступ, иначе области нажатия перекрылись бы.
+    assert base.count('class="block py-3 sm:py-0.5 hover:text-white hover:underline"') == 2
     assert "min-h-[44px]" in base  # логотип в шапке
 
 
@@ -259,3 +260,8 @@ async def test_shop_filters_collapse_on_phone(client: httpx.AsyncClient) -> None
     picked = (await client.get("/shop", params={"condition": "new"})).text
     assert 'x-data="{ filters: true }"' in picked
     assert re.search(r">\s*Фильтры \(1\)\s*<", picked)
+
+
+def test_inputs_do_not_trigger_zoom_on_iphone() -> None:
+    assert "text-base" in component("input")  # 16 px на телефоне
+    assert "sm:text-sm" in component("input")

@@ -29,6 +29,10 @@ ABOUT: dict[str, Any] = {
         {"id": 1, "question": "Как оплатить заказ?", "answer": "На странице оплаты."},
         {"id": 2, "question": "Ремонтируете ТНВД?", "answer": "Да.\n\nЗвоните."},
     ],
+    "photos": [
+        {"id": 7, "url": "http://s3.test/about/7.jpg", "caption": "Стенд"},
+        {"id": 8, "url": "http://s3.test/about/8.jpg", "caption": ""},
+    ],
 }
 
 CLIENT_ID = "11111111-1111-4111-8111-111111111111"
@@ -931,7 +935,25 @@ class FakeApi:
         m, p = call.method, call.path
         if (m, p) == ("GET", "/admin/content"):
             faq = [{**i, "position": n, "is_active": True} for n, i in enumerate(ABOUT["faq"], 1)]
-            return httpx.Response(200, json={"pages": [ABOUT["shop"], ABOUT["repair"]], "faq": faq})
+            return httpx.Response(
+                200,
+                json={
+                    "pages": [ABOUT["shop"], ABOUT["repair"]],
+                    "faq": faq,
+                    "photos": ABOUT["photos"],
+                    "photos_max": 12,
+                },
+            )
+        if (m, p) == ("POST", "/admin/content/photos"):
+            if self.image_limit_reached:
+                return self._problem(409, "Достигнут лимит фотографий: 12")
+            return httpx.Response(201, json=ABOUT["photos"][0])
+        if m == "PATCH" and re.fullmatch(r"/admin/content/photos/\d+", p):
+            return httpx.Response(200, json={**ABOUT["photos"][0], **call.json})
+        if m in ("DELETE", "POST") and re.fullmatch(r"/admin/content/photos/\d+(/move)?", p):
+            if "/9999" in p:
+                return self._problem(404, "Фото не найдено")
+            return httpx.Response(204)
         if m == "PUT" and re.fullmatch(r"/admin/content/pages/(about_shop|about_repair)", p):
             return httpx.Response(200, json={"slug": p.rsplit("/", 1)[1], **call.json})
         if (m, p) == ("POST", "/admin/content/faq"):

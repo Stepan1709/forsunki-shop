@@ -46,3 +46,16 @@ class FaqItem(Base):
     )
 
     __table_args__ = (Index("ix_faq_items_position", "position"),)
+
+
+class AboutPhoto(Base):
+    """Фото мастерской на странице «О нас». Файл лежит в S3, в БД только ключ."""
+
+    __tablename__ = "about_photos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    image_key: Mapped[str] = mapped_column(String(255), unique=True)
+    caption: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Порядок показа, как у вопросов: новое фото получает максимум + 1.
+    position: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -1,11 +1,23 @@
+import uuid
+from collections.abc import Sequence
 from typing import Any
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import Cache
-from app.core.errors import NotFoundError
-from app.modules.content.models import PAGE_REPAIR, PAGE_SHOP, PAGE_SLUGS, FaqItem, SitePage
+from app.core.config import Settings
+from app.core.errors import ConflictError, NotFoundError
+from app.core.images import image_extension
+from app.core.storage import ImageStorage
+from app.modules.content.models import (
+    PAGE_REPAIR,
+    PAGE_SHOP,
+    PAGE_SLUGS,
+    AboutPhoto,
+    FaqItem,
+    SitePage,
+)
 from app.modules.content.repository import ContentRepository
 from app.modules.content.schemas import (
     AboutAdminOut,
@@ -17,6 +29,8 @@ from app.modules.content.schemas import (
     MoveDirection,
     PageOut,
     PageUpdate,
+    PhotoOut,
+    PhotoUpdate,
 )
 
 log = structlog.get_logger("content")
@@ -44,9 +58,13 @@ DEFAULT_PAGES: dict[str, tuple[str, str]] = {
 
 
 class ContentService:
-    def __init__(self, session: AsyncSession, cache: Cache) -> None:
+    def __init__(
+        self, session: AsyncSession, cache: Cache, storage: ImageStorage, settings: Settings
+    ) -> None:
         self._session = session
         self._cache = cache
+        self._storage = storage
+        self._settings = settings
         self._repo = ContentRepository(session)
 
     # ----------------------------------------------------------------------------------- публичная часть
@@ -63,14 +81,25 @@ class ContentService:
         async def load() -> dict[str, Any]:
             stored = await self._repo.pages()
             faq = await self._repo.list_faq(only_active=True)
-            return AboutOut(
-                shop=await self._page(PAGE_SHOP, stored),
-                repair=await self._page(PAGE_REPAIR, stored),
-                faq=[FaqOut(id=i.id, question=i.question, answer=i.answer) for i in faq],
-            ).model_dump()
+            return {
+                "shop": (await self._page(PAGE_SHOP, stored)).model_dump(),
+                "repair": (await self._page(PAGE_REPAIR, stored)).model_dump(),
+                "faq": [
+                    FaqOut(id=i.id, question=i.question, answer=i.answer).model_dump() for i in faq
+                ],
+                # Ключи, а не ссылки: подписанная ссылка живёт ограниченное время.
+                "photos": [
+                    {"id": p.id, "key": p.image_key, "caption": p.caption}
+                    for p in await self._repo.list_photos()
+                ],
+            }
 
         data, _ = await self._cache.get_or_load(ABOUT_CACHE_KEY, ABOUT_CACHE_TTL_SECONDS, load)
-        return AboutOut.model_validate(data)
+        # get: в кэше может лежать запись прежней версии приложения, без фото.
+        photos = [
+            {**p, "url": await self._storage.image_url(p["key"])} for p in data.get("photos", [])
+        ]
+        return AboutOut.model_validate({**data, "photos": photos})
 
     # ----------------------------------------------------------------------------------- администратор
     async def overview(self) -> AboutAdminOut:
@@ -79,6 +108,8 @@ class ContentService:
         return AboutAdminOut(
             pages=[await self._page(slug, stored) for slug in PAGE_SLUGS],
             faq=[_faq_admin(i) for i in faq],
+            photos=[await self._photo_out(p) for p in await self._repo.list_photos()],
+            photos_max=self._settings.about_photos_max,
         )
 
     async def update_page(self, slug: str, data: PageUpdate) -> PageOut:
@@ -127,20 +158,59 @@ class ContentService:
     async def move_faq(self, faq_id: int, direction: MoveDirection) -> None:
         """Меняет вопрос местами с соседним. На краю списка ничего не происходит (не ошибка)."""
         items = await self._repo.list_faq(only_active=False)
-        index = next((n for n, i in enumerate(items) if i.id == faq_id), None)
-        if index is None:
+        if not any(i.id == faq_id for i in items):
             raise NotFoundError("Вопрос не найден")
-        other = index - 1 if direction == "up" else index + 1
-        if not 0 <= other < len(items):
-            return
-        # Позиции обмениваются: порядок остальных вопросов не меняется. Если из-за ручной правки у двух
-        # вопросов позиции совпали, соседей всё равно различает id (см. сортировку в репозитории).
-        a, b = items[index], items[other]
-        a.position, b.position = b.position, a.position
-        if a.position == b.position:
-            b.position = a.position + (1 if direction == "up" else -1)
+        if _swap_with_neighbour(items, faq_id, direction):
+            await self._commit()
+            log.info("faq_moved", faq_id=faq_id, direction=direction)
+
+    # ----------------------------------------------------------------------------------- фото мастерской
+    async def add_photo(self, data: bytes, content_type: str) -> PhotoOut:
+        """Добавляет фото в конец. Порядок «файл, потом запись» тот же, что у картинок товара."""
+        extension = image_extension(data, content_type, self._settings.image_max_bytes)
+        await self._repo.lock_photos()
+        photos = await self._repo.list_photos()
+        limit = self._settings.about_photos_max
+        if len(photos) >= limit:
+            raise ConflictError(f"Достигнут лимит фотографий: {limit}")
+        key = f"about/{uuid.uuid4().hex}.{extension}"
+        await self._storage.put(key, data, content_type)
+        photo = AboutPhoto(
+            image_key=key, caption="", position=photos[-1].position + 1 if photos else 1
+        )
+        self._repo.add(photo)
+        try:
+            await self._session.commit()
+        except Exception:
+            await self._storage.delete(key)  # запись не сохранилась: файл-сирота не нужен
+            raise
+        await self._cache.delete(ABOUT_CACHE_KEY)
+        log.info("about_photo_added", photo_id=photo.id)
+        return await self._photo_out(photo)
+
+    async def update_photo(self, photo_id: int, data: PhotoUpdate) -> PhotoOut:
+        photo = await self._photo_or_404(photo_id)
+        photo.caption = data.caption.strip()
         await self._commit()
-        log.info("faq_moved", faq_id=faq_id, direction=direction)
+        log.info("about_photo_updated", photo_id=photo_id)
+        return await self._photo_out(photo)
+
+    async def delete_photo(self, photo_id: int) -> None:
+        photo = await self._photo_or_404(photo_id)
+        key = photo.image_key
+        await self._repo.delete_photo(photo)
+        await self._commit()
+        # Файл удаляем после commit: сбой оставит лишний файл в S3, а не ссылку на несуществующий.
+        await self._storage.delete(key)
+        log.info("about_photo_deleted", photo_id=photo_id)
+
+    async def move_photo(self, photo_id: int, direction: MoveDirection) -> None:
+        photos = await self._repo.list_photos()
+        if not any(p.id == photo_id for p in photos):
+            raise NotFoundError("Фото не найдено")
+        if _swap_with_neighbour(photos, photo_id, direction):
+            await self._commit()
+            log.info("about_photo_moved", photo_id=photo_id, direction=direction)
 
     # ----------------------------------------------------------------------------------- внутреннее
     async def _faq_or_404(self, faq_id: int) -> FaqItem:
@@ -149,10 +219,37 @@ class ContentService:
             raise NotFoundError("Вопрос не найден")
         return item
 
+    async def _photo_or_404(self, photo_id: int) -> AboutPhoto:
+        photo = await self._repo.get_photo(photo_id)
+        if photo is None:
+            raise NotFoundError("Фото не найдено")
+        return photo
+
+    async def _photo_out(self, photo: AboutPhoto) -> PhotoOut:
+        url = await self._storage.image_url(photo.image_key)
+        return PhotoOut(id=photo.id, url=url, caption=photo.caption)
+
     async def _commit(self) -> None:
         await self._session.commit()
         # Кэш сбрасывается после commit: иначе параллельный запрос мог бы снова положить в него старое.
         await self._cache.delete(ABOUT_CACHE_KEY)
+
+
+def _swap_with_neighbour(
+    items: Sequence[FaqItem | AboutPhoto], item_id: int, direction: MoveDirection
+) -> bool:
+    """Меняет местами позиции элемента и соседа. На краю списка возвращает False: менять нечего."""
+    index = next(n for n, i in enumerate(items) if i.id == item_id)
+    other = index - 1 if direction == "up" else index + 1
+    if not 0 <= other < len(items):
+        return False
+    # Позиции обмениваются: порядок остальных не меняется. Если из-за ручной правки у двух элементов
+    # позиции совпали, соседей всё равно различает id (см. сортировку в репозитории).
+    a, b = items[index], items[other]
+    a.position, b.position = b.position, a.position
+    if a.position == b.position:
+        b.position = a.position + (1 if direction == "up" else -1)
+    return True
 
 
 def _faq_admin(item: FaqItem) -> FaqAdminOut:
