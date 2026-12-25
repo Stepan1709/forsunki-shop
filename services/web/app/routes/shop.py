@@ -125,7 +125,13 @@ async def shop_list(
         if page["next_cursor"]
         else None
     )
-    context: dict[str, Any] = {"items": page["items"], "next_query": next_query, "notice": notice}
+    context: dict[str, Any] = {
+        "items": page["items"],
+        "next_query": next_query,
+        "notice": notice,
+        # Ничего не нашлось: ссылка «Оставьте заявку» передаёт то, что искали, и форма заявки заполняется сама.
+        "search_query": urlencode({**keep, "q": q} if q else keep, doseq=True),
+    }
     # Блок «Новинки» только на «чистой» странице: без поиска, фильтров и курсора. Иначе он мешал бы результатам и
     # дублировал бы карточки; сбой этого блока не должен ломать магазин, поэтому ошибки api глотаются.
     clean = not (q or cursor or vehicle or fit_on or any(filters.values()))
