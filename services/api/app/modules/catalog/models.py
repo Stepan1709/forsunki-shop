@@ -200,6 +200,22 @@ class Engine(Base):
     # Полное название для поиска пользователем: "Mercedes-Benz OM651 2.1 CDI".
     name: Mapped[str] = mapped_column(String(200), unique=True)
 
+    # Ниже данные базы знаний по технике (modules/vehicles). У двигателя, вписанного администратором в форму товара,
+    # они пустые; заполненный key значит, что запись пришла из файла данных и обновляется загрузкой.
+    key: Mapped[str | None] = mapped_column(String(100), unique=True, default=None)
+    brand: Mapped[str | None] = mapped_column(String(60), default=None)
+    code: Mapped[str | None] = mapped_column(String(60), default=None)
+    variant: Mapped[str | None] = mapped_column(String(300), default=None)
+    # Текстом: у семейств бывает несколько значений («4.8|7.2», «136|170|204»).
+    displacement: Mapped[str | None] = mapped_column(String(20), default=None)
+    power_hp: Mapped[str | None] = mapped_column(String(60), default=None)
+    fuel_system: Mapped[str | None] = mapped_column(String(60), default=None)
+    system_maker: Mapped[str | None] = mapped_column(String(60), default=None)
+    year_from: Mapped[int | None] = mapped_column(Integer, default=None)
+    year_to: Mapped[int | None] = mapped_column(Integer, default=None)
+    aliases: Mapped[str | None] = mapped_column(String(300), default=None)
+    source_url: Mapped[str | None] = mapped_column(String(500), default=None)
+
     __table_args__ = (
         # Триграммный индекс ускоряет поиск подстроки (ILIKE '%om651%'), который обычный B-tree не умеет.
         Index(

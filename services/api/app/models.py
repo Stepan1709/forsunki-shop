@@ -18,3 +18,4 @@ from app.modules.repair_services import models as repair_services_models  # noqa
 from app.modules.site_settings import models as site_settings_models  # noqa: F401
 from app.modules.stats import models as stats_models  # noqa: F401
 from app.modules.users import models as users_models  # noqa: F401
+from app.modules.vehicles import models as vehicles_models  # noqa: F401

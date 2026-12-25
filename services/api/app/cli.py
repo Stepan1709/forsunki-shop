@@ -4,12 +4,14 @@ python -m app.cli create-admin --email you@example.com
 python -m app.cli create-user --email master@example.com --role master
 python -m app.cli seed --count 5000 [--reset]
 python -m app.cli set-setting online_payment_enabled on
+python -m app.cli import-vehicles --dry-run - < forsunki-data.zip
 """
 
 import argparse
 import asyncio
 import getpass
 import sys
+from pathlib import Path
 
 from redis.asyncio import Redis
 from sqlalchemy import func, select
@@ -26,6 +28,7 @@ from app.modules.site_settings.models import SiteSetting
 from app.modules.site_settings.registry import SETTINGS
 from app.modules.users.models import UserRole
 from app.modules.users.service import AuthService
+from app.modules.vehicles.importer import ImportDataError, TableReport, apply, parse_archive
 from app.seed import reset_catalog, seed_catalog
 
 
@@ -84,6 +87,34 @@ async def set_setting(settings: Settings, key: str, value: bool) -> None:
         await engine.dispose()
 
 
+async def import_vehicles(
+    settings: Settings, content: bytes, *, dry_run: bool
+) -> dict[str, TableReport]:
+    """Загружает базу знаний по технике. Пробный прогон делает всё то же и откатывает транзакцию."""
+    data = parse_archive(content)
+    configure_logging(settings)
+    engine = create_async_engine(settings.database_url)
+    try:
+        async with async_sessionmaker(engine)() as session:
+            report = await apply(session, data)
+            if dry_run:
+                await session.rollback()
+            else:
+                await session.commit()
+        return report
+    finally:
+        await engine.dispose()
+
+
+def _print_import(report: dict[str, TableReport], *, dry_run: bool) -> None:
+    for table, r in report.items():
+        line = f"{table}: добавлено {r.created}, изменено {r.updated}, без изменений {r.unchanged}"
+        if r.missing_in_file:
+            line += f"; есть в базе, но не в файле: {r.missing_in_file} (оставлены)"
+        print(line)
+    print("Пробный прогон: в базу ничего не записано" if dry_run else "Готово")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -100,6 +131,9 @@ def main() -> None:
     setting = sub.add_parser("set-setting", help="включить или выключить настройку сайта")
     setting.add_argument("key", choices=list(SETTINGS))
     setting.add_argument("value", choices=["on", "off"])
+    vehicles = sub.add_parser("import-vehicles", help="загрузить базу знаний по технике")
+    vehicles.add_argument("file", help="архив с таблицами; «-» читает его из стандартного ввода")
+    vehicles.add_argument("--dry-run", action="store_true", help="проверить, ничего не записывая")
     args = parser.parse_args()
 
     if args.command == "create-admin":
@@ -121,6 +155,17 @@ def main() -> None:
     elif args.command == "set-setting":
         asyncio.run(set_setting(Settings(), args.key, args.value == "on"))  # type: ignore[call-arg]
         print(f"{args.key}: {args.value}")
+    elif args.command == "import-vehicles":
+        # Стандартный ввод нужен серверу: файл остаётся на диске хоста, в контейнер его копировать не надо.
+        content = sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes()
+        try:
+            report = asyncio.run(
+                import_vehicles(Settings(), content, dry_run=args.dry_run)  # type: ignore[call-arg]
+            )
+        except ImportDataError as exc:
+            shown = "\n".join(exc.problems[:50])
+            sys.exit(f"{exc}. В базу ничего не записано.\n{shown}")
+        _print_import(report, dry_run=args.dry_run)
 
 
 if __name__ == "__main__":

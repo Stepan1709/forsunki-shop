@@ -178,8 +178,10 @@ async def seed_catalog(session: AsyncSession, count: int, *, seed: int = 42) -> 
         session, InjectorActuator, product_class.id, ACTUATOR_NAMES
     )
     manufacturers = {slug: Manufacturer(name=name, slug=slug) for name, slug in MANUFACTURERS}
-    cr_engines = [Engine(name=n) for n in COMMON_RAIL_ENGINES]
-    pd_engines = [Engine(name=n) for n in PUMP_INJECTOR_ENGINES]
+    # Двигатель с таким названием мог остаться из базы знаний по технике (reset_catalog её не трогает).
+    known = {e.name: e for e in (await session.execute(select(Engine))).scalars()}
+    cr_engines = [known.get(n) or Engine(name=n) for n in COMMON_RAIL_ENGINES]
+    pd_engines = [known.get(n) or Engine(name=n) for n in PUMP_INJECTOR_ENGINES]
     session.add_all([*manufacturers.values(), *cr_engines, *pd_engines])
     await session.flush()
     # Производители относятся к классу «Форсунки»: только через эту связь они видны в форме товара и фильтре.
@@ -261,8 +263,8 @@ async def seed_catalog(session: AsyncSession, count: int, *, seed: int = 42) -> 
 
 async def reset_catalog(session: AsyncSession) -> None:
     await session.execute(
-        text(
-            "TRUNCATE injector_engines, injectors, engines, manufacturers RESTART IDENTITY CASCADE"
-        )
+        text("TRUNCATE injector_engines, injectors, manufacturers RESTART IDENTITY CASCADE")
     )
+    # Двигатели удаляются выборочно: TRUNCATE ... CASCADE стёр бы базу знаний по технике и автомобили покупателей.
+    await session.execute(text("DELETE FROM engines WHERE key IS NULL"))
     await session.commit()
