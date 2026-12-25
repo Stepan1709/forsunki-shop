@@ -305,20 +305,24 @@ async def test_profile_form_works_without_javascript(buyer: httpx.AsyncClient) -
 
 async def test_picker_shows_next_step_after_each_choice(buyer: httpx.AsyncClient) -> None:
     first = await picker(buyer)
-    assert '<option value="BMW" >BMW</option>' in first
+    assert "make_pick&#34;: &#34;BMW" in first
+    assert "<select" not in first  # у системного списка нельзя ограничить высоту
+    assert "max-h-64 overflow-y-auto" in first
+    assert 'type="submit" disabled' in first  # модель ещё не выбрана
     assert "Нет в списке, впишу сам" in first
     assert 'name="model_id"' not in first
 
     models = await picker(buyer, make_pick="BMW")
     assert "3 Series E90, 2005–2012" in models
     assert "X5 F15, с 2013" in models
-    assert (
-        ">Transporter / Multivan / California T5</option>" in models
-    )  # длинное название без годов
+    assert "Transporter / Multivan / California T5, 2003–2015" in models
+    assert "open: true" in models  # следующий шаг открыт сразу
     assert 'name="engine_id"' not in models
 
     engines = await picker(buyer, make_pick="BMW", model_id="5")
     assert "318d, 320d, 325d и др." in engines
+    assert 'type="submit" disabled' not in engines
+    assert 'name="model_id" value="5"' in engines
     # Двигатели карточками, а не <select>: длинные названия в системном списке обрезались на телефоне.
     assert engines.count('type="radio" name="engine_id"') == 4
     assert checked_engine(engines) == ""  # двигателей несколько: выбирает покупатель

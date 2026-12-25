@@ -1,24 +1,44 @@
 {# Выбор автомобиля: марка -> модель -> двигатель. При каждом выборе htmx присылает этот блок заново с подходящим
    следующим списком. У каждого списка есть пункт «Нет в списке, впишу сам»: он открывает текстовое поле.
    Без JavaScript и при недоступном справочнике остаются текстовые поля (manual). #}
-{% macro step(id, name, label, required=false) %}
-<label class="label" for="{{ id }}">{{ label }}{{ ' *' if required }}</label>
-<select id="{{ id }}" name="{{ name }}" class="input" {{ 'required' if required }}
-        hx-get="/profile/cars/picker" hx-trigger="change" hx-target="#car-picker" hx-swap="outerHTML" hx-include="#car-picker">
-  {{ caller() }}
-</select>
+{# Свой список вместо <select>: высоту системного списка задаёт браузер, и длинный уходил за край окна. Здесь высота
+   ограничена, внутри прокрутка и поиск. Список стоит в потоке страницы, поэтому не перекрывает её и не обрезается.
+   options: пары (значение, текст). Выбор сразу запрашивает блок заново с новым значением. #}
+{% macro choice_list(id, name, label, placeholder, options, selected, open) %}
+{% set all = options + [("own", "Нет в списке, впишу сам")] %}
+<div x-data="{ open: {{ 'true' if open else 'false' }}, q: '' }" @keydown.escape="open = false">
+  <span class="label" id="{{ id }}-label">{{ label }} *</span>
+  <input type="hidden" name="{{ name }}" value="{{ selected }}">
+  <button id="{{ id }}" type="button" class="input flex items-center justify-between gap-2 text-left" @click="open = !open"
+          :aria-expanded="open" aria-controls="{{ id }}-list" aria-labelledby="{{ id }}-label {{ id }}">
+    <span class="min-w-0 break-words">{{ (all | selectattr(0, "equalto", selected) | first | default((none, placeholder)))[1] }}</span>
+    <svg class="h-4 w-4 shrink-0 transition" :class="open && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+  </button>
+  <div id="{{ id }}-list" class="mt-1 border border-slate-600 bg-slate-900" x-show="open" {{ 'x-cloak' if not open }}>
+    {% if options | length > 8 %}
+    <input type="search" class="input rounded-none border-0 border-b" placeholder="Поиск" aria-label="Поиск: {{ label | lower }}" autocomplete="off"
+           x-model="q" @keydown.enter.prevent="[...$refs.items.children].find(li => li.style.display !== 'none')?.firstElementChild.click()">
+    {% endif %}
+    <ul x-ref="items" class="max-h-64 overflow-y-auto overscroll-contain">
+      {% for value, text in all %}
+      <li {% if value != "own" %}x-show="$el.textContent.toLowerCase().includes(q.trim().toLowerCase())"{% endif %}>
+        <button type="button" class="block w-full break-words px-3 py-3 text-left text-sm hover:bg-slate-800 focus-visible:bg-slate-800 {{ 'text-brand-400' if value == selected }}"
+                hx-get="/profile/cars/picker" hx-target="#car-picker" hx-swap="outerHTML" hx-include="#car-picker"
+                hx-vals="{{ {name: value} | tojson | forceescape }}">{{ text }}</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
 {% endmacro %}
-{% macro own_option(selected) %}<option value="own" {{ 'selected' if selected }}>Нет в списке, впишу сам</option>{% endmacro %}
 
 <div id="car-picker" class="grid gap-3 sm:grid-cols-2"
      {% if manual and load %}hx-get="/profile/cars/picker" hx-trigger="load" hx-swap="outerHTML"{% endif %}>
   <div class="space-y-2">
     {% if not manual %}
-      {% call step("car-make-pick", "make_pick", "Марка", true) %}
-        <option value="">Выберите марку</option>
-        {% for m in makes %}<option value="{{ m }}" {{ 'selected' if m == make_pick }}>{{ m }}</option>{% endfor %}
-        {{ own_option(make_pick == "own") }}
-      {% endcall %}
+      {% set options = [] %}
+      {% for m in makes %}{% set _ = options.append((m, m)) %}{% endfor %}
+      {{ choice_list("car-make-pick", "make_pick", "Марка", "Выберите марку", options, make_pick, false) }}
     {% endif %}
     {% if manual or make_pick == "own" %}
       <label class="{{ 'label' if manual else 'sr-only' }}" for="car-make">{{ 'Марка *' if manual else 'Своя марка' }}</label>
@@ -29,12 +49,13 @@
   {% if manual or make_pick %}
   <div class="space-y-2">
     {% if models %}
-      {% call step("car-model-pick", "model_id", "Модель", true) %}
-        {# У самых длинных названий годы не пишем: иначе строка списка шире экрана телефона. #}
-        <option value="">Выберите модель</option>
-        {% for m in models %}<option value="{{ m.id }}" {{ 'selected' if m.id|string == model_id }}>{{ m.title }}{% if m.title | length <= 28 %}{% if m.year_from and m.year_to %}, {{ m.year_from }}–{{ m.year_to }}{% elif m.year_from %}, с {{ m.year_from }}{% elif m.year_to %}, до {{ m.year_to }}{% endif %}{% endif %}</option>{% endfor %}
-        {{ own_option(model_id == "own") }}
-      {% endcall %}
+      {% set options = [] %}
+      {% for m in models %}
+        {% set years = ', %s–%s' % (m.year_from, m.year_to) if m.year_from and m.year_to else (', с %s' % m.year_from if m.year_from else (', до %s' % m.year_to if m.year_to else '')) %}
+        {% set _ = options.append((m.id|string, m.title ~ years)) %}
+      {% endfor %}
+      {# Открыт сразу после выбора марки: следующий шаг виден без лишнего нажатия. #}
+      {{ choice_list("car-model-pick", "model_id", "Модель", "Выберите модель", options, model_id, not model_id) }}
     {% endif %}
     {% if not models or model_id == "own" %}
       <label class="{{ 'sr-only' if models else 'label' }}" for="car-model">{{ 'Своя модель' if models else 'Модель *' }}</label>
@@ -71,4 +92,7 @@
     {% endif %}
   </div>
   {% endif %}
+
+  {# Кнопка внутри блока: пока модель не выбрана, отправлять нечего. #}
+  <div class="sm:col-span-2"><button class="btn-primary" type="submit" {{ 'disabled' if not manual and make_pick != "own" and not model_id }}>Добавить автомобиль</button></div>
 </div>

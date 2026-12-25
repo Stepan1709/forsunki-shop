@@ -43,7 +43,6 @@
   <form method="post" action="/profile/cars" class="card mt-3 space-y-4 p-4">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% with manual = true, load = true %}{% include "partials/_car_picker.html" %}{% endwith %}
-    <div><button class="btn-primary" type="submit">Добавить автомобиль</button></div>
   </form>
 </section>
 
