@@ -1,9 +1,9 @@
-"""«Мои автомобили» в профиле: добавить, удалить, выбрать автомобиль для подбора товаров.
+"""«Мои автомобили» в профиле: добавить, удалить, выбрать автомобиль для подбора, посмотреть детали для него.
 
-Двигатель вводится текстом с подсказками из справочника (datalist). Если введённое название точно совпадает с двигателем
-справочника, автомобиль привязывается к нему и по нему подбираются товары; иначе двигатель сохраняется текстом и подбор
-по нему не работает (на странице об этом сказано). Выбранный автомобиль хранится в сессии: он нужен магазину
-(«Подходит к моему авто») и карточке товара (бейдж совместимости).
+Автомобиль выбирается по шагам из базы знаний по технике: марка, её модели, двигатели этой модели. На каждом шаге можно
+вписать своё. Модель и двигатель из списка уходят в api как id; вписанный двигатель ищется в справочнике по точному
+названию, а если его там нет, сохраняется текстом, и подбор по нему не работает (на странице об этом сказано).
+Выбранный автомобиль хранится в сессии: он нужен магазину («Подходит к моему авто») и карточке товара.
 """
 
 from typing import Annotated, Any
@@ -15,11 +15,12 @@ from fastapi.responses import RedirectResponse, Response
 from app.api_client import ApiError, ApiUnavailable, AuthRequired
 from app.deps import ApiDep, UserDep
 from app.sessions import Session
-from app.templating import render
+from app.templating import PART_KINDS, render
 
 router = APIRouter(prefix="/profile/cars")
 
 SESSION_KEY = "car_id"
+OWN = "own"  # пункт списка «Нет в списке, впишу сам»
 
 
 async def selected_vehicle(api: ApiDep, session: Session) -> dict[str, Any] | None:
@@ -69,22 +70,98 @@ async def engine_options(
     return render(request, "partials/_engine_options.html", {"names": names})
 
 
+async def _directory(api: ApiDep, path: str, **params: str) -> list[Any]:
+    """Список справочника. Сбой или пустой справочник: пустой список, тогда покупатель вписывает данные сам."""
+    try:
+        found: list[Any] = await api.get(path, auth=True, params=params)
+    except (ApiError, ApiUnavailable):
+        return []
+    return found
+
+
+@router.get("/picker")
+async def car_picker(
+    request: Request,
+    api: ApiDep,
+    _user: UserDep,
+    make_pick: Annotated[str, Query(max_length=60)] = "",
+    make: Annotated[str, Query(max_length=60)] = "",
+    model_id: Annotated[str, Query(max_length=10)] = "",
+    model: Annotated[str, Query(max_length=60)] = "",
+    engine_id: Annotated[str, Query(max_length=10)] = "",
+    engine: Annotated[str, Query(max_length=100)] = "",
+) -> Response:
+    """Поля выбора автомобиля (HTMX). Значение, не подходящее к предыдущему шагу, сбрасывается: сменили марку, модель
+    прежней марки больше не выбрана."""
+    makes = await _directory(api, "/vehicles/makes")
+    context: dict[str, Any] = {"manual": not makes, "makes": makes, "models": [], "engines": []}
+    if make_pick != OWN and make_pick not in makes:
+        make_pick = ""
+    if make_pick and make_pick != OWN:
+        context["models"] = await _directory(api, "/vehicles/models", make=make_pick)
+    if model_id != OWN and model_id not in {str(m["id"]) for m in context["models"]}:
+        model_id = ""
+    if model_id and model_id != OWN:
+        engines = await _directory(api, f"/vehicles/models/{model_id}/engines")
+        context["engines"] = engines
+        if engine_id != OWN and engine_id not in {str(e["id"]) for e in engines}:
+            engine_id = str(engines[0]["id"]) if len(engines) == 1 else ""
+    context.update(
+        make_pick=make_pick,
+        make=make,
+        model_id=model_id,
+        model=model,
+        engine_id=engine_id,
+        engine=engine,
+    )
+    return render(request, "partials/_car_picker.html", context)
+
+
+@router.get("/{vehicle_id}/parts")
+async def vehicle_parts(request: Request, api: ApiDep, _user: UserDep, vehicle_id: int) -> Response:
+    """Детали для своего автомобиля. Чужой или без двигателя из справочника: api отвечает 404."""
+    data = await api.get(f"/garage/{vehicle_id}/parts", auth=True)
+    car = next((v for v in await list_vehicles(api) if v["id"] == vehicle_id), None)
+    if car is None:
+        raise ApiError(404, "Автомобиль не найден")
+    groups = [
+        (kind, parts)
+        for kind in PART_KINDS
+        if (parts := [p for p in data["parts"] if p["kind"] == kind])
+    ]
+    car_text = f"{car['make']} {car['model']}, {data['engine_name']}"
+    return render(
+        request,
+        "car_parts.html",
+        {"car": car, "data": data, "groups": groups, "car_text": car_text},
+    )
+
+
 @router.post("")
 async def add_vehicle(
     request: Request,
     api: ApiDep,
     _user: UserDep,
-    make: Annotated[str, Form()],
-    model: Annotated[str, Form()],
+    make_pick: Annotated[str, Form()] = "",
+    make: Annotated[str, Form()] = "",
+    model_id: Annotated[str, Form()] = "",
+    model: Annotated[str, Form()] = "",
+    engine_id: Annotated[str, Form()] = "",
     engine: Annotated[str, Form()] = "",
 ) -> Response:
     session = request.state.session
-    if len(make.strip()) < 2 or not model.strip():
-        session.flash("Укажите марку (не короче 2 символов) и модель.", "error")
-        return RedirectResponse("/profile#cars", status_code=303)
-    body: dict[str, Any] = {"make": make.strip(), "model": model.strip()}
-    typed = engine.strip()
-    if typed:
+    body: dict[str, Any]
+    if model_id.isdigit():
+        body = {"vehicle_model_id": int(model_id)}  # марку и модель api возьмёт из справочника
+    else:
+        make = (make if make_pick in ("", OWN) else make_pick).strip()
+        if len(make) < 2 or not model.strip():
+            session.flash("Укажите марку (не короче 2 символов) и модель.", "error")
+            return RedirectResponse("/profile#cars", status_code=303)
+        body = {"make": make, "model": model.strip()}
+    if engine_id.isdigit():
+        body["engine_id"] = int(engine_id)
+    elif typed := engine.strip():
         body.update(await _engine_fields(api, typed))
     try:
         created = await api.post("/garage", auth=True, json=body)

@@ -35,6 +35,57 @@ ABOUT: dict[str, Any] = {
     ],
 }
 
+CAR_PARTS: dict[str, Any] = {
+    "engine_id": 1,
+    "engine_name": "BMW N47 2.0d",
+    "several_injectors": True,
+    "parts": [
+        {
+            "kind": "injector",
+            "manufacturer": "Bosch",
+            "part_number": "0 445 110 382",
+            "other_numbers": ["0445110478"],
+            "fits_note": "до 05.2010 <b>",
+            "for_model": True,
+            "is_original": True,
+            "replaced_by": None,
+            "for_part": None,
+            "oe_numbers": [{"brand": "BMW", "number": "13537810702"}],
+            "products": [
+                {"id": 1, "title": "Т", "condition": "new", "price_kopecks": 4500000, "stock": 3}
+            ],
+        },
+        {
+            "kind": "high_pressure_pump",
+            "manufacturer": "Bosch",
+            "part_number": "0445010506",
+            "other_numbers": [],
+            "fits_note": None,
+            "for_model": False,
+            "is_original": True,
+            "replaced_by": None,
+            "for_part": None,
+            "oe_numbers": [],
+            "products": [],
+        },
+    ],
+}
+VEHICLE_MODELS = {
+    "BMW": [
+        {"id": 5, "title": "3 Series E90", "year_from": 2005, "year_to": 2012},
+        {"id": 6, "title": "X5 F15", "year_from": 2013, "year_to": None},
+    ],
+    "Komatsu": [{"id": 7, "title": "PC200-8", "year_from": None, "year_to": None}],
+}
+MODEL_ENGINES = {
+    5: [
+        {"id": 1, "name": "BMW N47 2.0d", "trade_names": ["318d", "320d", "325d", "330d"]},
+        {"id": 2, "name": "BMW N57 3.0d", "trade_names": []},
+    ],
+    6: [{"id": 2, "name": "BMW N57 3.0d", "trade_names": ["30d"]}],
+    7: [],
+}
+
 CLIENT_ID = "11111111-1111-4111-8111-111111111111"
 JOB_ID = "22222222-2222-4222-8222-222222222222"
 REQUEST_NEW = "33333333-3333-4333-8333-333333333333"
@@ -241,6 +292,7 @@ class FakeApi:
     analog_links: list[dict[str, Any]] = field(default_factory=list)
     # автомобили пользователя (ответ api на GET /garage) и двигатели справочника для автодополнения
     garage: list[dict[str, Any]] = field(default_factory=list)
+    known_numbers: list[dict[str, Any]] = field(default_factory=list)
     engines: list[dict[str, Any]] = field(
         default_factory=lambda: [
             {"id": 1, "name": "Mercedes-Benz OM651 2.1 CDI"},
@@ -337,6 +389,16 @@ class FakeApi:
             if me is None:
                 return self._problem(401, "Требуется авторизация")
             return httpx.Response(200, json={"id": "u-" + me, "email": me, "role": USERS[me][1]})
+        if (m, p) == ("GET", "/vehicles/numbers"):
+            return httpx.Response(200, json=self.known_numbers)
+        if p.startswith("/vehicles/"):
+            if self._user(call) is None:
+                return self._problem(401, "Требуется авторизация")
+            if p == "/vehicles/makes":
+                return httpx.Response(200, json=list(VEHICLE_MODELS))
+            if p == "/vehicles/models":
+                return httpx.Response(200, json=VEHICLE_MODELS.get(call.params["make"], []))
+            return httpx.Response(200, json=MODEL_ENGINES[int(p.split("/")[3])])
         if (m, p) == ("GET", "/catalog/engines"):
             q = call.params.get("q", "").casefold()
             return httpx.Response(200, json=[e for e in self.engines if q in e["name"].casefold()])
@@ -798,10 +860,17 @@ class FakeApi:
         m, p = call.method, call.path
         if (m, p) == ("GET", "/garage"):
             return httpx.Response(200, json=self.garage)
+        if m == "GET" and (found := re.fullmatch(r"/garage/(\d+)/parts", p)):
+            car = next((v for v in self.garage if v["id"] == int(found.group(1))), None)
+            if car is None or not car["engine"]:
+                return self._problem(404, "Автомобиль не найден")
+            return httpx.Response(200, json=CAR_PARTS)
         if (m, p) == ("POST", "/garage"):
             if len(self.garage) >= 5:
                 return self._problem(409, "Можно сохранить не больше 5 автомобилей")
             body = call.json
+            if body.get("vehicle_model_id"):
+                body = {**body, "make": "BMW", "model": "3 Series E90"}
             engine = next((e for e in self.engines if e["id"] == body.get("engine_id")), None)
             vehicle = {
                 "id": len(self.garage) + 1,

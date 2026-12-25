@@ -101,6 +101,13 @@ async def import_vehicles(
                 await session.rollback()
             else:
                 await session.commit()
+        if not dry_run:
+            # Применимость товаров показывается из кэша каталога: сбрасываем его, как после правки товара.
+            redis = Redis.from_url(settings.redis_url, decode_responses=True)
+            try:
+                await Cache(redis).bump_version()
+            finally:
+                await redis.aclose()
         return report
     finally:
         await engine.dispose()

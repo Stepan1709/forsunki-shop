@@ -22,8 +22,13 @@ class UserVehicle(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     # CASCADE: автомобили принадлежат пользователю и удаляются вместе с ним.
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # Марка и модель всегда текстом: запись читается, даже если модель убрали из справочника.
     make: Mapped[str] = mapped_column(String(60))
     model: Mapped[str] = mapped_column(String(60))
+    # Модель из базы знаний по технике; пусто, если покупатель вписал свою.
+    vehicle_model_id: Mapped[int | None] = mapped_column(
+        ForeignKey("vehicle_models.id", ondelete="SET NULL"), default=None
+    )
     # SET NULL: если двигатель удалят из справочника, автомобиль остаётся (без подбора).
     engine_id: Mapped[int | None] = mapped_column(
         ForeignKey("engines.id", ondelete="SET NULL"), default=None

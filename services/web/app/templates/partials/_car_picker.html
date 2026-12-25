@@ -1,0 +1,63 @@
+{# Выбор автомобиля: марка -> модель -> двигатель. При каждом выборе htmx присылает этот блок заново с подходящим
+   следующим списком. У каждого списка есть пункт «Нет в списке, впишу сам»: он открывает текстовое поле.
+   Без JavaScript и при недоступном справочнике остаются текстовые поля (manual). #}
+{% macro step(id, name, label, required=false) %}
+<label class="label" for="{{ id }}">{{ label }}{{ ' *' if required }}</label>
+<select id="{{ id }}" name="{{ name }}" class="input" {{ 'required' if required }}
+        hx-get="/profile/cars/picker" hx-trigger="change" hx-target="#car-picker" hx-swap="outerHTML" hx-include="#car-picker">
+  {{ caller() }}
+</select>
+{% endmacro %}
+{% macro own_option(selected) %}<option value="own" {{ 'selected' if selected }}>Нет в списке, впишу сам</option>{% endmacro %}
+
+<div id="car-picker" class="grid gap-3 sm:grid-cols-3"
+     {% if manual and load %}hx-get="/profile/cars/picker" hx-trigger="load" hx-swap="outerHTML"{% endif %}>
+  <div class="space-y-2">
+    {% if not manual %}
+      {% call step("car-make-pick", "make_pick", "Марка", true) %}
+        <option value="">Выберите марку</option>
+        {% for m in makes %}<option value="{{ m }}" {{ 'selected' if m == make_pick }}>{{ m }}</option>{% endfor %}
+        {{ own_option(make_pick == "own") }}
+      {% endcall %}
+    {% endif %}
+    {% if manual or make_pick == "own" %}
+      <label class="{{ 'label' if manual else 'sr-only' }}" for="car-make">{{ 'Марка *' if manual else 'Своя марка' }}</label>
+      <input id="car-make" name="make" class="input" required minlength="2" maxlength="60" placeholder="Mercedes-Benz" value="{{ make }}">
+    {% endif %}
+  </div>
+
+  {% if manual or make_pick %}
+  <div class="space-y-2">
+    {% if models %}
+      {% call step("car-model-pick", "model_id", "Модель", true) %}
+        <option value="">Выберите модель</option>
+        {% for m in models %}<option value="{{ m.id }}" {{ 'selected' if m.id|string == model_id }}>{{ m.title }}{% if m.year_from and m.year_to %}, {{ m.year_from }}–{{ m.year_to }}{% elif m.year_from %}, с {{ m.year_from }}{% elif m.year_to %}, до {{ m.year_to }}{% endif %}</option>{% endfor %}
+        {{ own_option(model_id == "own") }}
+      {% endcall %}
+    {% endif %}
+    {% if not models or model_id == "own" %}
+      <label class="{{ 'sr-only' if models else 'label' }}" for="car-model">{{ 'Своя модель' if models else 'Модель *' }}</label>
+      <input id="car-model" name="model" class="input" required maxlength="60" placeholder="C220" value="{{ model }}">
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if manual or make_pick == "own" or model_id %}
+  <div class="space-y-2">
+    {% if engines %}
+      {% call step("car-engine-pick", "engine_id", "Двигатель") %}
+        <option value="">Не знаю</option>
+        {% for e in engines %}<option value="{{ e.id }}" {{ 'selected' if e.id|string == engine_id }}>{{ e.name }}{% if e.trade_names %}: {{ e.trade_names[:3] | join(', ') }}{{ ' и др.' if e.trade_names | length > 3 }}{% endif %}</option>{% endfor %}
+        {{ own_option(engine_id == "own") }}
+      {% endcall %}
+    {% endif %}
+    {% if not engines or engine_id == "own" %}
+      <label class="{{ 'sr-only' if engines else 'label' }}" for="car-engine">{{ 'Другой двигатель' if engines else 'Двигатель' }}</label>
+      <input id="car-engine" name="engine" class="input" maxlength="100" list="engine-options" autocomplete="off" placeholder="OM651" value="{{ engine }}"
+             hx-get="/profile/cars/engines" hx-trigger="input changed delay:300ms" hx-target="#engine-options" hx-swap="outerHTML" hx-params="engine">
+      <datalist id="engine-options"></datalist>
+      <p class="text-xs text-slate-300">Выберите двигатель из подсказок. Если вашего нет, впишите свой: машина сохранится, но подбор деталей по ней работать не будет.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>

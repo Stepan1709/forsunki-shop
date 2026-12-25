@@ -186,6 +186,13 @@ class CatalogService:
             if injector is None:
                 return None
             data = _injector_to_dict(injector, details=True)
+            # К двигателям, указанным у товара, добавляются известные по номеру детали.
+            listed = {e["id"] for e in data["engines"]}
+            data["engines"] += [
+                {"id": e.id, "name": e.name}
+                for e in await self._repo.known_engines(injector.oem_normalized)
+                if e.id not in listed
+            ]
             related = await self._repo.analogs_of(injector_id)
             data["analogs"] = [_injector_to_dict(i, details=False) for i in related]
             return data

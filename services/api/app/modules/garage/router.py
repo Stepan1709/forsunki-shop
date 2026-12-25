@@ -7,6 +7,7 @@ from app.modules.garage.schemas import VehicleIn, VehicleOut
 from app.modules.garage.service import GarageService
 from app.modules.users.deps import get_current_user
 from app.modules.users.models import User
+from app.modules.vehicles.schemas import EnginePartsOut
 
 router = APIRouter(prefix="/garage", tags=["garage"])
 
@@ -53,3 +54,13 @@ async def delete_vehicle(
 ) -> Response:
     await service.delete(user.id, vehicle_id)
     return Response(status_code=204)
+
+
+@router.get("/{vehicle_id}/parts", response_model=EnginePartsOut)
+async def vehicle_parts(
+    vehicle_id: int,
+    user: User = Depends(get_current_user),
+    service: GarageService = Depends(get_garage_service),
+) -> EnginePartsOut:
+    """Форсунки, ТНВД и другие детали для двигателя автомобиля и товары магазина с этими номерами."""
+    return await service.parts(user.id, vehicle_id)

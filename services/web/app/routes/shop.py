@@ -47,6 +47,15 @@ async def _new_items(api: ApiDep, product_class: str) -> list[dict[str, Any]]:
     return items
 
 
+async def _known_numbers(api: ApiDep, q: str) -> list[dict[str, Any]]:
+    """Детали базы знаний с таким номером: товара нет, но мы знаем, что это. Сбой не мешает показать пустой результат."""
+    try:
+        found: list[dict[str, Any]] = await api.get("/vehicles/numbers", params={"q": q[:64]})
+    except (ApiError, ApiUnavailable):
+        return []
+    return found[:3]
+
+
 @router.get("")
 async def shop_list(
     request: Request,
@@ -131,6 +140,7 @@ async def shop_list(
         "notice": notice,
         # Ничего не нашлось: ссылка «Оставьте заявку» передаёт то, что искали, и форма заявки заполняется сама.
         "search_query": urlencode({**keep, "q": q} if q else keep, doseq=True),
+        "known_numbers": await _known_numbers(api, q) if q and not page["items"] else [],
     }
     # Блок «Новинки» только на «чистой» странице: без поиска, фильтров и курсора. Иначе он мешал бы результатам и
     # дублировал бы карточки; сбой этого блока не должен ломать магазин, поэтому ошибки api глотаются.
