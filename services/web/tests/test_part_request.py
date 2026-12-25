@@ -1,5 +1,6 @@
 """Заявка на товар: баннер в магазине, кнопки на карточке, форма, ошибки, раздел заявок в админке."""
 
+import html
 import re
 import uuid
 
@@ -287,3 +288,69 @@ async def test_process_is_admin_only(master: httpx.AsyncClient, api: FakeApi) ->
     )
     assert response.status_code == 403
     assert not api.called("POST", f"/admin/repair/requests/{REQUEST_PART}/process")
+
+
+# ------------------------------------------------------------------------------------ заявка из пустого поиска
+def value_of(page: str, name: str) -> str:
+    found = re.search(rf'<input id="{name}" [^>]*value="([^"]*)"', page)
+    assert found, name
+    return html.unescape(found.group(1))
+
+
+@pytest.mark.parametrize("headers", [{}, HTMX])
+async def test_empty_search_links_to_prefilled_request(
+    client: httpx.AsyncClient, api: FakeApi, headers: dict[str, str]
+) -> None:
+    api.overrides["/catalog/injectors"] = lambda call: httpx.Response(
+        200, json={"items": [], "next_cursor": None}
+    )
+    query = "q=0445+999&class=injectors&manufacturer=bosch&type=common_rail&actuator=piezo"
+    page = (await client.get(f"/shop?{query}&condition=new&vehicle=1", headers=headers)).text
+    assert "Напишите нам" not in page
+    link = re.search(r'href="(/request-part\?[^"]+)">Оставьте заявку</a>', page)
+    assert link
+
+    form = (await client.get(html.unescape(link.group(1)))).text
+    assert value_of(form, "part_article") == "0445 999"
+    assert value_of(form, "part_manufacturer") == "Bosch"
+    assert value_of(form, "part_name") == "Форсунки, Common Rail"
+    assert "Привод: Пьезо\nСостояние: Новая\nТип техники: " in form
+    assert value_of(form, "quantity") == ""  # количество клиент вводит сам
+
+
+@pytest.mark.parametrize(
+    ("q", "field"),
+    [
+        ("0 445 110 183", "part_article"),
+        ("0445", "part_article"),
+        ("A2C59513556", "part_article"),
+        ("095000-5550", "part_article"),
+        ("OM651", "vehicle"),
+        ("Sprinter 2.1 CDI", "vehicle"),
+        ("распылитель", "part_name"),
+    ],
+)
+async def test_search_text_goes_to_the_right_field(
+    client: httpx.AsyncClient, q: str, field: str
+) -> None:
+    page = (await client.get("/request-part", params={"q": q, "class": "injectors"})).text
+    assert value_of(page, field) == q
+    if field != "part_name":  # без этого поля поиск только по двигателю не прошёл бы проверку формы
+        assert value_of(page, "part_name") == "Форсунки"
+
+
+async def test_request_page_survives_bad_values_and_escapes_text(
+    client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    api.overrides["/catalog/types"] = lambda call: httpx.Response(500, json={"detail": "x"})
+    params = {
+        "q": '"><script>alert(1)</script>',
+        "class": "nope",
+        "type": "x",
+        "condition": "bad",
+        "vehicle": "zzz",
+    }
+    page = await client.get("/request-part", params=params)
+    assert page.status_code == 200
+    assert "<script>alert(1)" not in page.text
+    assert value_of(page.text, "part_name") == ""

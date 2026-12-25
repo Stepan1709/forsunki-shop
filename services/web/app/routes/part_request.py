@@ -1,21 +1,23 @@
 """Заявка на товар: форма для товара, которого нет в наличии (или который нужно дозаказать).
 
-В меню этой страницы нет: попасть сюда можно только по кнопкам (баннер в магазине, карточка товара). Поэтому и в
+В меню этой страницы нет: попасть сюда можно только по кнопкам (баннер в магазине, пустой результат поиска, карточка
+товара). Поэтому и в
 статистике посещений она не учитывается (см. `_IGNORED_PREFIXES` в stats.py).
 """
 
+import re
 import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import Response
 
-from app.api_client import ApiError
+from app.api_client import ApiError, ApiUnavailable
 from app.deps import ApiDep
 from app.errors import is_htmx
 from app.legal import CONSENT_REQUIRED
 from app.routes.garage import selected_vehicle
-from app.templating import render
+from app.templating import CONDITION_LABELS, render
 
 router = APIRouter(prefix="/request-part")
 
@@ -32,11 +34,46 @@ def _car_text(car: dict[str, Any] | None) -> str:
     return " ".join(x for x in (car["make"], car["model"], f"({engine})" if engine else "") if x)
 
 
+def _search_field(q: str) -> str:
+    """В какое поле заявки положить строку поиска: магазин ищет и по артикулу, и по двигателю.
+
+    Правило простое и может ошибиться, но поле видно и его можно поправить."""
+    compact = re.sub(r"[\s\-./]", "", q)
+    digits = sum(c.isdigit() for c in compact)
+    if compact.isascii() and (digits >= 5 or (compact.isdigit() and digits >= 4)):
+        return "part_article"  # 0 445 110 183, A2C59513556, 095000-5550
+    if not digits and re.search("[а-яё]", q, re.IGNORECASE):
+        return "part_name"  # «распылитель»
+    return "vehicle"  # OM651, Sprinter 2.1 CDI
+
+
+async def _names(
+    api: ApiDep, path: str, wanted: list[str], product_class: str = "", key: str = "slug"
+) -> list[str]:
+    """Названия выбранных значений фильтра. Неизвестные пропускаются; без справочника заявку заполнят руками."""
+    if not any(wanted):
+        return []
+    try:
+        params = {"class": product_class} if product_class else {}
+        items: list[dict[str, Any]] = await api.get(path, params=params)
+    except (ApiError, ApiUnavailable):
+        return []
+    return [str(i["name"]) for i in items if str(i[key]) in wanted]
+
+
 @router.get("")
 async def part_request_page(
     request: Request,
     api: ApiDep,
     injector_id: Annotated[int | None, Query(ge=1)] = None,
+    # Параметры поиска магазина (те же имена, что у /shop): ими заполняется форма, если ничего не нашлось.
+    q: str = "",
+    class_: Annotated[str, Query(alias="class")] = "",
+    manufacturer: str = "",
+    type: str = "",
+    actuator: str = "",
+    condition: str = "",
+    vehicle: Annotated[list[str], Query()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
 ) -> Response:
     form: dict[str, Any] = {
         "vehicle": _car_text(await selected_vehicle(api, request.state.session))
@@ -51,6 +88,23 @@ async def part_request_page(
             part_manufacturer=item["manufacturer"]["name"],
             part_name=item["title"],
         )
+    else:
+        kind = await _names(api, "/catalog/classes", [class_])
+        kind += await _names(api, "/catalog/types", [type], class_)
+        brand = await _names(api, "/catalog/manufacturers", [manufacturer], class_)
+        details = {
+            "Привод": await _names(api, "/catalog/actuators", [actuator], class_),
+            "Состояние": [CONDITION_LABELS[condition]] if condition in CONDITION_LABELS else [],
+            "Тип техники": await _names(api, "/catalog/vehicle-categories", vehicle, key="id"),
+        }
+        form.update(
+            part_name=", ".join(kind),
+            part_manufacturer=", ".join(brand),
+            comment="\n".join(f"{k}: {', '.join(v)}" for k, v in details.items() if v),
+        )
+        # Последней: то, что человек написал сам, важнее подставленного (автомобиля из профиля, класса товара).
+        if q := q.strip()[:100]:
+            form[_search_field(q)] = q
     # Ключ идемпотентности создаётся при показе формы: двойной клик не создаст вторую заявку.
     return render(request, _PAGE, {"idem": str(uuid.uuid4()), "form": form, "item": item})
 
