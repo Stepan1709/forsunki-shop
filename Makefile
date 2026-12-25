@@ -84,6 +84,10 @@ create-master: ## Создать мастера ремонта: make create-mast
 seed: env secrets ## Заполнить каталог демо-данными: make seed COUNT=5000 (пересоздаёт каталог)
 	$(COMPOSE) run --rm migrate python -m app.cli seed --count $(or $(COUNT),5000) --reset
 
+vehicles: ## Загрузить базу знаний по технике: make vehicles FILE=путь/к/архиву.zip (DRY=1 только проверит файл)
+	@test -f "$(FILE)" || { echo "укажите FILE=путь к архиву"; exit 1; }
+	$(COMPOSE) run --rm -T migrate python -m app.cli import-vehicles $(if $(DRY),--dry-run) - < "$(FILE)"
+
 bench: ## Замер каталога до/после кэша (api должен быть запущен и каталог заполнен)
 	cd services/api && uv run python ../../scripts/bench_catalog.py
 
@@ -157,6 +161,10 @@ prod-local: env prod-secrets tls prod-build prod-up ## Собрать образ
 
 prod-seed: ## Заполнить каталог prod-стека демо-данными: make prod-seed COUNT=500
 	$(PROD) run --rm migrate python -m app.cli seed --count $(or $(COUNT),500) --reset
+
+prod-vehicles: ## То же для prod-стека: make prod-vehicles FILE=путь/к/архиву.zip (DRY=1 только проверит файл)
+	@test -f "$(FILE)" || { echo "укажите FILE=путь к архиву"; exit 1; }
+	$(PROD) exec -T worker python -m app.cli import-vehicles $(if $(DRY),--dry-run) - < "$(FILE)"
 
 prod-e2e: ## Сквозной сценарий через nginx и HTTPS на prod-стеке (перед ним включается онлайн-оплата заглушки)
 	$(PROD) run --rm migrate python -m app.cli set-setting online_payment_enabled on
