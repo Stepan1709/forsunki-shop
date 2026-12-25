@@ -285,6 +285,11 @@ async def test_vehicle_actions_require_login_and_csrf(
 
 
 # ------------------------------------------------------------------------------------ выбор по шагам
+def checked_engine(page: str) -> str | None:
+    found = re.search(r'name="engine_id" value="([^"]*)" class="[^"]*" checked', page)
+    return found.group(1) if found else None
+
+
 async def picker(buyer: httpx.AsyncClient, **params: str) -> str:
     response = await buyer.get("/profile/cars/picker", params=params)
     assert response.status_code == 200
@@ -307,16 +312,21 @@ async def test_picker_shows_next_step_after_each_choice(buyer: httpx.AsyncClient
     models = await picker(buyer, make_pick="BMW")
     assert "3 Series E90, 2005–2012" in models
     assert "X5 F15, с 2013" in models
+    assert (
+        ">Transporter / Multivan / California T5</option>" in models
+    )  # длинное название без годов
     assert 'name="engine_id"' not in models
 
     engines = await picker(buyer, make_pick="BMW", model_id="5")
-    assert "BMW N47 2.0d: 318d, 320d, 325d и др." in engines
-    assert '<option value="1" selected>' not in engines  # двигателей несколько: выбирает покупатель
+    assert "318d, 320d, 325d и др." in engines
+    # Двигатели карточками, а не <select>: длинные названия в системном списке обрезались на телефоне.
+    assert engines.count('type="radio" name="engine_id"') == 4
+    assert checked_engine(engines) == ""  # двигателей несколько: выбирает покупатель
 
 
 async def test_picker_selects_the_only_engine_and_allows_another(buyer: httpx.AsyncClient) -> None:
     page = await picker(buyer, make_pick="BMW", model_id="6")
-    assert '<option value="2" selected>' in page
+    assert checked_engine(page) == "2"
     other = await picker(buyer, make_pick="BMW", model_id="6", engine_id="own")
     assert 'name="engine"' in other
     assert 'list="engine-options"' in other  # подсказки из всего справочника
@@ -428,3 +438,15 @@ async def test_empty_search_explains_known_number(client: httpx.AsyncClient, api
     assert "article=A2C59513554" in page
     api.overrides["/vehicles/numbers"] = lambda call: httpx.Response(500, json={"detail": "x"})
     assert (await client.get("/shop?q=03L130277B")).status_code == 200
+
+
+async def test_shop_car_list_is_short_unless_cars_are_alike(
+    buyer: httpx.AsyncClient, api: FakeApi
+) -> None:
+    other = {"id": 2, "name": "BMW N57 3.0d"}
+    api.garage = [car(1, OM651), {**car(2, other), "model": "X5"}]
+    page = (await buyer.get("/shop")).text
+    assert ">Mercedes-Benz C220</option>" in page
+    api.garage = [car(1, OM651), car(2, other)]
+    page = (await buyer.get("/shop")).text
+    assert ">Mercedes-Benz C220, BMW N57 3.0d</option>" in page

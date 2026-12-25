@@ -23,11 +23,12 @@
 <form method="post" action="/profile/cars/select" class="mt-4 flex flex-wrap items-end gap-3">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="next" value="{{ current_url }}">
-  <div>
+  {# Без названия двигателя: с ним список шире экрана телефона. Добавляем его, только если машины иначе не различить. #}
+  <div class="w-full sm:w-72">
     <label class="label" for="car_id">Мой автомобиль</label>
     <select id="car_id" name="car_id" class="input">
       <option value="">Не выбран</option>
-      {% for v in garage %}<option value="{{ v.id }}" {{ 'selected' if car and car.id == v.id }}>{{ v.make }} {{ v.model }}{% if v.engine %}, {{ v.engine.name }}{% endif %}</option>{% endfor %}
+      {% for v in garage %}<option value="{{ v.id }}" {{ 'selected' if car and car.id == v.id }}>{{ v.make }} {{ v.model }}{% if v.engine and garage | selectattr("make", "equalto", v.make) | selectattr("model", "equalto", v.model) | list | length > 1 %}, {{ v.engine.name }}{% endif %}</option>{% endfor %}
     </select>
   </div>
   <button class="btn-secondary" type="submit">Выбрать</button>

@@ -74,6 +74,12 @@ VEHICLE_MODELS = {
     "BMW": [
         {"id": 5, "title": "3 Series E90", "year_from": 2005, "year_to": 2012},
         {"id": 6, "title": "X5 F15", "year_from": 2013, "year_to": None},
+        {
+            "id": 8,
+            "title": "Transporter / Multivan / California T5",
+            "year_from": 2003,
+            "year_to": 2015,
+        },
     ],
     "Komatsu": [{"id": 7, "title": "PC200-8", "year_from": None, "year_to": None}],
 }

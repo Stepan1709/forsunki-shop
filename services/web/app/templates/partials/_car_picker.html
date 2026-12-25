@@ -10,7 +10,7 @@
 {% endmacro %}
 {% macro own_option(selected) %}<option value="own" {{ 'selected' if selected }}>Нет в списке, впишу сам</option>{% endmacro %}
 
-<div id="car-picker" class="grid gap-3 sm:grid-cols-3"
+<div id="car-picker" class="grid gap-3 sm:grid-cols-2"
      {% if manual and load %}hx-get="/profile/cars/picker" hx-trigger="load" hx-swap="outerHTML"{% endif %}>
   <div class="space-y-2">
     {% if not manual %}
@@ -30,8 +30,9 @@
   <div class="space-y-2">
     {% if models %}
       {% call step("car-model-pick", "model_id", "Модель", true) %}
+        {# У самых длинных названий годы не пишем: иначе строка списка шире экрана телефона. #}
         <option value="">Выберите модель</option>
-        {% for m in models %}<option value="{{ m.id }}" {{ 'selected' if m.id|string == model_id }}>{{ m.title }}{% if m.year_from and m.year_to %}, {{ m.year_from }}–{{ m.year_to }}{% elif m.year_from %}, с {{ m.year_from }}{% elif m.year_to %}, до {{ m.year_to }}{% endif %}</option>{% endfor %}
+        {% for m in models %}<option value="{{ m.id }}" {{ 'selected' if m.id|string == model_id }}>{{ m.title }}{% if m.title | length <= 28 %}{% if m.year_from and m.year_to %}, {{ m.year_from }}–{{ m.year_to }}{% elif m.year_from %}, с {{ m.year_from }}{% elif m.year_to %}, до {{ m.year_to }}{% endif %}{% endif %}</option>{% endfor %}
         {{ own_option(model_id == "own") }}
       {% endcall %}
     {% endif %}
@@ -43,13 +44,23 @@
   {% endif %}
 
   {% if manual or make_pick == "own" or model_id %}
-  <div class="space-y-2">
+  <div class="space-y-2 sm:col-span-2">
     {% if engines %}
-      {% call step("car-engine-pick", "engine_id", "Двигатель") %}
-        <option value="">Не знаю</option>
-        {% for e in engines %}<option value="{{ e.id }}" {{ 'selected' if e.id|string == engine_id }}>{{ e.name }}{% if e.trade_names %}: {{ e.trade_names[:3] | join(', ') }}{{ ' и др.' if e.trade_names | length > 3 }}{% endif %}</option>{% endfor %}
-        {{ own_option(engine_id == "own") }}
-      {% endcall %}
+      {# Не <select>: названия двигателей длинные, а системный список не переносит строки и обрезает их на телефоне. #}
+      {% set choices = [("", "Не знаю", [])] %}
+      {% for e in engines %}{% set _ = choices.append((e.id|string, e.name, e.trade_names)) %}{% endfor %}
+      {% set _ = choices.append(("own", "Нет в списке, впишу сам", [])) %}
+      <fieldset hx-get="/profile/cars/picker" hx-trigger="change" hx-target="#car-picker" hx-swap="outerHTML" hx-include="#car-picker">
+        <legend class="label">Двигатель</legend>
+        <div class="grid gap-2 sm:grid-cols-2">
+          {% for value, title, trade_names in choices %}
+          <label class="flex cursor-pointer items-start gap-3 border border-slate-600 px-3 py-3 text-sm hover:border-brand-400 has-[:checked]:border-brand-500 has-[:checked]:bg-slate-900">
+            <input id="car-engine-{{ value or 'unknown' }}" type="radio" name="engine_id" value="{{ value }}" class="mt-0.5 h-4 w-4 shrink-0" {{ 'checked' if value == engine_id }}>
+            <span class="min-w-0 break-words">{{ title }}{% if trade_names %}<span class="block text-xs text-slate-300">{{ trade_names[:3] | join(', ') }}{{ ' и др.' if trade_names | length > 3 }}</span>{% endif %}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
     {% endif %}
     {% if not engines or engine_id == "own" %}
       <label class="{{ 'sr-only' if engines else 'label' }}" for="car-engine">{{ 'Другой двигатель' if engines else 'Двигатель' }}</label>
