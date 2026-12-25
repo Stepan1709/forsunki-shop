@@ -9,6 +9,7 @@ from app.modules.vehicles.models import (
     PartCrossNumber,
     VehicleModel,
     VehicleModelEngine,
+    shown,
 )
 from app.modules.vehicles.numbers import LOW
 
@@ -42,7 +43,7 @@ class VehicleRepository:
             .join(VehicleModelEngine, VehicleModelEngine.engine_id == Engine.id)
             .where(
                 VehicleModelEngine.vehicle_model_id == model_id,
-                VehicleModelEngine.confidence != LOW,
+                shown(VehicleModelEngine),
             )
             .order_by(Engine.name, VehicleModelEngine.id)
         )
@@ -51,7 +52,7 @@ class VehicleRepository:
     async def engine_parts(self, engine_id: int) -> list[EnginePart]:
         stmt = (
             select(EnginePart)
-            .where(EnginePart.engine_id == engine_id, EnginePart.confidence != LOW)
+            .where(EnginePart.engine_id == engine_id, shown(EnginePart))
             .order_by(EnginePart.id)
         )
         return list((await self._session.execute(stmt)).scalars())
@@ -80,7 +81,7 @@ class VehicleRepository:
             select(EnginePart, Engine.name)
             .join(Engine, Engine.id == EnginePart.engine_id)
             .where(
-                EnginePart.confidence != LOW,
+                shown(EnginePart),
                 or_(
                     EnginePart.part_normalized == normalized,
                     EnginePart.part_normalized.in_(

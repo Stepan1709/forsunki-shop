@@ -70,6 +70,31 @@ CAR_PARTS: dict[str, Any] = {
         },
     ],
 }
+_REVIEWED = {
+    "engine_id": 1,
+    "engine_name": "BMW N57 3.0d",
+    "confidence": "low",
+    "review": None,
+    "note": "источники спорят <i>",
+    "source_url": "https://example.com/a",
+}
+_PART = {
+    **_REVIEWED,
+    "id": 11,
+    "kind": "injector",
+    "manufacturer": "Bosch",
+    "part_number": "0445116024",
+    "fits_note": None,
+    "source_url_2": None,
+}
+KNOWLEDGE: dict[str, Any] = {
+    "parts": [
+        _PART,
+        {**_PART, "id": 12, "part_number": "0445110595", "review": "confirmed"},
+        {**_PART, "id": 13, "part_number": "0445110001", "review": "hidden", "confidence": "high"},
+    ],
+    "links": [{**_REVIEWED, "id": 21, "vehicle": "Komatsu WA380-6", "trade_name": ""}],
+}
 VEHICLE_MODELS = {
     "BMW": [
         {"id": 5, "title": "3 Series E90", "year_from": 2005, "year_to": 2012},
@@ -525,6 +550,8 @@ class FakeApi:
             return httpx.Response(200, json=self.orders[found.group(1)])
         if p.startswith("/admin/repair-services"):
             return self._admin_services(call)
+        if p.startswith("/admin/vehicles"):
+            return self._admin_vehicles(call, email)
         if p.startswith("/admin/settings"):
             return self._admin_settings(call)
         if p.startswith("/admin/repair"):
@@ -536,6 +563,27 @@ class FakeApi:
         ):
             return self._admin(call, email)
         return self._problem(404, "Не найдено")
+
+    def _admin_vehicles(self, call: Call, email: str) -> httpx.Response:
+        if USERS[email][1] != "admin":
+            return self._problem(403, "Недостаточно прав")
+        m, p = call.method, call.path.removeprefix("/admin/vehicles")
+        if m == "PUT":
+            if "/9999/" in p:
+                return self._problem(404, "Запись не найдена")
+            return httpx.Response(204)
+        if p == "/disputed":
+            return httpx.Response(200, json=KNOWLEDGE)
+        if p == "/engines":
+            row = {"id": 1, "name": "BMW N57 3.0d", "parts_count": 3, "models_count": 2}
+            return httpx.Response(200, json=[row] if call.params.get("q") != "нет" else [])
+        if p == "/missing":
+            row = {"make": "ЗИЛ", "model": "130 <b>", "engine": None, "count": 4}
+            return httpx.Response(200, json=[row])
+        if p == "/engines/1":
+            engine = {"id": 1, "name": "BMW N57 3.0d", "aliases": "N57D30|N57S", "source_url": None}
+            return httpx.Response(200, json={**engine, **KNOWLEDGE})
+        return self._problem(404, "Двигатель не найден")
 
     def _admin_services(self, call: Call) -> httpx.Response:
         m, p = call.method, call.path

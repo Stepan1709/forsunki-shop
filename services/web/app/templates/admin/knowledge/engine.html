@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }}: {{ shop.shop_name }}{% endblock %}
+{% block content %}
+<nav class="mb-4 text-sm text-slate-300" aria-label="Навигация"><a href="/admin/knowledge/engines" class="hover:text-brand-200">← Двигатели</a></nav>
+<h1 class="text-2xl font-medium tracking-tight">{{ item.name }}</h1>
+{% if item.aliases %}<p class="mt-1 text-sm text-slate-300">Другие обозначения: {{ item.aliases | replace("|", ", ") }}</p>{% endif %}
+{% if item.source_url %}<p class="mt-1 text-sm"><a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer" class="text-brand-300 underline">Источник</a></p>{% endif %}
+{% set back = "/admin/knowledge/engines/" ~ item.id %}
+<section class="mt-8">
+  <h2 class="text-xl font-medium">Детали ({{ item.parts | length }})</h2>
+  <ul class="mt-3 grid gap-4 lg:grid-cols-2">
+    {% for row in item.parts %}{% with what = "parts", title = row.manufacturer ~ " " ~ row.part_number, subtitle = part_kinds[row.kind][0] %}{% include "admin/knowledge/_row.html" %}{% endwith %}{% else %}<li class="text-sm text-slate-300">Деталей нет.</li>{% endfor %}
+  </ul>
+</section>
+<section class="mt-8">
+  <h2 class="text-xl font-medium">Машины ({{ item.links | length }})</h2>
+  <ul class="mt-3 grid gap-4 lg:grid-cols-2">
+    {% for row in item.links %}{% with what = "links", title = row.vehicle, subtitle = row.trade_name %}{% include "admin/knowledge/_row.html" %}{% endwith %}{% else %}<li class="text-sm text-slate-300">Машин нет.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

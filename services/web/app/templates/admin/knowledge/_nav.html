@@ -1,0 +1,6 @@
+{# Вкладки базы знаний. active: disputed, engines, missing. #}
+<nav class="mt-4 flex flex-wrap gap-2" aria-label="Разделы базы знаний">
+  {% for key, href, text in (("disputed", "/admin/knowledge", "Спорное"), ("engines", "/admin/knowledge/engines", "Двигатели"), ("missing", "/admin/knowledge/missing", "Чего не хватает")) %}
+  <a href="{{ href }}" class="{{ 'btn-primary' if key == active else 'btn-secondary' }}" {{ 'aria-current=page' if key == active }}>{{ text }}</a>
+  {% endfor %}
+</nav>
