@@ -87,7 +87,7 @@ async def test_home_hero_is_full_width_without_images(client: httpx.AsyncClient)
     hero = page[hero_start : page.index("</section>", hero_start)]
     assert "<img" not in hero  # фото мастерской появится позже, места под него пока нет
     assert 'href="/shop"' in hero
-    assert 'href="/repair"' in hero
+    assert 'href="/repair#repair-box"' in hero
     assert "<h1" in hero
 
 
@@ -97,7 +97,7 @@ async def test_home_repair_band_is_full_width_and_keeps_its_link(client: httpx.A
     assert band_start > page.index("max-w-[1280px] px-4 py-8")  # после контейнера содержимого
     band = page[band_start : page.index("</section>", band_start)]
     assert "Не работает что-то из топливной аппаратуры?" in band
-    assert 'href="/repair"' in band
+    assert 'href="/repair#repair-box"' in band
     assert "Оставить заявку" in band
 
 
@@ -265,3 +265,15 @@ async def test_shop_filters_collapse_on_phone(client: httpx.AsyncClient) -> None
 def test_inputs_do_not_trigger_zoom_on_iphone() -> None:
     assert "text-base" in component("input")  # 16 px на телефоне
     assert "sm:text-sm" in component("input")
+
+
+async def test_repair_buttons_lead_to_the_form(client: httpx.AsyncClient) -> None:
+    """Кнопки записи ведут к самой заявке, а пункт меню «Ремонт» к началу страницы."""
+    for path in ("/", "/about", "/request-part"):
+        assert 'href="/repair#repair-box"' in (await client.get(path)).text, path
+    page = (await client.get("/repair")).text
+    assert 'id="repair-box"' in page
+    # Скрипт стоит до формы и без defer: иначе браузер сам прыгнул бы к якорю.
+    script = '<script src="/static/js/repair_scroll.js"></script>'
+    assert page.index(script) < page.index('id="repair-box"')
+    assert 'href="/repair"' in page  # меню

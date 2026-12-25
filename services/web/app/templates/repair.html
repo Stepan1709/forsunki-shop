@@ -2,6 +2,7 @@
 {% block title %}Ремонт топливной аппаратуры: {{ shop.shop_name }}{% endblock %}
 {% block description %}Диагностика и ремонт топливной аппаратуры дизельных двигателей: форсунки Common Rail и насос-форсунки, ТНВД (топливные насосы высокого давления).{% endblock %}
 {% block content %}
+<script src="/static/js/repair_scroll.js"></script>
 <h1 class="text-3xl font-medium tracking-tight">Ремонт топливной аппаратуры</h1>
 <p class="mt-2 max-w-3xl text-lg text-slate-600 dark:text-slate-300">
   Ремонтируем всю топливную аппаратуру дизельных двигателей: форсунки Common Rail и насос-форсунки, а также ТНВД (топливные насосы высокого давления). Сначала проверка на стенде, потом согласование стоимости: без вашего согласия ремонт не начинается.
@@ -46,7 +47,7 @@
     </section>
   </div>
 
-  <section class="lg:col-span-3" id="repair-box">
+  <section class="scroll-mt-20 lg:col-span-3" id="repair-box">
     <h2 class="text-xl font-medium">Заявка на ремонт</h2>
     {% if done %}
       {% include "partials/_repair_done.html" %}
