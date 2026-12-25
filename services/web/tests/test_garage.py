@@ -454,3 +454,11 @@ async def test_shop_car_list_is_short_unless_cars_are_alike(
     api.garage = [car(1, OM651), car(2, other)]
     page = (await buyer.get("/shop")).text
     assert ">Mercedes-Benz C220, BMW N57 3.0d</option>" in page
+
+
+async def test_elements_hidden_by_script_have_no_id(buyer: httpx.AsyncClient) -> None:
+    """У элемента с id htmx после замены блока возвращает исходный style и стирает скрытие от Alpine: список не закрывался."""
+    page = await picker(buyer, make_pick="BMW", model_id="5")
+    hidden = re.findall(r'<[a-z]+ [^>]*x-show="open"[^>]*>', page)
+    assert len(hidden) == 2  # марка и модель
+    assert not [tag for tag in hidden if re.search(r"\bid=", tag)]

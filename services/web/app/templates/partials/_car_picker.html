@@ -10,11 +10,14 @@
   <span class="label" id="{{ id }}-label">{{ label }} *</span>
   <input type="hidden" name="{{ name }}" value="{{ selected }}">
   <button id="{{ id }}" type="button" class="input flex items-center justify-between gap-2 text-left" @click="open = !open"
-          :aria-expanded="open" aria-controls="{{ id }}-list" aria-labelledby="{{ id }}-label {{ id }}">
+          aria-expanded="{{ 'true' if open else 'false' }}" :aria-expanded="open" aria-labelledby="{{ id }}-label {{ id }}">
     <span class="min-w-0 break-words">{{ (all | selectattr(0, "equalto", selected) | first | default((none, placeholder)))[1] }}</span>
     <svg class="h-4 w-4 shrink-0 transition" :class="open && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
   </button>
-  <div id="{{ id }}-list" class="mt-1 border border-slate-600 bg-slate-900" x-show="open" {{ 'x-cloak' if not open }}>
+  {# Без id намеренно. При замене блока htmx на миг переносит style и class старого элемента на новый с тем же id, а затем
+     возвращает исходные. Alpine к этому времени уже скрыл список (style="display: none"), и htmx стёр бы это: список
+     оставался бы на экране, хотя кнопка считает его закрытым. #}
+  <div class="mt-1 border border-slate-600 bg-slate-900" x-show="open" {{ 'x-cloak' if not open }}>
     {% if options | length > 8 %}
     <input type="search" class="input rounded-none border-0 border-b" placeholder="Поиск" aria-label="Поиск: {{ label | lower }}" autocomplete="off"
            x-model="q" @keydown.enter.prevent="[...$refs.items.children].find(li => li.style.display !== 'none')?.firstElementChild.click()">
