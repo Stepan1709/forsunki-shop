@@ -1,0 +1,25 @@
+{# Строка базы знаний с решением администратора. row: деталь или связь; what: parts или links; title: заголовок; back: куда вернуться. #}
+{% set visible = row.review == "confirmed" or (not row.review and row.confidence != "low") %}
+<li id="{{ what }}-{{ row.id }}" class="card scroll-mt-24 flex flex-col gap-3 p-4 text-sm">
+  <div>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-base font-semibold">{{ title }}</span>
+      <span class="badge {{ 'bg-tone-5' if visible else 'bg-tone-1' }} text-slate-900">{{ 'Видна покупателю' if visible else 'Скрыта' }}</span>
+      {% if row.review %}<span class="badge bg-slate-700 text-slate-200">Ваше решение</span>{% endif %}
+    </div>
+    {% if subtitle %}<div class="mt-1 text-slate-300">{{ subtitle }}</div>{% endif %}
+    {% if row.fits_note %}<div class="mt-1 text-slate-300">По каталогу: {{ row.fits_note }}</div>{% endif %}
+    {% if row.note %}<div class="mt-1 text-slate-300">Примечание: {{ row.note }}</div>{% endif %}
+    <div class="mt-1 text-slate-300">Уверенность: {{ {"high": "высокая", "medium": "средняя", "low": "низкая"}[row.confidence] }}.
+      <a href="{{ row.source_url }}" target="_blank" rel="noopener noreferrer" class="text-brand-300 underline">Источник</a>{% if row.source_url_2 %},
+      <a href="{{ row.source_url_2 }}" target="_blank" rel="noopener noreferrer" class="text-brand-300 underline">второй источник</a>{% endif %}
+    </div>
+  </div>
+  <form method="post" action="/admin/knowledge/{{ what }}/{{ row.id }}/review" class="mt-auto flex flex-wrap gap-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    {% if not visible %}<button class="btn-primary px-4 py-2" type="submit" name="review" value="confirmed">Показывать</button>{% endif %}
+    {% if visible or not row.review %}<button class="btn-danger px-4 py-2" type="submit" name="review" value="hidden">{{ 'Скрыть' if visible else 'Не показывать' }}</button>{% endif %}
+    {% if row.review %}<button class="btn-secondary px-4 py-2" type="submit" name="review" value="">Отменить решение</button>{% endif %}
+  </form>
+</li>

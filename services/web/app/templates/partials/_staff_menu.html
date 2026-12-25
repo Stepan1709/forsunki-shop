@@ -5,7 +5,7 @@
 {% if user.is_admin %}
   {% set groups = [
     ('Работа', [('/admin/repair', 'Клиенты'), ('/admin/orders', 'Заказы')]),
-    ('Каталог', [('/admin/products', 'Товары'), ('/admin/services', 'Услуги'), ('/admin/extensions', 'Расширение')]),
+    ('Каталог', [('/admin/products', 'Товары'), ('/admin/services', 'Услуги'), ('/admin/knowledge', 'База знаний'), ('/admin/extensions', 'Расширение')]),
     ('Сайт', [('/admin/about', 'Тексты'), ('/admin/stats', 'Статистика')]),
   ] %}
   {% set label = 'Управление' %}

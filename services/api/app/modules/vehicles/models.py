@@ -5,19 +5,24 @@
 заведённый позже товар подхватится сам. Двигатели лежат в общей таблице `engines` (catalog/models.py).
 
 Данные загружает команда `app.cli import-vehicles` (см. importer.py). У каждой строки есть источник и уверенность:
-`low` покупателю не показывается.
+`low` покупателю не показывается, пока администратор её не подтвердит (см. `shown`).
 """
 
 import enum
+import uuid
+from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    ColumnElement,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
     String,
     UniqueConstraint,
+    or_,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -48,9 +53,26 @@ class PartKind(enum.StrEnum):
     OTHER = "other"
 
 
+class Review(enum.StrEnum):
+    """Решение администратора. Оно важнее уверенности из файла, и повторная загрузка его не меняет."""
+
+    CONFIRMED = "confirmed"  # показывать, даже если источники спорят
+    HIDDEN = "hidden"  # не показывать, даже если уверенность высокая
+
+
 def _one_of(column: str, values: type[enum.StrEnum]) -> str:
     # Строка с CHECK вместо типа ENUM: новое значение добавляется обычной миграцией внутри транзакции.
     return f"{column} IN ({', '.join(repr(v.value) for v in values)})"
+
+
+class ReviewMixin:
+    """Колонки решения администратора: общие для деталей двигателя и двигателей модели."""
+
+    review: Mapped[str | None] = mapped_column(String(10), default=None)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), default=None
+    )
 
 
 class VehicleModel(Base):
@@ -79,7 +101,7 @@ class VehicleModel(Base):
     )
 
 
-class VehicleModelEngine(Base):
+class VehicleModelEngine(ReviewMixin, Base):
     """Двигатель, который ставили на модель. Одна пара может повторяться с разными модификациями (TGS 26.360, 33.360)."""
 
     __tablename__ = "vehicle_model_engines"
@@ -107,11 +129,12 @@ class VehicleModelEngine(Base):
             name="uq_vehicle_model_engines_variant",
         ),
         CheckConstraint(_one_of("confidence", Confidence), name="confidence_known"),
+        CheckConstraint(_one_of("review", Review), name="review_known"),
         Index("ix_vehicle_model_engines_engine_id", "engine_id"),
     )
 
 
-class EnginePart(Base):
+class EnginePart(ReviewMixin, Base):
     """Деталь топливной системы, которая подходит к двигателю."""
 
     __tablename__ = "engine_parts"
@@ -139,6 +162,7 @@ class EnginePart(Base):
         UniqueConstraint("engine_id", "part_normalized", name="uq_engine_parts_engine_part"),
         CheckConstraint(_one_of("kind", PartKind), name="kind_known"),
         CheckConstraint(_one_of("confidence", Confidence), name="confidence_known"),
+        CheckConstraint(_one_of("review", Review), name="review_known"),
         Index("ix_engine_parts_part_normalized", "part_normalized"),
     )
 
@@ -164,4 +188,12 @@ class PartCrossNumber(Base):
         ),
         CheckConstraint(_one_of("confidence", Confidence), name="confidence_known"),
         Index("ix_part_cross_numbers_oe_normalized", "oe_normalized"),
+    )
+
+
+def shown(row: type[EnginePart] | type[VehicleModelEngine]) -> ColumnElement[bool]:
+    """Условие «строку видит покупатель»: подтверждена, а без решения администратора уверенность не низкая."""
+    return or_(
+        row.review == Review.CONFIRMED,
+        row.review.is_(None) & (row.confidence != Confidence.LOW),
     )

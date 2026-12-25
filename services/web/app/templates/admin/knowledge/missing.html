@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}База знаний: {{ shop.shop_name }}{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-medium tracking-tight">База знаний</h1>
+{% set active = "missing" %}{% include "admin/knowledge/_nav.html" %}
+<p class="mt-4 max-w-3xl text-sm text-slate-300">Машины, которые покупатели вписали сами: модели или двигателя не нашлось в списке. Чем больше число, тем нужнее добавить машину в файл данных. Имён и почты покупателей здесь нет.</p>
+<div class="card mt-4 overflow-x-auto">
+  <table class="w-full text-left text-sm">
+    <thead class="border-b border-slate-700 text-xs uppercase text-slate-300"><tr><th class="p-3">Марка и модель</th><th class="p-3">Двигатель</th><th class="p-3">Сколько раз</th></tr></thead>
+    <tbody class="divide-y divide-slate-700">
+      {% for m in items %}
+      <tr><td class="p-3 font-medium">{{ m.make }} {{ m.model }}</td><td class="p-3">{{ m.engine or "не указан" }}</td><td class="p-3">{{ m.count }}</td></tr>
+      {% else %}
+      <tr><td colspan="3" class="p-4 text-slate-300">Пока все покупатели нашли свои машины в списке.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

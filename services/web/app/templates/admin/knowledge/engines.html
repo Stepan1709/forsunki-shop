@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}База знаний: {{ shop.shop_name }}{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-medium tracking-tight">База знаний</h1>
+{% set active = "engines" %}{% include "admin/knowledge/_nav.html" %}
+<form method="get" action="/admin/knowledge/engines" class="mt-4 flex gap-3">
+  <label class="sr-only" for="q">Поиск двигателя</label>
+  <input id="q" name="q" type="search" value="{{ q }}" class="input max-w-sm" placeholder="OM651, D4HB, Cummins">
+  <button class="btn-secondary" type="submit">Найти</button>
+</form>
+<ul class="card mt-4 divide-y divide-slate-700">
+  {% for e in items %}
+  <li><a href="/admin/knowledge/engines/{{ e.id }}" class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm hover:bg-slate-700/40">
+    <span class="min-w-0 break-words font-medium">{{ e.name }}</span>
+    <span class="text-slate-300">деталей: {{ e.parts_count }}, моделей: {{ e.models_count }}</span>
+  </a></li>
+  {% else %}
+  <li class="p-4 text-sm text-slate-300">{{ "Ничего не найдено." if q else "База знаний пуста: загрузите архив командой import-vehicles." }}</li>
+  {% endfor %}
+</ul>
+{% if items | length >= 50 %}<p class="mt-3 text-sm text-slate-300">Показаны первые 50. Уточните поиск, чтобы найти остальные.</p>{% endif %}
+{% endblock %}
