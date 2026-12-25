@@ -1,0 +1,101 @@
+{# Выбор автомобиля: марка -> модель -> двигатель. При каждом выборе htmx присылает этот блок заново с подходящим
+   следующим списком. У каждого списка есть пункт «Нет в списке, впишу сам»: он открывает текстовое поле.
+   Без JavaScript и при недоступном справочнике остаются текстовые поля (manual). #}
+{# Свой список вместо <select>: высоту системного списка задаёт браузер, и длинный уходил за край окна. Здесь высота
+   ограничена, внутри прокрутка и поиск. Список стоит в потоке страницы, поэтому не перекрывает её и не обрезается.
+   options: пары (значение, текст). Выбор сразу запрашивает блок заново с новым значением. #}
+{% macro choice_list(id, name, label, placeholder, options, selected, open) %}
+{% set all = options + [("own", "Нет в списке, впишу сам")] %}
+<div x-data="{ open: {{ 'true' if open else 'false' }}, q: '' }" @keydown.escape="open = false">
+  <span class="label" id="{{ id }}-label">{{ label }} *</span>
+  <input type="hidden" name="{{ name }}" value="{{ selected }}">
+  <button id="{{ id }}" type="button" class="input flex items-center justify-between gap-2 text-left" @click="open = !open"
+          aria-expanded="{{ 'true' if open else 'false' }}" :aria-expanded="open" aria-labelledby="{{ id }}-label {{ id }}">
+    <span class="min-w-0 break-words">{{ (all | selectattr(0, "equalto", selected) | first | default((none, placeholder)))[1] }}</span>
+    <svg class="h-4 w-4 shrink-0 transition" :class="open && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+  </button>
+  {# Без id намеренно. При замене блока htmx на миг переносит style и class старого элемента на новый с тем же id, а затем
+     возвращает исходные. Alpine к этому времени уже скрыл список (style="display: none"), и htmx стёр бы это: список
+     оставался бы на экране, хотя кнопка считает его закрытым. #}
+  <div class="mt-1 border border-slate-600 bg-slate-900" x-show="open" {{ 'x-cloak' if not open }}>
+    {% if options | length > 8 %}
+    <input type="search" class="input rounded-none border-0 border-b" placeholder="Поиск" aria-label="Поиск: {{ label | lower }}" autocomplete="off"
+           x-model="q" @keydown.enter.prevent="[...$refs.items.children].find(li => li.style.display !== 'none')?.firstElementChild.click()">
+    {% endif %}
+    <ul x-ref="items" class="max-h-64 overflow-y-auto overscroll-contain">
+      {% for value, text in all %}
+      <li {% if value != "own" %}x-show="$el.textContent.toLowerCase().includes(q.trim().toLowerCase())"{% endif %}>
+        <button type="button" class="block w-full break-words px-3 py-3 text-left text-sm hover:bg-slate-800 focus-visible:bg-slate-800 {{ 'text-brand-400' if value == selected }}"
+                hx-get="/profile/cars/picker" hx-target="#car-picker" hx-swap="outerHTML" hx-include="#car-picker"
+                hx-vals="{{ {name: value} | tojson | forceescape }}">{{ text }}</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endmacro %}
+
+<div id="car-picker" class="grid gap-3 sm:grid-cols-2"
+     {% if manual and load %}hx-get="/profile/cars/picker" hx-trigger="load" hx-swap="outerHTML"{% endif %}>
+  <div class="space-y-2">
+    {% if not manual %}
+      {% set options = [] %}
+      {% for m in makes %}{% set _ = options.append((m, m)) %}{% endfor %}
+      {{ choice_list("car-make-pick", "make_pick", "Марка", "Выберите марку", options, make_pick, false) }}
+    {% endif %}
+    {% if manual or make_pick == "own" %}
+      <label class="{{ 'label' if manual else 'sr-only' }}" for="car-make">{{ 'Марка *' if manual else 'Своя марка' }}</label>
+      <input id="car-make" name="make" class="input" required minlength="2" maxlength="60" placeholder="Mercedes-Benz" value="{{ make }}">
+    {% endif %}
+  </div>
+
+  {% if manual or make_pick %}
+  <div class="space-y-2">
+    {% if models %}
+      {% set options = [] %}
+      {% for m in models %}
+        {% set years = ', %s–%s' % (m.year_from, m.year_to) if m.year_from and m.year_to else (', с %s' % m.year_from if m.year_from else (', до %s' % m.year_to if m.year_to else '')) %}
+        {% set _ = options.append((m.id|string, m.title ~ years)) %}
+      {% endfor %}
+      {# Открыт сразу после выбора марки: следующий шаг виден без лишнего нажатия. #}
+      {{ choice_list("car-model-pick", "model_id", "Модель", "Выберите модель", options, model_id, not model_id) }}
+    {% endif %}
+    {% if not models or model_id == "own" %}
+      <label class="{{ 'sr-only' if models else 'label' }}" for="car-model">{{ 'Своя модель' if models else 'Модель *' }}</label>
+      <input id="car-model" name="model" class="input" required maxlength="60" placeholder="C220" value="{{ model }}">
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if manual or make_pick == "own" or model_id %}
+  <div class="space-y-2 sm:col-span-2">
+    {% if engines %}
+      {# Не <select>: названия двигателей длинные, а системный список не переносит строки и обрезает их на телефоне. #}
+      {% set choices = [("", "Не знаю", [])] %}
+      {% for e in engines %}{% set _ = choices.append((e.id|string, e.name, e.trade_names)) %}{% endfor %}
+      {% set _ = choices.append(("own", "Нет в списке, впишу сам", [])) %}
+      <fieldset hx-get="/profile/cars/picker" hx-trigger="change" hx-target="#car-picker" hx-swap="outerHTML" hx-include="#car-picker">
+        <legend class="label">Двигатель</legend>
+        <div class="grid gap-2 sm:grid-cols-2">
+          {% for value, title, trade_names in choices %}
+          <label class="flex cursor-pointer items-start gap-3 border border-slate-600 px-3 py-3 text-sm hover:border-brand-400 has-[:checked]:border-brand-500 has-[:checked]:bg-slate-900">
+            <input id="car-engine-{{ value or 'unknown' }}" type="radio" name="engine_id" value="{{ value }}" class="mt-0.5 h-4 w-4 shrink-0" {{ 'checked' if value == engine_id }}>
+            <span class="min-w-0 break-words">{{ title }}{% if trade_names %}<span class="block text-xs text-slate-300">{{ trade_names[:3] | join(', ') }}{{ ' и др.' if trade_names | length > 3 }}</span>{% endif %}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+    {% endif %}
+    {% if not engines or engine_id == "own" %}
+      <label class="{{ 'sr-only' if engines else 'label' }}" for="car-engine">{{ 'Другой двигатель' if engines else 'Двигатель' }}</label>
+      <input id="car-engine" name="engine" class="input" maxlength="100" list="engine-options" autocomplete="off" placeholder="OM651" value="{{ engine }}"
+             hx-get="/profile/cars/engines" hx-trigger="input changed delay:300ms" hx-target="#engine-options" hx-swap="outerHTML" hx-params="engine">
+      <datalist id="engine-options"></datalist>
+      <p class="text-xs text-slate-300">Выберите двигатель из подсказок. Если вашего нет, впишите свой: машина сохранится, но подбор деталей по ней работать не будет.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {# Кнопка внутри блока: пока модель не выбрана, отправлять нечего. #}
+  <div class="sm:col-span-2"><button class="btn-primary" type="submit" {{ 'disabled' if not manual and make_pick != "own" and not model_id }}>Добавить автомобиль</button></div>
+</div>

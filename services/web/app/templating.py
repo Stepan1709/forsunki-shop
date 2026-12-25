@@ -34,6 +34,16 @@ PAYMENT_METHOD_LABELS = {
 }
 CONDITION_LABELS = {"new": "Новая", "remanufactured": "Восстановленная"}
 
+# Виды деталей базы знаний по технике: название одной детали и заголовок раздела.
+PART_KINDS = {
+    "injector": ("Форсунка", "Форсунки"),
+    "high_pressure_pump": ("ТНВД", "ТНВД"),
+    "unit_pump": ("Секция насоса", "Секции насоса"),
+    "nozzle": ("Распылитель", "Распылители"),
+    "control_valve": ("Клапан", "Клапаны"),
+    "other": ("Деталь", "Другие детали"),
+}
+
 
 def money(kopecks: int) -> str:
     rubles, kop = divmod(int(kopecks), 100)
@@ -93,6 +103,7 @@ templates.env.globals.update(
     status_labels=STATUS_LABELS,
     payment_method_labels=PAYMENT_METHOD_LABELS,
     condition_labels=CONDITION_LABELS,
+    part_kinds=PART_KINDS,
     rubles_input=rubles_input,
     main_tabs=MAIN_TABS,
     max_image_bytes=MAX_IMAGE_BYTES,  # лимит одной картинки: нужен скрипту загрузки (data-max-bytes)

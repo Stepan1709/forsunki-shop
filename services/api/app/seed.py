@@ -178,10 +178,11 @@ async def seed_catalog(session: AsyncSession, count: int, *, seed: int = 42) -> 
         session, InjectorActuator, product_class.id, ACTUATOR_NAMES
     )
     manufacturers = {slug: Manufacturer(name=name, slug=slug) for name, slug in MANUFACTURERS}
-    # Двигатель с таким названием мог остаться из базы знаний по технике (reset_catalog её не трогает).
-    known = {e.name: e for e in (await session.execute(select(Engine))).scalars()}
-    cr_engines = [known.get(n) or Engine(name=n) for n in COMMON_RAIL_ENGINES]
-    pd_engines = [known.get(n) or Engine(name=n) for n in PUMP_INJECTOR_ENGINES]
+    # Двигатель с таким названием мог остаться из базы знаний по технике (reset_catalog её не трогает). Случайные
+    # демо-связи с настоящими двигателями дали бы ложное «Подходит к вашему авто», поэтому такие названия пропускаем.
+    known = set((await session.execute(select(Engine.name))).scalars())
+    cr_engines = [Engine(name=n) for n in COMMON_RAIL_ENGINES if n not in known]
+    pd_engines = [Engine(name=n) for n in PUMP_INJECTOR_ENGINES if n not in known]
     session.add_all([*manufacturers.values(), *cr_engines, *pd_engines])
     await session.flush()
     # Производители относятся к классу «Форсунки»: только через эту связь они видны в форме товара и фильтре.

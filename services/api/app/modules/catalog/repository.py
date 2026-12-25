@@ -19,6 +19,7 @@ from app.modules.catalog.models import (
     class_manufacturers,
     injector_analogs,
 )
+from app.modules.vehicles.numbers import engines_for_number, numbers_by_oe, numbers_for_engine
 
 _NON_ALNUM = re.compile(r"[^0-9A-Za-z]")
 MIN_SEARCH_LENGTH = 3  # триграммный индекс работает с 3 символов
@@ -89,7 +90,13 @@ class CatalogRepository:
                 Injector.vehicle_categories.any(VehicleCategory.id.in_(flt.vehicle_categories))
             )
         if flt.engine_id:
-            stmt = stmt.where(Injector.engines.any(Engine.id == flt.engine_id))
+            # Подходит, если администратор указал двигатель у товара или номер детали есть в базе знаний по технике.
+            stmt = stmt.where(
+                or_(
+                    Injector.engines.any(Engine.id == flt.engine_id),
+                    Injector.oem_normalized.in_(numbers_for_engine(flt.engine_id)),
+                )
+            )
         if flt.actuator:
             stmt = stmt.where(
                 Injector.actuator_id
@@ -116,6 +123,8 @@ class CatalogRepository:
         if len(normalized) >= MIN_SEARCH_LENGTH:
             # contains(autoescape=True) экранирует % и _ из пользовательского ввода.
             conditions.append(Injector.oem_normalized.contains(normalized, autoescape=True))
+            # Номер автопроизводителя (03L130277B): ищут чаще всего именно его.
+            conditions.append(Injector.oem_normalized.in_(numbers_by_oe(normalized)))
         text_query = q.strip()
         if len(text_query) >= MIN_SEARCH_LENGTH:
             conditions.append(
@@ -187,10 +196,14 @@ class CatalogRepository:
         stmt = (
             select(Engine)
             .where(Engine.name.icontains(q, autoescape=True))
-            .order_by(Engine.name)
+            .order_by(Engine.key.is_(None), Engine.name)  # сначала двигатели базы знаний
             .limit(limit)
         )
         return list((await self._session.execute(stmt)).scalars())
+
+    async def known_engines(self, oem_normalized: str) -> list[Engine]:
+        """Двигатели из базы знаний по технике, к которым подходит деталь с этим номером."""
+        return list((await self._session.execute(engines_for_number(oem_normalized))).scalars())
 
     async def list_classes(self) -> list[ProductClass]:
         stmt = select(ProductClass).order_by(ProductClass.position, ProductClass.id)

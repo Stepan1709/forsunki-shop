@@ -9,6 +9,14 @@
   <div class="card p-10 text-center">
     <div class="mx-auto h-20 w-20">{% include "partials/_placeholder.html" %}</div>
     <p class="mt-3 font-semibold">Ничего не найдено</p>
+    {# Номер есть в базе знаний, но товара с ним нет: говорим, что это за деталь, и сразу предлагаем заявку на неё. #}
+    {% for n in known_numbers or [] %}
+    <div class="mx-auto mt-3 max-w-xl border border-slate-600 p-4 text-sm">
+      <p>{{ part_kinds[n.kind][0] }} <span class="font-semibold">{{ n.manufacturer }} {{ n.part_numbers | join(' / ') }}</span>: такая деталь нам известна, но сейчас её нет в магазине.</p>
+      <p class="mt-1 text-slate-300">Двигатели: {{ n.engines | join('; ') }}</p>
+      <a href="/request-part?{{ {'article': n.part_numbers[0], 'maker': n.manufacturer, 'name': part_kinds[n.kind][0]} | urlencode }}" class="btn-secondary mt-3">Оставить заявку на эту деталь</a>
+    </div>
+    {% endfor %}
     <p class="mt-1 text-sm text-slate-500 dark:text-slate-300">Измените фильтры или проверьте артикул. Не нашли нужный товар? <a class="tap text-brand-700 underline dark:text-brand-300" href="/request-part{{ '?' ~ search_query if search_query }}">Оставьте заявку</a>.</p>
   </div>
 {% endif %}

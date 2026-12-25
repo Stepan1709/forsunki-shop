@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Детали для {{ car.make }} {{ car.model }}: {{ shop.shop_name }}{% endblock %}
+{% block content %}
+<nav class="mb-4 text-sm text-slate-300" aria-label="Навигация"><a href="/profile#cars" class="hover:text-brand-200">← Мои автомобили</a></nav>
+<h1 class="text-2xl font-medium tracking-tight">Детали для {{ car.make }} {{ car.model }}</h1>
+<p class="mt-1 text-slate-300">Двигатель: {{ data.engine_name }}</p>
+
+{% for kind, parts in groups %}
+<section class="mt-8">
+  <h2 class="text-xl font-medium">{{ part_kinds[kind][1] }}</h2>
+  {% if kind == "injector" and data.several_injectors %}
+  <p class="mt-2 text-sm text-slate-300">На этот двигатель ставили разные форсунки. Сверьте номер на своей: он выбит на корпусе.</p>
+  {% endif %}
+  <ul class="mt-3 grid gap-4 lg:grid-cols-2">
+    {% for p in parts %}
+    <li class="card flex flex-col gap-3 p-4">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-lg font-semibold">{{ p.manufacturer }} {{ p.part_number }}</span>
+          {% if p.for_model %}<span class="badge bg-tone-5 text-slate-900">Указана для вашей модели</span>{% endif %}
+          {% if not p.is_original %}<span class="badge bg-tone-3 text-slate-900">Аналог</span>{% endif %}
+        </div>
+        <dl class="mt-1 space-y-1 text-sm text-slate-300 [&_dt]:inline [&_dt]:text-slate-400 [&_dd]:inline">
+          {% if p.fits_note %}<div><dt>По каталогу:</dt> <dd>{{ p.fits_note }}</dd></div>{% endif %}
+          {% if p.for_part %}<div><dt>Для форсунки:</dt> <dd>{{ p.for_part }}</dd></div>{% endif %}
+          {% if p.other_numbers %}<div><dt>Другой номер той же детали:</dt> <dd>{{ p.other_numbers | join(', ') }}</dd></div>{% endif %}
+          {% if p.oe_numbers %}<div><dt>Номера в других каталогах:</dt> <dd>{% for n in p.oe_numbers %}{{ n.brand }} {{ n.number }}{{ ', ' if not loop.last }}{% endfor %}</dd></div>{% endif %}
+          {% if p.replaced_by %}<div><dt>Заменена на:</dt> <dd>{{ p.replaced_by }}</dd></div>{% endif %}
+        </dl>
+      </div>
+      <div class="mt-auto space-y-2">
+        {% for product in p.products %}
+        <a href="/shop/{{ product.id }}" class="flex flex-wrap items-center justify-between gap-2 border border-slate-600 px-3 py-3 text-sm hover:border-brand-400">
+          <span>{{ condition_labels[product.condition] }}, {{ 'в наличии' if product.stock > 0 else 'нет в наличии' }}</span>
+          <span class="text-lg font-bold">{{ product.price_kopecks | money }}</span>
+        </a>
+        {% else %}
+        <a href="/request-part?{{ {'article': p.part_number, 'maker': p.manufacturer, 'name': part_kinds[kind][0], 'car': car_text} | urlencode }}" class="btn-secondary w-full">Оставить заявку</a>
+        {% endfor %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% else %}
+<div class="card mt-6 p-10 text-center">
+  <p class="font-semibold">Для этого двигателя деталей в базе пока нет</p>
+  <a href="/request-part" class="btn-primary mt-4">Оставить заявку на товар</a>
+</div>
+{% endfor %}
+{% endblock %}

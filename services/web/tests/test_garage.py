@@ -1,5 +1,7 @@
 """«Мои автомобили»: профиль, выбор автомобиля, подбор товаров в магазине, бейдж совместимости на карточке."""
 
+import html
+import re
 from typing import Any
 
 import httpx
@@ -280,3 +282,183 @@ async def test_vehicle_actions_require_login_and_csrf(
     ).status_code == 403  # без CSRF-токена
     assert (await buyer.post("/profile/cars/1/delete", data={})).status_code == 403
     assert not api.called("POST", "/garage")
+
+
+# ------------------------------------------------------------------------------------ выбор по шагам
+def checked_engine(page: str) -> str | None:
+    found = re.search(r'name="engine_id" value="([^"]*)" class="[^"]*" checked', page)
+    return found.group(1) if found else None
+
+
+async def picker(buyer: httpx.AsyncClient, **params: str) -> str:
+    response = await buyer.get("/profile/cars/picker", params=params)
+    assert response.status_code == 200
+    return response.text
+
+
+async def test_profile_form_works_without_javascript(buyer: httpx.AsyncClient) -> None:
+    page = (await buyer.get("/profile")).text
+    for name in ("make", "model", "engine"):  # обычные текстовые поля до загрузки списков
+        assert f'name="{name}"' in page
+    assert 'hx-get="/profile/cars/picker" hx-trigger="load"' in page
+
+
+async def test_picker_shows_next_step_after_each_choice(buyer: httpx.AsyncClient) -> None:
+    first = await picker(buyer)
+    assert "make_pick&#34;: &#34;BMW" in first
+    assert "<select" not in first  # у системного списка нельзя ограничить высоту
+    assert "max-h-64 overflow-y-auto" in first
+    assert 'type="submit" disabled' in first  # модель ещё не выбрана
+    assert "Нет в списке, впишу сам" in first
+    assert 'name="model_id"' not in first
+
+    models = await picker(buyer, make_pick="BMW")
+    assert "3 Series E90, 2005–2012" in models
+    assert "X5 F15, с 2013" in models
+    assert "Transporter / Multivan / California T5, 2003–2015" in models
+    assert "open: true" in models  # следующий шаг открыт сразу
+    assert 'name="engine_id"' not in models
+
+    engines = await picker(buyer, make_pick="BMW", model_id="5")
+    assert "318d, 320d, 325d и др." in engines
+    assert 'type="submit" disabled' not in engines
+    assert 'name="model_id" value="5"' in engines
+    # Двигатели карточками, а не <select>: длинные названия в системном списке обрезались на телефоне.
+    assert engines.count('type="radio" name="engine_id"') == 4
+    assert checked_engine(engines) == ""  # двигателей несколько: выбирает покупатель
+
+
+async def test_picker_selects_the_only_engine_and_allows_another(buyer: httpx.AsyncClient) -> None:
+    page = await picker(buyer, make_pick="BMW", model_id="6")
+    assert checked_engine(page) == "2"
+    other = await picker(buyer, make_pick="BMW", model_id="6", engine_id="own")
+    assert 'name="engine"' in other
+    assert 'list="engine-options"' in other  # подсказки из всего справочника
+
+
+async def test_changing_make_drops_model_of_previous_make(buyer: httpx.AsyncClient) -> None:
+    page = await picker(buyer, make_pick="Komatsu", model_id="5", engine_id="1")
+    assert "PC200-8" in page
+    assert "3 Series" not in page
+    assert 'name="engine_id"' not in page
+
+
+async def test_picker_offers_text_when_model_has_no_engines_or_value_is_own(
+    buyer: httpx.AsyncClient,
+) -> None:
+    assert 'name="engine"' in await picker(buyer, make_pick="Komatsu", model_id="7")
+    own_model = await picker(buyer, make_pick="BMW", model_id="own", model="Z4")
+    assert 'name="model" class="input" required maxlength="60" placeholder="C220" value="Z4"' in (
+        own_model
+    )
+    own_make = await picker(buyer, make_pick="own")
+    assert 'name="make"' in own_make
+    assert 'name="model"' in own_make
+
+
+async def test_picker_falls_back_to_text_when_directory_is_unavailable(
+    buyer: httpx.AsyncClient, api: FakeApi
+) -> None:
+    api.overrides["/vehicles/makes"] = lambda call: httpx.Response(503, json={"detail": "down"})
+    page = await picker(buyer)
+    assert 'name="make"' in page
+    assert 'hx-trigger="load"' not in page  # иначе блок запрашивал бы себя без конца
+
+
+async def test_picked_car_is_sent_by_ids(buyer: httpx.AsyncClient, api: FakeApi) -> None:
+    await buyer.post(
+        "/profile/cars",
+        data={
+            "csrf_token": await _token(buyer),
+            "make_pick": "BMW",
+            "model_id": "5",
+            "engine_id": "1",
+        },
+    )
+    assert api.called("POST", "/garage")[-1].json == {"vehicle_model_id": 5, "engine_id": 1}
+
+
+async def test_own_model_of_known_make_is_sent_as_text(
+    buyer: httpx.AsyncClient, api: FakeApi
+) -> None:
+    await buyer.post(
+        "/profile/cars",
+        data={
+            "csrf_token": await _token(buyer),
+            "make_pick": "BMW",
+            "model_id": "own",
+            "model": "Z4",
+        },
+    )
+    assert api.called("POST", "/garage")[-1].json == {"make": "BMW", "model": "Z4"}
+
+
+# ------------------------------------------------------------------------------------ детали для автомобиля
+async def test_parts_page_shows_numbers_goods_and_request(
+    buyer: httpx.AsyncClient, api: FakeApi
+) -> None:
+    api.garage = [car(1, OM651), car(2, engine_text="Свой")]
+    profile = (await buyer.get("/profile")).text
+    assert 'href="/profile/cars/1/parts"' in profile
+    assert 'href="/profile/cars/2/parts"' not in profile  # подбирать не по чему
+
+    page = (await buyer.get("/profile/cars/1/parts")).text
+    assert "Bosch 0 445 110 382" in page
+    assert "BMW 13537810702" in page
+    assert "По каталогу:</dt> <dd>до 05.2010 &lt;b&gt;" in page
+    assert page.count("Указана для вашей модели") == 1
+    assert "Сверьте номер на своей" in page
+    assert 'href="/shop/1"' in page  # товар есть в магазине
+    assert "у мастера" not in page  # ограничения показываем без совета обратиться к мастеру
+    link = re.search(r'href="(/request-part\?[^"]+)"', page)
+    assert link
+    form = (await buyer.get(html.unescape(link.group(1)))).text
+    assert 'value="0445010506"' in form
+    assert 'value="ТНВД"' in form
+    assert 'value="Mercedes-Benz C220, BMW N47 2.0d"' in form
+
+
+async def test_parts_of_foreign_car_are_not_found(
+    buyer: httpx.AsyncClient, client: httpx.AsyncClient, api: FakeApi
+) -> None:
+    assert (await buyer.get("/profile/cars/77/parts")).status_code == 404
+
+
+async def test_empty_search_explains_known_number(client: httpx.AsyncClient, api: FakeApi) -> None:
+    api.overrides["/catalog/injectors"] = lambda call: httpx.Response(
+        200, json={"items": [], "next_cursor": None}
+    )
+    api.known_numbers = [
+        {
+            "kind": "injector",
+            "manufacturer": "Siemens",
+            "part_numbers": ["A2C59513554", "5WS40539"],
+            "engines": ["VW CAYC 1.6 TDI"],
+        }
+    ]
+    page = (await client.get("/shop?q=03L130277B")).text
+    assert "Siemens A2C59513554 / 5WS40539" in page
+    assert "VW CAYC 1.6 TDI" in page
+    assert "article=A2C59513554" in page
+    api.overrides["/vehicles/numbers"] = lambda call: httpx.Response(500, json={"detail": "x"})
+    assert (await client.get("/shop?q=03L130277B")).status_code == 200
+
+
+async def test_shop_car_list_is_short_unless_cars_are_alike(
+    buyer: httpx.AsyncClient, api: FakeApi
+) -> None:
+    other = {"id": 2, "name": "BMW N57 3.0d"}
+    api.garage = [car(1, OM651), {**car(2, other), "model": "X5"}]
+    page = (await buyer.get("/shop")).text
+    assert ">Mercedes-Benz C220</option>" in page
+    api.garage = [car(1, OM651), car(2, other)]
+    page = (await buyer.get("/shop")).text
+    assert ">Mercedes-Benz C220, BMW N57 3.0d</option>" in page
+
+
+async def test_elements_hidden_by_script_have_no_id(buyer: httpx.AsyncClient) -> None:
+    """У элемента с id htmx после замены блока возвращает исходный style и стирает скрытие от Alpine: список не закрывался."""
+    page = await picker(buyer, make_pick="BMW", model_id="5")
+    hidden = re.findall(r'<[a-z]+ [^>]*x-show="open"[^>]*>', page)
+    assert len(hidden) == 2  # марка и модель
+    assert not [tag for tag in hidden if re.search(r"\bid=", tag)]

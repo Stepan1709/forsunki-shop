@@ -74,6 +74,11 @@ async def part_request_page(
     actuator: str = "",
     condition: str = "",
     vehicle: Annotated[list[str], Query()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
+    # Деталь из базы знаний по технике: готовые тексты полей.
+    article: str = "",
+    maker: str = "",
+    name: str = "",
+    car: str = "",
 ) -> Response:
     form: dict[str, Any] = {
         "vehicle": _car_text(await selected_vehicle(api, request.state.session))
@@ -88,6 +93,10 @@ async def part_request_page(
             part_manufacturer=item["manufacturer"]["name"],
             part_name=item["title"],
         )
+    elif article:
+        form.update(part_article=article[:100], part_manufacturer=maker[:100], part_name=name[:200])
+        if car:
+            form["vehicle"] = car[:200]
     else:
         kind = await _names(api, "/catalog/classes", [class_])
         kind += await _names(api, "/catalog/types", [type], class_)
