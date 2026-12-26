@@ -6,7 +6,9 @@
 
 import sys
 import time
-import urllib.parse
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 
@@ -65,21 +67,39 @@ def check_metrics() -> None:
     step("метрики RabbitMQ показывают очереди и DLQ")
 
 
-def find_trace() -> dict[str, object] | None:
-    operation = urllib.parse.quote("POST /checkout")
-    url = f"{JAEGER}/api/traces?service=web&operation={operation}&limit=10&lookback=15m"
-    traces: list[dict[str, object]] = httpx.get(url, timeout=10).json()["data"]
-    for trace in traces:
-        names = {p["serviceName"] for p in trace["processes"].values()}  # type: ignore[attr-defined]
-        if names >= EXPECTED_SERVICES:
-            return trace
-    return None
+def find_trace() -> list[dict[str, Any]] | None:
+    """Операции трассы «POST /checkout», прошедшей через все сервисы. Запрос к API v3: ответ в формате OTLP."""
+    now = datetime.now(UTC)
+    params = {
+        "query.service_name": "web",
+        "query.operation_name": "POST /checkout",
+        "query.start_time_min": (now - timedelta(minutes=15)).isoformat(),
+        "query.start_time_max": (now + timedelta(minutes=1)).isoformat(),
+        "query.search_depth": "10",
+    }
+    response = httpx.get(f"{JAEGER}/api/v3/traces", params=params, timeout=10)
+    if response.status_code == 404:  # трасс пока нет
+        return None
+    services: dict[str, set[str]] = defaultdict(set)
+    spans: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for resource in response.raise_for_status().json()["result"]["resourceSpans"]:
+        attributes = {
+            a["key"]: a["value"].get("stringValue") for a in resource["resource"]["attributes"]
+        }
+        for scope in resource["scopeSpans"]:
+            for span in scope["spans"]:
+                services[span["traceId"]].add(attributes["service.name"])
+                spans[span["traceId"]].append(span)
+    return next((spans[t] for t, names in services.items() if names >= EXPECTED_SERVICES), None)
 
 
 def check_trace() -> None:
-    if not reachable(f"{JAEGER}/api/services"):
+    if not reachable(JAEGER):
         print("  --  Jaeger не запущен (профиль tracing), проверка трассы пропущена")
         return
+    # Интерфейс есть, а API другой (сменилась версия Jaeger): это ошибка, а не повод пропустить проверку.
+    if httpx.get(f"{JAEGER}/api/v3/services", timeout=10).status_code != 200:
+        fail("Jaeger запущен, но его API /api/v3 не отвечает")
     trace = None
     for _ in range(20):  # спаны уходят в Jaeger пачками раз в несколько секунд
         trace = find_trace()
@@ -91,7 +111,7 @@ def check_trace() -> None:
             f"в Jaeger нет трассы «POST /checkout», охватывающей сервисы {sorted(EXPECTED_SERVICES)}"
         )
         return
-    operations = {s["operationName"] for s in trace["spans"]}  # type: ignore[attr-defined]
+    operations = {span["name"] for span in trace}
     for needed in (
         "POST /orders",
         "publish order.created",

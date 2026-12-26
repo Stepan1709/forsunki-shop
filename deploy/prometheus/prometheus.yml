@@ -6,6 +6,11 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 
+# Доставка алертов: Alertmanager группирует их и отправляет в Telegram (deploy/alertmanager).
+alerting:
+  alertmanagers:
+    - static_configs: [{targets: ["alertmanager:9093"]}]
+
 scrape_configs:
   # api в prod запущен в нескольких экземплярах: DNS-имя `api` отдаёт адреса всех, и Prometheus опрашивает каждый отдельно
   # (счётчики у экземпляров свои, поэтому обращаться к одному случайному нельзя). В dev экземпляр один.

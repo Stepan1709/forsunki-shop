@@ -109,6 +109,7 @@ def check_variants() -> list[str]:
             "nginx",
             "fluent-bit",
             "prometheus",
+            "alertmanager",
             "grafana",
             "backup",
         ):

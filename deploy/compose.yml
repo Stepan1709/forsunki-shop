@@ -69,6 +69,11 @@ secrets:
     file: ${SECRETS_DIR:-./secrets/dev}/smtp_password
   grafana_admin_password:
     file: ${SECRETS_DIR:-./secrets/dev}/grafana_admin_password
+  # Уведомления о сбоях. Пустые файлы допустимы: тогда алерты никуда не отправляются (deploy/telegram-setup.sh заполняет).
+  telegram_bot_token:
+    file: ${SECRETS_DIR:-./secrets/dev}/telegram_bot_token
+  telegram_chat_id:
+    file: ${SECRETS_DIR:-./secrets/dev}/telegram_chat_id
 
 volumes:
   postgres_data: {}
@@ -79,6 +84,7 @@ volumes:
   fluent_bit_data: {}
   prometheus_data: {}
   grafana_data: {}
+  alertmanager_data: {}
 
 services:
   postgres:
@@ -427,12 +433,12 @@ services:
   # Профиль tracing (make up-full). Jaeger принимает трассы по OTLP/HTTP (порт 4318) и хранит их в памяти (dev): после
   # перезапуска трассы пропадают. Для prod нужно постоянное хранилище.
   jaeger:
-    image: jaegertracing/all-in-one:1.76.0
+    image: jaegertracing/jaeger:2.23.0
     profiles: [tracing]
     restart: unless-stopped
-    environment:
-      COLLECTOR_OTLP_ENABLED: "true"
-      MEMORY_MAX_TRACES: "20000"
+    command: ["--config=/etc/jaeger/config.yaml"]
+    volumes:
+      - ./jaeger/config.yaml:/etc/jaeger/config.yaml:ro
     networks: [data]
     deploy:
       resources:
@@ -465,6 +471,36 @@ services:
     deploy:
       resources:
         limits: {cpus: "0.5", memory: 512M}
+    logging: *default-logging
+
+  # Доставка алертов в Telegram. Prometheus сидит в сети data без выхода наружу, поэтому отправляет отдельный контейнер:
+  # он ещё и в backend, откуда доступен интернет.
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    profiles: [monitoring]
+    restart: unless-stopped
+    init: true
+    entrypoint: ["/bin/sh", "/etc/alertmanager/start.sh"]
+    environment:
+      SITE_URL: ${SITE_URL:-http://localhost:8000}
+    secrets: [telegram_bot_token, telegram_chat_id]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager_data:/alertmanager   # что уже отправлено: после перезапуска сообщения не повторяются
+    networks: [data, backend]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9093/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits: {cpus: "0.2", memory: 96M}
     logging: *default-logging
 
   # Grafana: источник данных и дашборд создаются из файлов репозитория (provisioning), вручную ничего настраивать не нужно.

@@ -1,0 +1,10 @@
+{{ define "forsunki.telegram" -}}
+{{ if eq .Status "firing" }}{{ if eq .CommonLabels.severity "critical" }}🔴 <b>Сбой</b>{{ else }}🟡 <b>Внимание</b>{{ end }}{{ else }}🟢 <b>Восстановлено</b>{{ end }}
+{{ range .Alerts }}
+• {{ .Annotations.summary }}
+{{- if and (eq .Status "firing") .Annotations.action }}
+  <i>{{ .Annotations.action }}</i>
+{{- end }}
+{{ end }}
+__SITE_URL__
+{{- end }}

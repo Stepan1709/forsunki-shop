@@ -1,5 +1,5 @@
-# Правила алертов. Prometheus вычисляет их сам и показывает состояние на странице Alerts (а также в Grafana).
-# Отправка уведомлений (Alertmanager: письмо, Telegram) намеренно не настроена: сначала нужно решить, кого и куда будить.
+# Правила алертов. Prometheus вычисляет их и передаёт в Alertmanager, тот отправляет в Telegram (deploy/alertmanager).
+# summary: что случилось, action: что сделать первым. Проверка: make check-alerts.
 groups:
   - name: forsunki
     rules:
@@ -9,7 +9,8 @@ groups:
         for: 1m
         labels: {severity: warning}
         annotations:
-          summary: "В очереди {{ $labels.queue }} есть недоставленные сообщения ({{ $value }})"
+          summary: "Необработанные сообщения в {{ $labels.queue }}: {{ $value }}"
+          action: "Причина записана в заголовках сообщения, смотрите RabbitMQ"
 
       - alert: DeadLetterQueueGrowing
         # Не просто лежит, а растёт: идёт поток ошибок.
@@ -17,14 +18,35 @@ groups:
         for: 1m
         labels: {severity: critical}
         annotations:
-          summary: "DLQ {{ $labels.queue }} быстро растёт: +{{ $value }} за 5 минут"
+          summary: "Ошибки обработки идут потоком: {{ $labels.queue }}, +{{ $value | printf \"%.0f\" }} за 5 минут"
+          action: "Проверьте логи worker"
+
+      - alert: ApiDown
+        # Все экземпляры разом. absent срабатывает и когда они отвечают ошибкой, и когда их адреса пропали из DNS.
+        expr: absent(up{job="api"} == 1)
+        for: 1m
+        labels: {severity: critical, job: api}
+        annotations:
+          summary: "Магазин не работает: не отвечает ни один экземпляр api"
+          action: "Проверьте контейнеры api и их логи"
+
+      - alert: ApiInstanceDown
+        # Магазин работает на оставшемся экземпляре, но запаса больше нет.
+        expr: count by (job) (up{job="api"} == 0) and on (job) count by (job) (up{job="api"} == 1)
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: "Не отвечает часть экземпляров api: {{ $value }}, магазин работает"
+          action: "Проверьте контейнеры api и их логи"
 
       - alert: ServiceDown
-        expr: up == 0
+        # По одной строке на сервис; у api свои правила выше, а RabbitMQ опрашивается дважды (подробные и общие метрики).
+        expr: min by (job) (up{job!~"api|rabbitmq-overview"}) == 0
         for: 1m
         labels: {severity: critical}
         annotations:
-          summary: "Сервис {{ $labels.job }} не отвечает на скрейп метрик"
+          summary: "Сервис {{ $labels.job }} не отвечает"
+          action: "Проверьте контейнер и его логи"
 
       - alert: HighServerErrorRate
         expr: |
@@ -34,14 +56,16 @@ groups:
         for: 5m
         labels: {severity: critical}
         annotations:
-          summary: "У {{ $labels.job }} больше 5% ответов с ошибкой 5xx"
+          summary: "{{ $labels.job }}: больше 5% запросов заканчиваются ошибкой"
+          action: "Проверьте логи {{ $labels.job }} за последние минуты"
 
       - alert: SlowRequests
         expr: histogram_quantile(0.95, sum by (le, job) (rate(http_request_duration_seconds_bucket[5m]))) > 1
         for: 5m
         labels: {severity: warning}
         annotations:
-          summary: "p95 времени ответа {{ $labels.job }} выше 1 секунды"
+          summary: "{{ $labels.job }} отвечает медленно: 5% запросов дольше {{ $value | printf \"%.1f\" }} с"
+          action: "Проверьте нагрузку на сервер и базу"
 
       - alert: OutboxRelayStalled
         # Здоровый relay забирает событие сразу; рост просрочки значит, что события копятся в БД и не уходят в брокер.
@@ -49,11 +73,13 @@ groups:
         for: 2m
         labels: {severity: critical}
         annotations:
-          summary: "События outbox не отправляются уже {{ $value }} с: проверьте relay и RabbitMQ"
+          summary: "Письма и платежи не обрабатываются уже {{ $value | printf \"%.0f\" }} с: события не уходят в очередь"
+          action: "Проверьте worker и RabbitMQ"
 
       - alert: OrdersPendingTooLong
         expr: max(orders_by_status{status="PENDING_PAYMENT"}) > 100
         for: 10m
         labels: {severity: warning}
         annotations:
-          summary: "Много неоплаченных заказов: {{ $value }} (проверьте платёжного провайдера)"
+          summary: "Много неоплаченных заказов: {{ $value }}"
+          action: "Проверьте платёжного провайдера"
