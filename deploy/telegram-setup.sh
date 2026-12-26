@@ -28,7 +28,8 @@ CHAT="$(grep -oE '"chat":\{"id":-?[0-9]+' <<<"$UPDATES" | tail -1 | grep -oE -- 
 NAME="$(grep -oE "\"chat\":\{\"id\":$CHAT,[^}]*" <<<"$UPDATES" | tail -1 | grep -oE '"(first_name|title)":"[^"]*"' | head -1 | cut -d'"' -f4 || true)"
 printf 'Последним боту писал чат «%b» (id %s). ' "$NAME" "$CHAT"
 read -rp "Это вы? [y/N] " ANSWER
-[[ "$ANSWER" =~ ^[YyДд] ]] || { echo "Отменено. Напишите боту со своего аккаунта и запустите скрипт ещё раз." >&2; exit 1; }
+# Буква «у» в русской раскладке выглядит как «y», её тоже принимаем.
+[[ "$ANSWER" == *[YyУуДд]* ]] || { echo "Отменено. Напишите боту со своего аккаунта и запустите скрипт ещё раз." >&2; exit 1; }
 
 api sendMessage --data-urlencode "chat_id=$CHAT" \
   --data-urlencode "text=Уведомления о сбоях магазина подключены. Сюда будут приходить сообщения, если что-то сломается." |

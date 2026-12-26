@@ -382,6 +382,7 @@ services:
   # точка входа FLUENT_BIT_CONF (fluent-bit.conf или fluent-bit-elk.conf).
   fluent-bit:
     image: fluent/fluent-bit:3.2.10-debug
+    labels: {forsunki.config-hash: "${FLUENT_BIT_CONFIG_HASH:-}"}   # см. deploy.sh
     profiles: [logs, logging]
     restart: unless-stopped
     user: "0:0"
@@ -449,6 +450,7 @@ services:
   # Профиль monitoring (make up-full). Prometheus сам ходит за метриками (pull), поэтому сервисам не нужно знать о нём.
   prometheus:
     image: prom/prometheus:v2.55.1
+    labels: {forsunki.config-hash: "${PROMETHEUS_CONFIG_HASH:-}"}   # см. deploy.sh
     profiles: [monitoring]
     restart: unless-stopped
     init: true
@@ -477,6 +479,7 @@ services:
   # он ещё и в backend, откуда доступен интернет.
   alertmanager:
     image: prom/alertmanager:v0.35.1
+    labels: {forsunki.config-hash: "${ALERTMANAGER_CONFIG_HASH:-}"}   # см. deploy.sh
     profiles: [monitoring]
     restart: unless-stopped
     init: true
@@ -507,6 +510,7 @@ services:
   # Пароль администратора берётся из файла секрета (поддержка суффикса __FILE).
   grafana:
     image: grafana/grafana:11.6.16
+    labels: {forsunki.config-hash: "${GRAFANA_CONFIG_HASH:-}"}   # см. deploy.sh
     profiles: [monitoring]
     restart: unless-stopped
     init: true

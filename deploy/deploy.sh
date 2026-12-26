@@ -61,6 +61,16 @@ BACKUP="${BACKUP:-$([ "$S3" = external ] && echo 1 || echo 0)}"
 if [ "$BACKUP" != "0" ]; then PROFILES+=(--profile backup); fi
 if [ -n "${MAILSINK:-}" ] && [ "$MAILSINK" != "0" ]; then PROFILES+=(--profile mailsink); fi
 
+# Настройки монтируются файлами, и compose не замечает, что их содержимое изменилось: контейнер работал бы со старыми до
+# следующего перезапуска. Хэш файлов попадает в метку контейнера, поэтому изменённые настройки пересоздают его.
+config_hash() { find "$@" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12; }
+export PROMETHEUS_CONFIG_HASH ALERTMANAGER_CONFIG_HASH NGINX_CONFIG_HASH FLUENT_BIT_CONFIG_HASH GRAFANA_CONFIG_HASH
+PROMETHEUS_CONFIG_HASH="$(config_hash prometheus)"
+ALERTMANAGER_CONFIG_HASH="$(config_hash alertmanager)"
+NGINX_CONFIG_HASH="$(config_hash nginx)"
+FLUENT_BIT_CONFIG_HASH="$(config_hash fluent-bit)"
+GRAFANA_CONFIG_HASH="$(config_hash grafana)"
+
 COMPOSE=(docker compose -f compose.yml -f compose.prod.yml "${PROFILES[@]}")
 read -r -a EXTRA <<<"${COMPOSE_EXTRA_ARGS:-}"
 TIMEOUT="${DEPLOY_TIMEOUT_SECONDS:-240}"
