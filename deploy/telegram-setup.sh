@@ -39,4 +39,6 @@ printf '%s' "$TOKEN" >"$DIR/telegram_bot_token"
 printf '%s' "$CHAT" >"$DIR/telegram_chat_id"
 chmod 644 "$DIR/telegram_bot_token" "$DIR/telegram_chat_id"
 echo "Готово: пробное сообщение отправлено, секреты сохранены в $DIR."
-echo "Осталось перезапустить доставку: docker compose -f compose.yml -f compose.prod.yml --profile monitoring restart alertmanager"
+# Файлы читаются при запуске контейнера. Если он ещё не выкачен, подхватит их при первой выкатке.
+docker ps -q --filter label=com.docker.compose.project=forsunki --filter label=com.docker.compose.service=alertmanager |
+  xargs -r docker restart >/dev/null
