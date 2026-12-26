@@ -7,8 +7,11 @@ SECRETS := postgres_password redis_password rabbitmq_password jwt_secret s3_acce
 # Во внешнем S3 это отдельные сервисные аккаунты, файлы подменяются настоящими ключами (см. deploy/env.prod.example).
 S3_COPIES := logs_s3_access_key:s3_access_key logs_s3_secret_key:s3_secret_key backup_s3_access_key:s3_access_key backup_s3_secret_key:s3_secret_key
 
+# Необязательные секреты: создаются пустыми, пустой файл значит «выключено».
+EMPTY_SECRETS := telegram_bot_token telegram_chat_id
+
 .DEFAULT_GOAL := help
-.PHONY: help env secrets up up-full down logs migrate test e2e check-compose lint fmt create-admin create-master seed e2e-prepare bench chaos load tls prod-secrets prod-build prod-up prod-up-full prod-local prod-down prod-seed prod-e2e backup backup-verify
+.PHONY: help env secrets up up-full down logs migrate test e2e check-compose check-alerts lint fmt create-admin create-master seed e2e-prepare bench chaos load tls prod-secrets prod-build prod-up prod-up-full prod-local prod-down prod-seed prod-e2e backup backup-verify
 
 help: ## Список команд
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -28,6 +31,7 @@ secrets: ## Сгенерировать dev-секреты в deploy/secrets/dev 
 	done
 	@for pair in $(S3_COPIES); do 	  n=$${pair%%:*}; src=$${pair##*:}; f=deploy/secrets/dev/$$n; 	  if [ ! -f $$f ]; then cp deploy/secrets/dev/$$src $$f; chmod 644 $$f; echo "создан $$f (копия $$src)"; fi; 	done
 	@test -f deploy/secrets/dev/smtp_password || { : > deploy/secrets/dev/smtp_password; chmod 644 deploy/secrets/dev/smtp_password; echo "создан пустой deploy/secrets/dev/smtp_password (без входа в SMTP; настоящий пароль впишите сами)"; }
+	@for n in $(EMPTY_SECRETS); do f=deploy/secrets/dev/$$n; [ -f $$f ] || { : > $$f; chmod 644 $$f; }; done
 	# 644, а не 600: процессы в контейнерах (postgres, rabbitmq) работают не от владельца файла.
 	# В prod права настраиваются на сервере, файлы лежат вне репозитория.
 
@@ -63,6 +67,15 @@ e2e: e2e-prepare ## Сквозные сценарии на запущенном 
 
 check-compose: ## Проверить, что у всех сервисов настроена ротация Docker-логов
 	python3 scripts/check_compose.py
+
+# Образы те же, что в compose.yml: проверяется именно то, что будет запущено.
+PROM_IMAGE = $(shell sed -n 's/^ *image: \(prom\/prometheus:.*\)/\1/p' deploy/compose.yml)
+ALERTMANAGER_IMAGE = $(shell sed -n 's/^ *image: \(prom\/alertmanager:.*\)/\1/p' deploy/compose.yml)
+check-alerts: ## Проверить правила алертов (с тестами) и настройку Alertmanager
+	docker run --rm -v "$(CURDIR)/deploy/prometheus:/p:ro" -w /p --entrypoint promtool $(PROM_IMAGE) test rules alerts.test.yml
+	docker run --rm -v "$(CURDIR)/deploy/prometheus:/etc/prometheus:ro" --entrypoint promtool $(PROM_IMAGE) check config /etc/prometheus/prometheus.yml
+	docker run --rm -v "$(CURDIR)/deploy/alertmanager:/etc/alertmanager:ro" -v "$(CURDIR)/deploy/alertmanager/telegram.tmpl:/tmp/telegram.tmpl:ro" \
+	  --entrypoint amtool $(ALERTMANAGER_IMAGE) check-config /etc/alertmanager/alertmanager.yml /etc/alertmanager/disabled.yml
 
 lint: ## ruff + mypy
 	@for s in $(SERVICES); do \
@@ -118,6 +131,7 @@ prod-secrets: ## Секреты prod (deploy/secrets/prod) и пароль Kiban
 	done
 	@for pair in $(S3_COPIES); do 	  n=$${pair%%:*}; src=$${pair##*:}; f=deploy/secrets/prod/$$n; 	  if [ ! -f $$f ]; then cp deploy/secrets/prod/$$src $$f; chmod 644 $$f; echo "создан $$f (копия $$src)"; fi; 	done
 	@test -f deploy/secrets/prod/smtp_password || { : > deploy/secrets/prod/smtp_password; chmod 644 deploy/secrets/prod/smtp_password; echo "создан пустой deploy/secrets/prod/smtp_password: впишите пароль SMTP-аккаунта"; }
+	@for n in $(EMPTY_SECRETS); do f=deploy/secrets/prod/$$n; [ -f $$f ] || { : > $$f; chmod 644 $$f; }; done
 	@if [ ! -f deploy/secrets/prod/kibana_htpasswd ]; then \
 	  pw=$$(openssl rand -base64 18 | tr -d '/+=\n'); \
 	  echo "kibana:$$(openssl passwd -apr1 $$pw)" > deploy/secrets/prod/kibana_htpasswd; chmod 644 deploy/secrets/prod/kibana_htpasswd; \

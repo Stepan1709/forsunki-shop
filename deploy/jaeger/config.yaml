@@ -1,0 +1,38 @@
+# Jaeger v2 построен на OpenTelemetry Collector и настраивается этим файлом (переменных окружения v1 больше нет).
+# Приём трасс по OTLP/HTTP, хранение в памяти: после перезапуска трассы пропадают (dev). Основа: встроенный
+# all-in-one.yaml, оставлено только то, чем пользуется проект.
+service:
+  extensions: [jaeger_storage, jaeger_query]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [jaeger_storage_exporter]
+  telemetry:
+    metrics:
+      level: none
+    logs:
+      level: warn
+
+extensions:
+  jaeger_query:
+    storage:
+      traces: memory
+  jaeger_storage:
+    backends:
+      memory:
+        memory:
+          max_traces: 20000
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+
+exporters:
+  jaeger_storage_exporter:
+    trace_storage: memory

@@ -152,6 +152,7 @@ jobs:
         run: |
           make env
           python3 scripts/check_compose.py
+          make check-alerts
       - name: actionlint (синтаксис workflows)
         uses: docker://rhysd/actionlint:1.7.4
         with:

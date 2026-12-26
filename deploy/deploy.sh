@@ -34,6 +34,15 @@ fi
 # Каталог проверки домена Let's Encrypt монтируется в nginx: он должен существовать до запуска.
 mkdir -p certbot-www
 
+# Секреты уведомлений в Telegram необязательны, но compose требует, чтобы файлы были. Пустой файл: уведомления выключены.
+SECRETS_PATH="${SECRETS_DIR:-./secrets}"
+for name in telegram_bot_token telegram_chat_id; do
+  if [ ! -e "$SECRETS_PATH/$name" ]; then
+    (umask 022 && : >"$SECRETS_PATH/$name")
+    echo "создан пустой $SECRETS_PATH/$name (уведомления выключены, включить: bash telegram-setup.sh)"
+  fi
+done
+
 STACK="${STACK:-standard}"
 S3="${S3:-external}"
 PROFILES=(--profile monitoring)

@@ -1,0 +1,6 @@
+# Telegram не настроен: алерты принимаются и видны в интерфейсе, но никуда не отправляются.
+route:
+  receiver: nobody
+
+receivers:
+  - name: nobody

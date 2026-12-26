@@ -1,0 +1,59 @@
+# Проверка правил: promtool test rules (make check-alerts, в CI задача config).
+rule_files: [alerts.yml]
+evaluation_interval: 10s
+
+tests:
+  - name: оба экземпляра api не отвечают, одно сообщение вместо трёх
+    interval: 10s
+    input_series:
+      - {series: 'up{job="api", instance="10.0.0.1:8000"}', values: "1x12 0x30"}
+      - {series: 'up{job="api", instance="10.0.0.2:8000"}', values: "1x12 0x30"}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: ApiDown}
+      - eval_time: 6m
+        alertname: ApiDown
+        exp_alerts: &api_down
+          - exp_labels: {job: api, severity: critical}
+            exp_annotations:
+              summary: "Магазин не работает: не отвечает ни один экземпляр api"
+              action: "Проверьте контейнеры api и их логи"
+      - {eval_time: 6m, alertname: ServiceDown}
+      - {eval_time: 6m, alertname: ApiInstanceDown}
+
+  - name: адреса api пропали из опроса совсем
+    interval: 10s
+    input_series:
+      - {series: 'up{job="api", instance="10.0.0.1:8000"}', values: "1x12 _x60"}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: ApiDown, exp_alerts: *api_down}
+
+  - name: лежит один экземпляр api из двух
+    interval: 10s
+    input_series:
+      - {series: 'up{job="api", instance="10.0.0.1:8000"}', values: "1x60"}
+      - {series: 'up{job="api", instance="10.0.0.2:8000"}', values: "1x12 0x48"}
+    alert_rule_test:
+      - {eval_time: 8m, alertname: ApiDown}
+      - {eval_time: 4m, alertname: ApiInstanceDown}
+      - eval_time: 8m
+        alertname: ApiInstanceDown
+        exp_alerts:
+          - exp_labels: {job: api, severity: warning}
+            exp_annotations:
+              summary: "Не отвечает часть экземпляров api: 1, магазин работает"
+              action: "Проверьте контейнеры api и их логи"
+
+  - name: RabbitMQ не отвечает, одна строка, хотя опрашивается дважды
+    interval: 10s
+    input_series:
+      - {series: 'up{job="rabbitmq", instance="rabbitmq:15692"}', values: "1x6 0x30"}
+      - {series: 'up{job="rabbitmq-overview", instance="rabbitmq:15692"}', values: "1x6 0x30"}
+    alert_rule_test:
+      - {eval_time: 1m30s, alertname: ServiceDown}
+      - eval_time: 4m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {job: rabbitmq, severity: critical}
+            exp_annotations:
+              summary: "Сервис rabbitmq не отвечает"
+              action: "Проверьте контейнер и его логи"

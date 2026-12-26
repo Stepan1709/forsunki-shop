@@ -1,0 +1,25 @@
+# Доставка алертов Prometheus в Telegram. Токен бота и номер чата лежат в файлах секретов (deploy/telegram-setup.sh).
+# Если их нет, start.sh запускает Alertmanager с disabled.yml: алерты видны в Prometheus, но никуда не отправляются.
+route:
+  receiver: telegram
+  # Одно сообщение на вид сбоя: если упали три сервиса, придёт один список, а не три сообщения.
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  # Сбой не исправлен: напоминание. О серьёзном чаще.
+  repeat_interval: 24h
+  routes:
+    - matchers: [severity="critical"]
+      repeat_interval: 4h
+
+receivers:
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /run/secrets/telegram_bot_token
+        chat_id_file: /run/secrets/telegram_chat_id
+        parse_mode: HTML
+        send_resolved: true
+        message: '{{ template "forsunki.telegram" . }}'
+
+templates:
+  - /tmp/telegram.tmpl
