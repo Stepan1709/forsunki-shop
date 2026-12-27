@@ -80,9 +80,9 @@ def request_filter(query: Query) -> ColumnElement[bool]:
     return RepairRequest.name.icontains(query.value, autoescape=True)
 
 
-def after_cursor(
-    stmt: Select[Any], created_col: Any, id_col: Any, cursor: tuple[datetime, uuid.UUID] | None
-) -> Select[Any]:
+def after_cursor[*Ts](
+    stmt: Select[*Ts], created_col: Any, id_col: Any, cursor: tuple[datetime, uuid.UUID] | None
+) -> Select[*Ts]:
     """Keyset-пагинация в порядке `created_at DESC, id`: дальше идут строки, которые позже по этому порядку."""
     if cursor is None:
         return stmt
@@ -165,11 +165,11 @@ class RepairClientsRepository:
         return list((await self._session.execute(stmt)).scalars())
 
     # ------------------------------------------------------------------------------------ заявки
-    def _requests_stmt(self) -> Select[Any]:
+    def _requests_stmt(self) -> Select[RepairRequest, uuid.UUID | None, uuid.UUID | None]:
         stmt = select(RepairRequest, RepairJob.id, RepairJob.client_id).outerjoin(
             RepairJob, RepairJob.repair_request_id == RepairRequest.id
         )
-        return cast("Select[Any]", stmt)
+        return cast("Select[RepairRequest, uuid.UUID | None, uuid.UUID | None]", stmt)
 
     async def list_requests(
         self,

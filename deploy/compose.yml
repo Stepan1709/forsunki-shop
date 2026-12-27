@@ -90,7 +90,7 @@ volumes:
 
 services:
   postgres:
-    image: postgres:16.15-alpine
+    image: postgres:16.16-alpine
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
@@ -139,7 +139,7 @@ services:
     logging: *default-logging
 
   rabbitmq:
-    image: rabbitmq:4.4.1-management-alpine
+    image: rabbitmq:4.4.2-management-alpine
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
@@ -277,7 +277,7 @@ services:
   # ------------------------------------------------------------------------------------------ логирование
   # Профиль logging (make up-full). Путь записи: контейнер -> json-file (с ротацией) -> Fluent Bit -> Elasticsearch и S3.
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.27
     profiles: [logging]
     restart: unless-stopped
     init: true
@@ -303,7 +303,7 @@ services:
     logging: *default-logging
 
   kibana:
-    image: docker.elastic.co/kibana/kibana:8.19.26
+    image: docker.elastic.co/kibana/kibana:8.19.27
     profiles: [logging]
     restart: unless-stopped
     init: true
@@ -330,7 +330,7 @@ services:
 
   # Одноразовая настройка: политика ILM, шаблон индекса, data view и дашборд Kibana.
   logging_setup:
-    image: curlimages/curl:8.23.0
+    image: curlimages/curl:8.24.0
     profiles: [logging]
     restart: "no"
     entrypoint: ["sh", "/config/kibana/setup.sh"]

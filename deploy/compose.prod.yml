@@ -90,7 +90,7 @@ services:
   # адрес и ключи доступа (см. env.prod.example).
   s3:
     profiles: [localstorage]
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     restart: unless-stopped
     init: true
     entrypoint:
@@ -123,7 +123,7 @@ services:
   # На сервере вместо него задаётся настоящий SMTP (SMTP_HOST, SMTP_PORT у api и воркера).
   mailpit:
     profiles: [mailsink]
-    image: axllent/mailpit:v1.34.1
+    image: axllent/mailpit:v1.35.1
     restart: unless-stopped
     networks: [backend]
     ports: ["127.0.0.1:${MAILPIT_PORT:-8026}:8025"]
