@@ -165,11 +165,11 @@ class RepairClientsRepository:
         return list((await self._session.execute(stmt)).scalars())
 
     # ------------------------------------------------------------------------------------ заявки
-    def _requests_stmt(self) -> Select[Any]:
+    def _requests_stmt(self) -> Select[tuple[RepairRequest, uuid.UUID | None, uuid.UUID | None]]:
         stmt = select(RepairRequest, RepairJob.id, RepairJob.client_id).outerjoin(
             RepairJob, RepairJob.repair_request_id == RepairRequest.id
         )
-        return cast("Select[Any]", stmt)
+        return cast("Select[tuple[RepairRequest, uuid.UUID | None, uuid.UUID | None]]", stmt)
 
     async def list_requests(
         self,

@@ -14,6 +14,8 @@ import structlog
 from fastapi import FastAPI
 from sqladmin import Admin, ModelView
 from sqladmin.authentication import AuthenticationBackend
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from app.core.cache import Cache
@@ -96,11 +98,18 @@ class _CatalogView(ModelView):
         await Cache(resources.redis).bump_version()
 
     async def after_model_change(
-        self, data: dict[str, Any], model: Any, is_created: bool, request: Request
+        self,
+        data: dict[str, Any],
+        model: Any,
+        is_created: bool,
+        request: Request,
+        session: Session | AsyncSession | None = None,
     ) -> None:
         await self._invalidate(request)
 
-    async def after_model_delete(self, model: Any, request: Request) -> None:
+    async def after_model_delete(
+        self, model: Any, request: Request, session: Session | AsyncSession | None = None
+    ) -> None:
         await self._invalidate(request)
 
 
@@ -157,7 +166,12 @@ class InjectorAdmin(_CatalogView, model=Injector):
     ]
 
     async def on_model_change(
-        self, data: dict[str, Any], model: Any, is_created: bool, request: Request
+        self,
+        data: dict[str, Any],
+        model: Any,
+        is_created: bool,
+        request: Request,
+        session: Session | AsyncSession | None = None,
     ) -> None:
         # Нормализованный артикул вычисляем из того, что ввёл администратор: поиск не должен
         # зависеть от того, поставил ли он пробелы.
