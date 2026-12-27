@@ -607,7 +607,7 @@ Locust (`make load`, сценарии в `loadtest/locustfile.py`, запуск�
 
 ```bash
 make lint   # ruff + mypy
-make e2e    # сквозной сценарий на запущенном стеке: заказ, оплата в заглушке, повтор webhook'а, отказ платежа
+make e2e    # сквозные тесты (pytest, каталог e2e/) на запущенном стеке: заказ, оплата, повтор webhook'а, отказ, путь через сайт
 make test   # unit и интеграционные тесты на настоящих Postgres, Redis, RabbitMQ и S3 (Testcontainers)
 make fmt    # ruff format
 make migrate # применить миграции Alembic
@@ -617,6 +617,10 @@ make chaos  # хаос-сценарии: убить воркер, останов
 make check-alerts # правила алертов с тестами и настройка Alertmanager
 make load   # нагрузочные замеры Locust (~8 минут; временно повышает лимит регистрации и возвращает стек в исходный вид)
 ```
+
+**Зависимости.** Сервисы и сквозные тесты это один uv workspace: описания в `services/*/pyproject.toml` и `e2e/pyproject.toml`, версии в общем `uv.lock`, окружение одно, `.venv` в корне. Добавить библиотеку сервису:
+`uv add --package forsunki-web <имя>`; установить всё сразу: `uv sync --all-packages`. В образ попадают зависимости только своего сервиса. Один сквозной тест: `cd e2e && uv run pytest test_site.py -k logout`;
+проверки метрик и трассы пропускаются, если не запущены профили `monitoring` и `tracing` (`make up-full`).
 
 Установите хуки: `pre-commit install` (ruff, проверка секретов gitleaks). Пароли и ключи живут в файлах, а не в переменных
 окружения: `make secrets` создаёт их в `deploy/secrets/dev` (в репозиторий не попадают).
@@ -629,8 +633,10 @@ services/
   web/              сайт (маршруты, шаблоны, статика, клиент API), тесты
   payment_stub/     заглушка платёжного провайдера
 deploy/             Compose-файлы, конфигурация nginx, Fluent Bit, Elasticsearch, Kibana, Prometheus, Grafana, скрипты выкатки и TLS
-scripts/            сквозные и хаос-сценарии, замеры, проверка compose, картинки превью
+e2e/                сквозные тесты на запущенном стеке (pytest)
+scripts/            хаос-сценарии, замеры, проверка compose, картинки превью
 loadtest/           сценарии Locust
 .github/            workflows CI и релиза, настройки Dependabot
+pyproject.toml      uv workspace; версии всех библиотек в uv.lock
 Makefile            все команды (make help)
 ```

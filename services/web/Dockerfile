@@ -27,9 +27,12 @@ FROM python:${PYTHON_VERSION}-slim-bookworm AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.5.14 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /srv/app
-COPY services/web/pyproject.toml services/web/uv.lock ./
+# Сначала только манифесты: слой с зависимостями переиспользуется, пока они не менялись. Из общего uv.lock ставятся
+# только зависимости этого сервиса.
+COPY pyproject.toml uv.lock ./
+COPY services/web/pyproject.toml services/web/
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-install-project
+    uv sync --frozen --no-dev --no-install-workspace --package forsunki-web
 
 # --- Финальный образ ---
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime

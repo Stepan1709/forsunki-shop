@@ -61,6 +61,9 @@ jobs:
             api: ['services/api/**']
             web: ['services/web/**']
             stub: ['services/payment_stub/**']
+            # Общие зависимости: от них зависят все сервисы.
+            deps: ['uv.lock', 'pyproject.toml', '.python-version']
+            e2e: ['e2e/**']
             infra: ['deploy/**', 'Makefile', 'scripts/**']
             workflows: ['.github/**']
             ci: ['.github/workflows/ci.yml']
@@ -72,16 +75,19 @@ jobs:
           API: ${{ steps.filter.outputs.api }}
           WEB: ${{ steps.filter.outputs.web }}
           STUB: ${{ steps.filter.outputs.stub }}
+          DEPS: ${{ steps.filter.outputs.deps }}
+          E2E_TESTS: ${{ steps.filter.outputs.e2e }}
           INFRA: ${{ steps.filter.outputs.infra }}
           WORKFLOWS: ${{ steps.filter.outputs.workflows }}
           CI_CHANGED: ${{ steps.filter.outputs.ci }}
         run: |
           # Ручной запуск и правка самого workflow проверяют всё.
-          if [ "$EVENT" = workflow_dispatch ] || [ "$CI_CHANGED" = true ]; then API=true; WEB=true; STUB=true; INFRA=true; fi
+          if [ "$EVENT" = workflow_dispatch ] || [ "$CI_CHANGED" = true ]; then DEPS=true; INFRA=true; fi
+          if [ "$DEPS" = true ]; then API=true; WEB=true; STUB=true; E2E_TESTS=true; fi
           # Сквозные сценарии: после слияния в main, вручную или по метке e2e; и только если что-то менялось.
           e2e=false
           if [ "$EVENT" != pull_request ] || [ "$HAS_E2E_LABEL" = true ]; then
-            if [ "$API" = true ] || [ "$WEB" = true ] || [ "$STUB" = true ] || [ "$INFRA" = true ]; then e2e=true; fi
+            if [ "$API" = true ] || [ "$WEB" = true ] || [ "$STUB" = true ] || [ "$E2E_TESTS" = true ] || [ "$INFRA" = true ]; then e2e=true; fi
           fi
           lint=''; test=''; build=''
           add() { # add <переменная> <json-элемент>: дописывает элемент в список через запятую
@@ -93,14 +99,15 @@ jobs:
           # Порог ниже текущего покрытия на несколько пунктов: он ловит провал, а не мешает работать.
           # Текущее (строки+ветки): api 94%, web 86%, payment_stub 91%.
           if [ "$API" = true ]; then
-            add lint '"api"'; add test '{"service":"api","threshold":90}'
+            add lint '"services/api"'; add test '{"service":"api","threshold":90}'
           fi
           if [ "$WEB" = true ]; then
-            add lint '"web"'; add test '{"service":"web","threshold":82}'
+            add lint '"services/web"'; add test '{"service":"web","threshold":82}'
           fi
           if [ "$STUB" = true ]; then
-            add lint '"payment_stub"'; add test '{"service":"payment_stub","threshold":85}'
+            add lint '"services/payment_stub"'; add test '{"service":"payment_stub","threshold":85}'
           fi
+          if [ "$E2E_TESTS" = true ]; then add lint '"e2e"'; fi
           # Для сквозных сценариев нужны образы всех сервисов; иначе собираем только изменённые.
           if [ "$e2e" = true ] || [ "$API" = true ]; then add build "$img_api"; fi
           if [ "$e2e" = true ] || [ "$WEB" = true ]; then add build "$img_web"; fi
@@ -116,7 +123,7 @@ jobs:
           cat "$GITHUB_OUTPUT"
 
   lint:
-    name: lint (${{ matrix.service }})
+    name: lint (${{ matrix.project }})
     runs-on: ubuntu-24.04
     needs: [changes]
     if: needs.changes.outputs.lint_matrix != '[]'
@@ -124,21 +131,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: ${{ fromJSON(needs.changes.outputs.lint_matrix) }}
+        project: ${{ fromJSON(needs.changes.outputs.lint_matrix) }}
     defaults:
       run:
-        working-directory: services/${{ matrix.service }}
+        working-directory: ${{ matrix.project }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
-          cache-dependency-glob: services/${{ matrix.service }}/uv.lock
+          cache-dependency-glob: uv.lock
+          cache-suffix: ${{ matrix.project }}   # у каждого проекта свой набор пакетов
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy app tests
+      - run: uv run mypy
 
   config:
     name: проверка конфигурации (compose, workflows)
@@ -177,7 +185,8 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
-          cache-dependency-glob: services/${{ matrix.service }}/uv.lock
+          cache-dependency-glob: uv.lock
+          cache-suffix: ${{ matrix.service }}   # у каждого проекта свой набор пакетов
       - run: uv sync --frozen
       # Интеграционные тесты поднимают настоящие Postgres, Redis, RabbitMQ и S3 через Testcontainers (docker есть на раннере).
       - run: uv run pytest --cov-fail-under=${{ matrix.threshold }}

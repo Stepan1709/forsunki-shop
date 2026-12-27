@@ -22,7 +22,7 @@ ignore = [
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 
 [lint.per-file-ignores]
-"**/tests/**" = ["S101", "S105", "S106"]  # assert и тестовые «пароли» допустимы
+"{**/tests/**,e2e/**}" = ["S101", "S105", "S106"]  # assert и тестовые «пароли» допустимы
 # Обработчики Starlette принимают Exception; assert сужает тип до ожидаемого.
 "**/app/core/errors.py" = ["S101"]
 # SQLAdmin настраивается атрибутами класса со списками (так задумано его API).

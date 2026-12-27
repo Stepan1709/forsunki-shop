@@ -44,5 +44,6 @@ branch = true
 source = ["app"]
 
 [tool.mypy]
+files = ["app", "tests"]
 strict = true
 python_version = "3.12"
