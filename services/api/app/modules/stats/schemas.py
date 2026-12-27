@@ -11,8 +11,12 @@ class PeriodPoint(BaseModel):
 
     start: date
     page_views: int
+    product_views: int
     registrations: int
-    orders: int  # оплаченные заказы
+    repair_requests: int
+    part_requests: int
+    orders_created: int  # все оформленные, по дате оформления
+    orders: int  # оплаченные заказы, по дате оплаты
     revenue_kopecks: int  # сумма оплаченных заказов
 
 
@@ -20,6 +24,9 @@ class Totals(BaseModel):
     page_views: int
     product_views: int
     registrations: int
+    repair_requests: int
+    part_requests: int
+    orders_created: int
     orders: int
     revenue_kopecks: int
 

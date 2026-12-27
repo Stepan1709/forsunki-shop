@@ -1015,7 +1015,11 @@ class FakeApi:
                 {
                     "start": cursor.isoformat(),
                     "page_views": 120 if cursor == start else 0,
+                    "product_views": 45 if cursor == start else 0,
                     "registrations": 3 if cursor == start else 0,
+                    "repair_requests": 7 if cursor == start else 0,
+                    "part_requests": 6 if cursor == start else 0,
+                    "orders_created": 5 if cursor == start else 0,
                     "orders": 2 if cursor == start else 0,
                     "revenue_kopecks": 1_500_000 if cursor == start else 0,
                 }
@@ -1030,6 +1034,9 @@ class FakeApi:
                 "page_views": 120,
                 "product_views": 45,
                 "registrations": 3,
+                "repair_requests": 7,
+                "part_requests": 6,
+                "orders_created": 5,
                 "orders": 2,
                 "revenue_kopecks": 1_500_000,
             },

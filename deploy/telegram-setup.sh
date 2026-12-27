@@ -41,5 +41,8 @@ printf '%s' "$CHAT" >"$DIR/telegram_chat_id"
 chmod 644 "$DIR/telegram_bot_token" "$DIR/telegram_chat_id"
 echo "Готово: пробное сообщение отправлено, секреты сохранены в $DIR."
 # Файлы читаются при запуске контейнера. Если он ещё не выкачен, подхватит их при первой выкатке.
-docker ps -q --filter label=com.docker.compose.project=forsunki --filter label=com.docker.compose.service=alertmanager |
-  xargs -r docker restart >/dev/null
+# alertmanager шлёт сбои, worker отчёты со статистикой.
+for service in alertmanager worker; do
+  docker ps -q --filter label=com.docker.compose.project=forsunki --filter "label=com.docker.compose.service=$service" |
+    xargs -r docker restart >/dev/null
+done

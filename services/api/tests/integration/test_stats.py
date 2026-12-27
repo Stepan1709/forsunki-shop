@@ -12,6 +12,7 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.modules.orders.models import Order, OrderItem
 from app.modules.orders.state import OrderStatus
+from app.modules.repair.models import RepairRequest, RequestKind
 from app.modules.stats.models import ProductViewsDaily, SiteStatsDaily
 from app.modules.stats.service import MSK, bucket_start, next_bucket, validate_range
 from app.worker.retention import RetentionCleaner
@@ -63,6 +64,24 @@ async def add_order(
             )
         ]
         session.add(order)
+        await session.commit()
+
+
+async def add_requests(app: FastAPI, kind: RequestKind, moments: list[datetime]) -> None:
+    async with app.state.resources.session_factory() as session:
+        session.add_all(
+            RepairRequest(
+                idempotency_key=uuid.uuid4().hex,
+                request_hash="",
+                kind=kind,
+                name="Иван",
+                vehicle="BMW X5",
+                description="Не заводится",
+                quantity=1,
+                created_at=moment,
+            )
+            for moment in moments
+        )
         await session.commit()
 
 
@@ -167,6 +186,16 @@ async def test_report_combines_views_registrations_orders_and_tops(
     await add_order(app, buyer_id, first, paid_at=None, status=OrderStatus.PENDING_PAYMENT)
     await add_order(app, buyer_id, first, paid_at=msk(date(2026, 4, 1)), quantity=5)
 
+    async with app.state.resources.engine.begin() as conn:
+        # Оформлены третьего; один заказ апрельский, в период он не входит.
+        await conn.execute(text("UPDATE orders SET created_at = :ts"), {"ts": msk(d2)})
+        await conn.execute(
+            text("UPDATE orders SET created_at = :ts WHERE paid_at = :ts"),
+            {"ts": msk(date(2026, 4, 1))},
+        )
+    await add_requests(app, RequestKind.REPAIR, [msk(d2, 0), msk(d2, 23), msk(d3)])
+    await add_requests(app, RequestKind.PART, [msk(d3), msk(date(2026, 4, 1))])
+
     body = await report(client, admin_headers, **{"from": "2026-03-01", "to": "2026-03-05"})
 
     assert (
@@ -175,6 +204,9 @@ async def test_report_combines_views_registrations_orders_and_tops(
             "page_views": 150,
             "product_views": 22,
             "registrations": 3,  # администратор и покупатель датированы вторым числом, ещё один четвёртым
+            "repair_requests": 3,
+            "part_requests": 1,
+            "orders_created": 3,  # с неоплаченным
             "orders": 2,
             "revenue_kopecks": 1_300_000,
         }
@@ -182,6 +214,10 @@ async def test_report_combines_views_registrations_orders_and_tops(
     by_day = {p["start"]: p for p in body["points"]}  # type: ignore[attr-defined]
     assert by_day["2026-03-02"]["page_views"] == 100
     assert by_day["2026-03-03"]["registrations"] == 2
+    assert by_day["2026-03-03"]["repair_requests"] == 2
+    assert by_day["2026-03-04"]["part_requests"] == 1
+    assert by_day["2026-03-03"]["orders_created"] == 3
+    assert sum(p["product_views"] for p in by_day.values()) == 22
     assert by_day["2026-03-04"]["registrations"] == 1
     assert by_day["2026-03-03"]["orders"] == 1
     assert by_day["2026-03-03"]["revenue_kopecks"] == 1_000_000

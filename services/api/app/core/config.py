@@ -126,6 +126,11 @@ class Settings(BaseSettings):
     stats_redis_db: int = 1
     stats_flush_interval_seconds: float = 3600.0
 
+    # Отчёты со статистикой в Telegram. Токен и чат те же, что у уведомлений о сбоях; пустые файлы: отчёты выключены.
+    telegram_bot_token: SecretStr = SecretStr("")
+    telegram_chat_id: str = ""
+    telegram_api_url: str = "https://api.telegram.org"
+
     # Письма. В dev SMTP-сервер это Mailpit (принимает письма и показывает их в веб-интерфейсе, наружу не шлёт).
     smtp_host: str = "mailpit"
     smtp_port: int = 1025
@@ -184,6 +189,12 @@ class Settings(BaseSettings):
                 "SMTP_USERNAME задан, но SMTP_SECURITY=none: включите starttls или tls"
             )
         return self
+
+    @property
+    def telegram_token_value(self) -> str | None:
+        """Токен бота или None, если Telegram не настроен (нет токена или чата)."""
+        token = self.telegram_bot_token.get_secret_value().strip()
+        return token if token and self.telegram_chat_id.strip() else None
 
     @property
     def smtp_password_value(self) -> str | None:

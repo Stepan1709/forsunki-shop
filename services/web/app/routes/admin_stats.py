@@ -89,6 +89,18 @@ def build_charts(report: dict[str, Any]) -> dict[str, str]:
         "registrations": bar_chart(
             labels, [p["registrations"] for p in points], title="Новые регистрации", unit="чел."
         ),
+        "product_views": bar_chart(
+            labels, [p["product_views"] for p in points], title="Просмотры карточек", unit="просм."
+        ),
+        "repair_requests": bar_chart(
+            labels, [p["repair_requests"] for p in points], title="Заявки на ремонт", unit="шт."
+        ),
+        "part_requests": bar_chart(
+            labels, [p["part_requests"] for p in points], title="Заявки на товар", unit="шт."
+        ),
+        "orders_created": bar_chart(
+            labels, [p["orders_created"] for p in points], title="Созданные заказы", unit="шт."
+        ),
         "orders": bar_chart(
             labels, [p["orders"] for p in points], title="Оплаченные заказы", unit="шт."
         ),
