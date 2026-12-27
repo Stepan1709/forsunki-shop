@@ -277,3 +277,8 @@ async def test_repair_buttons_lead_to_the_form(client: httpx.AsyncClient) -> Non
     script = '<script src="/static/js/repair_scroll.js"></script>'
     assert page.index(script) < page.index('id="repair-box"')
     assert 'href="/repair"' in page  # меню
+
+
+def test_scrollbar_is_always_present() -> None:
+    """Без неё короткие страницы шире длинных, и при переходе между ними весь сайт сдвигается."""
+    assert "html { overflow-y: scroll; }" in INPUT_CSS
