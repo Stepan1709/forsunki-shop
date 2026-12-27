@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     # Контакты и тексты (позже заменяются реальными).
     # Публичный адрес сайта (https://домен): из него строятся абсолютные ссылки в превью (Open Graph). Задаётся SITE_URL.
     site_url: str = "http://localhost:8000"
+    # Пускать ли поисковики. По умолчанию нет: тестовый сервер не должен попасть в выдачу вместо настоящего сайта.
+    site_indexing: bool = False
+    # Коды подтверждения прав из Яндекс Вебмастера и Google Search Console (значение content из их мета-тегов).
+    yandex_verification: str = ""
+    google_verification: str = ""
     # Номер счётчика Яндекс Метрики. Пусто: ни счётчика, ни вопроса о согласии (dev, тесты).
     yandex_metrika_id: Annotated[
         Annotated[int, Field(gt=0)] | None, BeforeValidator(lambda v: v or None)

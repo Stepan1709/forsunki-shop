@@ -1,5 +1,7 @@
 import httpx
+import pytest
 from fastapi import FastAPI
+from sqlalchemy import text
 
 from app.core.cache import Cache
 from app.modules.catalog.models import Injector, InjectorCondition
@@ -247,3 +249,20 @@ async def test_catalog_works_when_redis_is_down(
     assert response.status_code == 200  # Redis не источник истины: отвечаем из БД
     assert response.headers["x-cache"] == "MISS"
     assert len(response.json()["items"]) == 4
+
+
+async def test_sitemap_lists_only_visible_products(
+    app: FastAPI, client: httpx.AsyncClient, catalog: dict[str, int]
+) -> None:
+    listed = {i["id"]: i["updated_at"] for i in (await client.get("/catalog/sitemap")).json()}
+    assert catalog["bosch_new"] in listed
+    async with app.state.resources.engine.connect() as conn:
+        active = await conn.scalars(text("SELECT id FROM injectors WHERE is_active"))
+        assert set(listed) == set(active)
+
+
+@pytest.mark.parametrize("injector_id", [0, 2**31, 99999999999999])
+async def test_impossible_product_id_is_rejected(
+    client: httpx.AsyncClient, injector_id: int
+) -> None:
+    assert (await client.get(f"/catalog/injectors/{injector_id}")).status_code == 422

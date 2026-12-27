@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ shop.shop_name }}: {{ shop.seo_title }}{% endblock %}</title>
   <meta name="description" content="{% block description %}{{ shop.seo_description }}{% endblock %}">
+  {% if seo.robots %}<meta name="robots" content="{{ seo.robots }}">{% endif %}
+  {% if seo.canonical %}<link rel="canonical" href="{{ seo.canonical }}">{% endif %}
+  {% if request.url.path == "/" and app_settings.yandex_verification %}<meta name="yandex-verification" content="{{ app_settings.yandex_verification }}">{% endif %}
+  {% if request.url.path == "/" and app_settings.google_verification %}<meta name="google-site-verification" content="{{ app_settings.google_verification }}">{% endif %}
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16x16.png">

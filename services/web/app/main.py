@@ -35,9 +35,11 @@ from app.routes import (
     orders,
     pages,
     part_request,
+    seo,
     shop,
     telegram,
 )
+from app.seo import CanonicalAddressMiddleware
 from app.sessions import SessionMiddleware, SessionStore
 from app.shop_profile import ShopProfileCache, ShopProfileMiddleware
 from app.stats import StatsMiddleware
@@ -90,11 +92,13 @@ def create_app(
     app.add_middleware(SessionMiddleware, store=store, settings=settings)
     app.add_middleware(MetricsMiddleware)
     app.add_middleware(CorrelationIdMiddleware)
+    app.add_middleware(CanonicalAddressMiddleware, settings=settings)
     app.add_middleware(ClientIpMiddleware, trusted_proxies=settings.trusted_proxies)
 
     app.mount("/static", StaticFiles(directory=STATIC, check_dir=False), name="static")
     app.include_router(pages.health_router)
     app.include_router(brand.router)
+    app.include_router(seo.router)
     # Метрики забирает Prometheus внутри сети; наружу (nginx) путь не публикуется.
     app.add_route("/metrics", metrics_endpoint, include_in_schema=False)
     # CSRF-защита на всех страницах с формами; безопасные методы (GET) она пропускает.

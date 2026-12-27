@@ -14,6 +14,7 @@ from fastapi.templating import Jinja2Templates
 from app.config import Settings
 from app.deps import CurrentUser, current_user
 from app.metrika import metrika_for
+from app.seo import seo_for
 from app.sessions import Session
 from app.shop_profile import shop_of
 
@@ -168,4 +169,7 @@ def render(
         **(context or {}),
     }
     full["og"] = open_graph(request, settings, full)
+    full["seo"] = seo_for(
+        request, settings, status=status_code, shop_classes=full.get("shop_classes")
+    )
     return templates.TemplateResponse(request, name, full, status_code=status_code)

@@ -3,7 +3,7 @@
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import Response
 
 from app.api_client import ApiError, ApiUnavailable
@@ -17,6 +17,7 @@ from app.templating import money, render
 router = APIRouter(prefix="/shop")
 
 PAGE_SIZE = 12
+MAX_ID = 2**31 - 1  # номер больше не поместится в колонку БД: такого товара точно нет
 MIN_QUERY = 3  # так же, как в api: триграммный поиск работает с 3 символов
 
 
@@ -158,6 +159,7 @@ async def shop_list(
     scope = {"class": product_class} if product_class else {}
     context.update(
         classes=classes,
+        shop_classes=slugs,  # для основного адреса страницы (seo.py)
         current_class=product_class,
         manufacturers=await api.get("/catalog/manufacturers", params=scope),
         types=await api.get("/catalog/types", params=scope),
@@ -194,7 +196,9 @@ def _card_preview(request: Request, card: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/{injector_id}")
-async def shop_card(request: Request, api: ApiDep, injector_id: int) -> Response:
+async def shop_card(
+    request: Request, api: ApiDep, injector_id: Annotated[int, Path(ge=1, le=MAX_ID)]
+) -> Response:
     card = await api.get(f"/catalog/injectors/{injector_id}")
     await record_product_view(
         request, injector_id

@@ -9,6 +9,7 @@ from urllib.parse import quote, urlsplit
 
 import structlog
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -92,6 +93,15 @@ async def _http_exception(request: Request, exc: Exception) -> Response:
     return _page(request, exc.status_code, "Ошибка", str(exc.detail))
 
 
+async def _invalid_request(request: Request, exc: Exception) -> Response:
+    # /shop/abc это не ошибка ввода, а несуществующая страница.
+    if isinstance(exc, RequestValidationError) and any(e["loc"][0] == "path" for e in exc.errors()):
+        return _page(
+            request, 404, "Страница не найдена", "Проверьте адрес или вернитесь на главную."
+        )
+    return _page(request, 422, "Не получилось", "Проверьте введённые данные и попробуйте снова.")
+
+
 async def _unhandled(request: Request, exc: Exception) -> Response:
     log.error("unhandled_exception", exc_info=exc)
     return _page(request, 500, "Внутренняя ошибка", "Мы уже знаем о проблеме. Попробуйте позже.")
@@ -104,6 +114,7 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApiUnavailable, _unavailable)
     app.add_exception_handler(ApiError, _api_error)
     app.add_exception_handler(StarletteHTTPException, _http_exception)
+    app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(Exception, _unhandled)
 
 

@@ -24,6 +24,7 @@ from app.modules.catalog.schemas import (
     InjectorListItem,
     InjectorPage,
     ManufacturerOut,
+    SitemapItem,
     VehicleCategoryOut,
 )
 
@@ -31,6 +32,7 @@ log = structlog.get_logger("catalog")
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
+SITEMAP_LIMIT = 45_000  # в одном файле карты сайта может быть не больше 50 000 адресов
 NEW_LIMIT = 8  # сколько новинок показывает блок на странице магазина
 
 
@@ -176,6 +178,18 @@ class CatalogService:
         )
         items = [InjectorListItem.model_validate(await self._with_image_url(i)) for i in data]
         return items, hit
+
+    async def sitemap(self) -> list[SitemapItem]:
+        version = await self._cache.version()
+
+        async def load() -> list[dict[str, Any]]:
+            rows = await self._repo.sitemap(SITEMAP_LIMIT)
+            return [{"id": id_, "updated_at": changed.isoformat()} for id_, changed in rows]
+
+        data, _ = await self._cache.get_or_load(
+            f"cat:v{version}:sitemap", self._settings.cache_card_ttl_seconds, load
+        )
+        return [SitemapItem.model_validate(i) for i in data]
 
     async def get_card(self, injector_id: int) -> tuple[InjectorCard, bool]:
         version = await self._cache.version()
