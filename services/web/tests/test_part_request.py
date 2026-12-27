@@ -105,7 +105,7 @@ async def test_form_from_banner_is_empty(client: httpx.AsyncClient) -> None:
     page = (await client.get("/request-part")).text
     assert 'name="injector_id" value=""' in page
     assert (
-        'id="part_article" name="part_article" class="input" maxlength="100" placeholder="0 445 110 183" value=""'
+        'id="part_article" name="part_article" class="input ym-disable-keys" maxlength="100" placeholder="0 445 110 183" value=""'
         in page
     )
     assert "Комментарий к заказу" in page

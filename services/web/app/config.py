@@ -1,9 +1,9 @@
 """Конфигурация сайта. Несекретное из переменных окружения, пароль Redis из файла секрета."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 
-from pydantic import SecretStr
+from pydantic import BeforeValidator, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     # Контакты и тексты (позже заменяются реальными).
     # Публичный адрес сайта (https://домен): из него строятся абсолютные ссылки в превью (Open Graph). Задаётся SITE_URL.
     site_url: str = "http://localhost:8000"
+    # Номер счётчика Яндекс Метрики. Пусто: ни счётчика, ни вопроса о согласии (dev, тесты).
+    yandex_metrika_id: Annotated[
+        Annotated[int, Field(gt=0)] | None, BeforeValidator(lambda v: v or None)
+    ] = None
     shop_name: str = "Forsunki"
     shop_phone: str = "+7 000 000-00-00"
     shop_email: str = "repair@forsunki.local"

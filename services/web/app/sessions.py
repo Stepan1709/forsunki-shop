@@ -83,6 +83,14 @@ class Session:
         messages.append({"text": message, "kind": kind})
         self.set("flash", messages)
 
+    def reach_goal(self, name: str) -> None:
+        """Цель Метрики, которую отметит следующая страница: после отправки формы идёт перенаправление."""
+        self.set("goals", [*self.data.get("goals", []), name])
+
+    def pop_goals(self) -> list[str]:
+        goals: list[str] = self.pop("goals", [])
+        return goals
+
     def pop_flash(self) -> list[dict[str, str]]:
         messages: list[dict[str, str]] = self.pop("flash", [])
         return messages

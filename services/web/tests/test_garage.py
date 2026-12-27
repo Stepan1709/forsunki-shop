@@ -348,8 +348,9 @@ async def test_picker_offers_text_when_model_has_no_engines_or_value_is_own(
 ) -> None:
     assert 'name="engine"' in await picker(buyer, make_pick="Komatsu", model_id="7")
     own_model = await picker(buyer, make_pick="BMW", model_id="own", model="Z4")
-    assert 'name="model" class="input" required maxlength="60" placeholder="C220" value="Z4"' in (
-        own_model
+    assert (
+        'name="model" class="input ym-disable-keys" required maxlength="60" placeholder="C220" value="Z4"'
+        in (own_model)
     )
     own_make = await picker(buyer, make_pick="own")
     assert 'name="make"' in own_make

@@ -9,6 +9,7 @@ from fastapi.responses import RedirectResponse, Response
 from app.api_client import ApiError, ApiUnavailable, AuthRequired
 from app.deps import ApiDep, MaybeUserDep, UserDep
 from app.errors import is_htmx
+from app.metrika import Goal
 from app.templating import render
 
 router = APIRouter()
@@ -99,6 +100,7 @@ async def cart_add(
         return RedirectResponse(f"/shop/{injector_id}", status_code=303)
     if is_htmx(request):
         return _changed(render(request, "partials/_added.html", {"quantity": wanted}))
+    request.state.session.reach_goal(Goal.CART_ADD)
     return RedirectResponse("/cart", status_code=303)
 
 
@@ -158,4 +160,5 @@ async def checkout(
             raise
         cart = await api.get("/cart", auth=True)
         return render(request, "cart.html", await _cart_context(api, cart, exc.detail), 409)
+    request.state.session.reach_goal(Goal.ORDER_CREATED)
     return RedirectResponse(f"/orders/{order['id']}", status_code=303)

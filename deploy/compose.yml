@@ -580,6 +580,8 @@ services:
       # Публичный адрес сайта: из него строятся абсолютные ссылки в превью (Open Graph), см. web/app/templating.py.
       SITE_URL: ${SITE_URL:-http://localhost:8000}
       API_URL: http://api:8000
+      # Номер счётчика Яндекс Метрики. Пусто: счётчика и вопроса о cookie на сайте нет.
+      YANDEX_METRIKA_ID: ${YANDEX_METRIKA_ID:-}
       REDIS_HOST: redis
       OTEL_ENDPOINT: ${OTEL_ENDPOINT:-}
     secrets: [redis_password]

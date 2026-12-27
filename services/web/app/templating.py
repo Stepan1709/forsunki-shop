@@ -1,5 +1,6 @@
 """Jinja2: окружение, фильтры и общий контекст страниц."""
 
+import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -12,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.config import Settings
 from app.deps import CurrentUser, current_user
+from app.metrika import metrika_for
 from app.sessions import Session
 from app.shop_profile import shop_of
 
@@ -96,9 +98,15 @@ def current_tab(path: str) -> str:
     return ""
 
 
+def tel(phone: str) -> str:
+    """Номер для ссылки tel: только цифры и плюс."""
+    return re.sub(r"[^\d+]", "", phone)
+
+
 templates.env.filters["money"] = money
 templates.env.filters["paragraphs"] = paragraphs
 templates.env.filters["dt"] = dt
+templates.env.filters["tel"] = tel
 templates.env.globals.update(
     status_labels=STATUS_LABELS,
     payment_method_labels=PAYMENT_METHOD_LABELS,
@@ -152,6 +160,8 @@ def render(
         "user": user,
         "csrf_token": session.csrf_token,
         "flash": session.pop_flash(),
+        "goals": session.pop_goals(),
+        "metrika": metrika_for(request, settings, is_staff=user is not None and user.is_staff),
         "shop": shop_of(request),  # название, контакты, реквизиты (правятся в админке)
         "app_settings": settings,  # настройки процесса (например, лимит изображений)
         "current_tab": current_tab(request.url.path),  # какой раздел шапки подсветить

@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse, Response
 from app.api_client import ApiError
 from app.deps import ApiDep, MaybeUserDep, SessionDep
 from app.legal import CONSENT_REQUIRED
+from app.metrika import Goal
 from app.templating import render
 
 router = APIRouter()
@@ -108,6 +109,7 @@ async def register(
         )
     session.rotate()
     session.flash("Добро пожаловать! Вы зарегистрированы.", "success")
+    session.reach_goal(Goal.REGISTERED)
     return RedirectResponse("/", status_code=303)
 
 

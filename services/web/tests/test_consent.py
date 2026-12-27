@@ -55,11 +55,16 @@ def part_data(token: str, **extra: str) -> dict[str, str]:
 
 
 # ------------------------------------------------------------------------------------ страницы
-@pytest.mark.parametrize("path", ["/privacy", "/consent"])
-async def test_legal_pages_are_public_and_dated(client: httpx.AsyncClient, path: str) -> None:
+@pytest.mark.parametrize(
+    ("path", "edition"),
+    [("/privacy", "27 декабря 2026 года"), ("/consent", "12 декабря 2026 года")],
+)
+async def test_legal_pages_are_public_and_dated(
+    client: httpx.AsyncClient, path: str, edition: str
+) -> None:
     response = await client.get(path)
     assert response.status_code == 200
-    assert "Редакция от 12 декабря 2026 года" in response.text
+    assert f"Редакция от {edition}" in response.text
     assert 'name="csrf_token"' not in response.text  # формы на этих страницах нет
 
 

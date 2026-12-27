@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Файлы cookie: {{ shop.shop_name }}{% endblock %}
+{% block description %}Какие cookie использует сайт, зачем они нужны и как изменить свой выбор.{% endblock %}
+{% block content %}
+<article class="mx-auto max-w-3xl space-y-6 leading-relaxed text-slate-200">
+  <header>
+    <h1 class="text-3xl font-medium tracking-tight">Файлы cookie</h1>
+    <p class="mt-2 text-sm text-slate-300">Редакция от {{ policy_date }}</p>
+  </header>
+  <section>
+    <h2 class="text-xl font-medium">Необходимые</h2>
+    <p class="mt-2">Без них сайт не работает, поэтому отключить их нельзя.</p>
+    <ul class="mt-2 list-disc space-y-1 pl-6">
+      <li><strong>{{ app_settings.session_cookie_name }}</strong>: идентификатор сессии. Нужен для входа, корзины и защиты форм. До семи дней.</li>
+      {% if metrika.available %}<li><strong>analytics</strong>: ваш ответ на вопрос об аналитике, чтобы не спрашивать каждый раз. Один год.</li>{% endif %}
+    </ul>
+  </section>
+  {% if metrika.available %}
+  <section>
+    <h2 class="text-xl font-medium">Аналитика</h2>
+    <p class="mt-2">С вашего согласия мы подключаем Яндекс Метрику (ООО «Яндекс»), чтобы понимать, какие страницы полезны и где посетителям неудобно. Она ставит свои cookie (их имена начинаются с <strong>_ym</strong>, хранятся до одного года) и получает адреса страниц, сведения о браузере и устройстве, IP-адрес, действия на странице: нажатия, прокрутку, движение курсора.</p>
+    <p class="mt-2">То, что вы вводите в формы, и содержимое профиля и заказов в записи не попадает. Исключение: строка поиска в магазине.</p>
+    <div class="card mt-4 space-y-3 p-4">
+      <p>Сейчас: <strong>{{ {"yes": "аналитика разрешена", "no": "только необходимые"}.get(metrika.choice, "вы ещё не выбрали, аналитика выключена") }}</strong>.</p>
+      {% with next = "/cookies" %}{% include "partials/_cookie_choice.html" %}{% endwith %}
+    </div>
+  </section>
+  {% else %}
+  <section><p>Рекламные cookie и сторонние сервисы аналитики на сайте не используются.</p></section>
+  {% endif %}
+  <p>Подробнее о данных: <a class="text-brand-300 underline" href="/privacy">Политика обработки персональных данных</a>.</p>
+</article>
+{% endblock %}
