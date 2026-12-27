@@ -30,6 +30,7 @@ from app.routes import (
     auth,
     brand,
     cart,
+    cookies,
     garage,
     orders,
     pages,
@@ -100,6 +101,7 @@ def create_app(
     protected = [Depends(csrf_protect)]
     for router in (
         pages.router,
+        cookies.router,
         part_request.router,
         about.router,
         auth.router,

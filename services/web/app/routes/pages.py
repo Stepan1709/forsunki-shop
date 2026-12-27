@@ -11,7 +11,7 @@ from redis.exceptions import RedisError
 from app.api_client import ApiError, ApiUnavailable
 from app.deps import ApiDep
 from app.errors import is_htmx
-from app.legal import CONSENT_REQUIRED, POLICY_DATE
+from app.legal import CONSENT_REQUIRED, POLICY_DATE, PRIVACY_DATE
 from app.templating import render
 
 router = APIRouter()
@@ -40,7 +40,7 @@ async def home(request: Request, api: ApiDep) -> Response:
 
 @router.get("/privacy")
 async def privacy_page(request: Request) -> Response:
-    return render(request, "privacy.html", {"policy_date": POLICY_DATE})
+    return render(request, "privacy.html", {"policy_date": PRIVACY_DATE})
 
 
 @router.get("/consent")

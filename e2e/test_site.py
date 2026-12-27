@@ -17,6 +17,13 @@ def test_https_protection(visitor: SiteVisitor) -> None:
     assert "Secure" in set_cookie
     assert "HttpOnly" in set_cookie
     assert "max-age" in visitor.client.get("/").headers["strict-transport-security"]
+    # Вход нельзя показать внутри чужой страницы, публичные страницы может открыть только Метрика.
+    login = visitor.client.get("/login").headers
+    assert login["x-frame-options"] == "DENY"
+    assert "frame-ancestors 'none'" in login["content-security-policy"]
+    home = visitor.client.get("/").headers
+    assert "x-frame-options" not in home
+    assert "frame-ancestors 'self' https://metrika.yandex.ru" in home["content-security-policy"]
     for path in ("/metrics", "/health/ready"):
         assert visitor.client.get(path).status_code == 404, f"{path} доступен снаружи"
 

@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="/static/css/app.css">
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
+  {% if metrika.counter_id %}<script src="/static/js/metrika.js" data-id="{{ metrika.counter_id }}" defer></script>{% endif %}
 </head>
 {# Токен CSRF уходит со всеми запросами htmx заголовком; обычные формы содержат его скрытым полем. #}
 <body class="min-h-screen bg-slate-900 font-sans text-slate-100 antialiased"
@@ -49,7 +50,7 @@
             Корзина
             <span hx-get="/cart/badge" hx-trigger="load, cart-changed from:body" hx-swap="innerHTML"></span>
           </a>
-          <a href="/profile" class="header-link" title="{{ user.email }}">Профиль</a>
+          <a href="/profile" class="header-link"{% if not metrika.counter_id %} title="{{ user.email }}"{% endif %}>Профиль</a>
           <form method="post" action="/logout">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="header-link" type="submit">Выйти</button>
@@ -90,7 +91,10 @@
     {% endfor %}
   </div>
 
-  <main>
+  {# Цели Метрики, достигнутые перед перенаправлением на эту страницу. #}
+  {% for goal in goals %}<span data-goal="{{ goal }}" hidden></span>{% endfor %}
+
+  <main{% if metrika.counter_id and metrika.private %} class="ym-hide-content"{% endif %}>
     {# Блоки на всю ширину страницы: «hero» над содержимым и «after_content» под ним (только главная). #}
     {% block hero %}{% endblock %}
     <div class="mx-auto max-w-[1280px] px-4 py-8 sm:py-12">
@@ -107,16 +111,25 @@
         <div class="mt-3">
           <div><a href="/privacy" class="block py-3 sm:py-0.5 hover:text-white hover:underline">Политика обработки персональных данных</a></div>
           <div><a href="/consent" class="block py-3 sm:py-0.5 hover:text-white hover:underline">Согласие на обработку персональных данных</a></div>
+          <div><a href="/cookies" class="block py-3 sm:py-0.5 hover:text-white hover:underline">Файлы cookie</a></div>
         </div>
       </div>
       <div>
-        {% if shop.shop_phone %}<div>{{ shop.shop_phone }}</div>{% endif %}
-        {% if shop.shop_email %}<div>{{ shop.shop_email }}</div>{% endif %}
+        {% include "partials/_contacts.html" %}
         {% if shop.shop_address %}<div>{{ shop.shop_address }}</div>{% endif %}
         {% if shop.shop_hours %}<div>{{ shop.shop_hours }}</div>{% endif %}
         {% if shop.owner_name or shop.owner_tax_id %}<div class="mt-2 text-slate-400">{{ shop.owner_name }}{% if shop.owner_name and shop.owner_tax_id %}, {% endif %}{{ shop.owner_tax_id }}</div>{% endif %}
       </div>
     </div>
   </footer>
+
+  {% if metrika.ask %}
+  <section class="sticky bottom-0 z-40 border-t-[3px] border-brand-500 bg-slate-950 px-4 py-4 text-sm" aria-label="Согласие на аналитику">
+    <div class="mx-auto flex max-w-[1280px] flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <p class="max-w-2xl text-slate-300">Можно включить Яндекс Метрику? Она помогает понять, что на сайте неудобно. Данные из форм в неё не попадают. <a href="/cookies" class="text-brand-300 underline">Подробнее</a></p>
+      {% with next = request.url.path ~ ("?" ~ request.url.query if request.url.query else "") %}{% include "partials/_cookie_choice.html" %}{% endwith %}
+    </div>
+  </section>
+  {% endif %}
 </body>
 </html>

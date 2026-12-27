@@ -1,0 +1,3 @@
+{# Телефон и почта магазина ссылками: на телефоне по нажатию начинается звонок. #}
+{% if shop.shop_phone %}<div><a href="tel:{{ shop.shop_phone | tel }}" class="tap hover:text-white hover:underline" data-goal-click="phone_click">{{ shop.shop_phone }}</a></div>{% endif %}
+{% if shop.shop_email %}<div><a href="mailto:{{ shop.shop_email }}" class="tap hover:text-white hover:underline" data-goal-click="email_click">{{ shop.shop_email }}</a></div>{% endif %}

@@ -25,7 +25,7 @@
               hx-post="/cart/items/{{ line.injector_id }}" hx-target="#cart" hx-trigger="change">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <label class="sr-only" for="q{{ line.injector_id }}">Количество</label>
-          <input id="q{{ line.injector_id }}" name="quantity" type="number" min="1" max="99" value="{{ line.quantity }}" class="input w-20">
+          <input id="q{{ line.injector_id }}" name="quantity" type="number" min="1" max="99" value="{{ line.quantity }}" class="input ym-disable-keys w-20">
           <noscript><button class="btn-secondary" type="submit">Обновить</button></noscript>
         </form>
         <div class="flex-1 text-right font-semibold sm:w-32 sm:flex-none">{{ line.line_total_kopecks | money }}</div>

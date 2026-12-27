@@ -237,7 +237,7 @@ def test_small_links_get_a_44px_touch_area() -> None:
     assert "-inset-y-3" in INPUT_CSS
     base = (WEB / "app" / "templates" / "base.html").read_text(encoding="utf-8")
     # Ссылки футера стоят друг под другом: у них настоящий отступ, иначе области нажатия перекрылись бы.
-    assert base.count('class="block py-3 sm:py-0.5 hover:text-white hover:underline"') == 2
+    assert base.count('class="block py-3 sm:py-0.5 hover:text-white hover:underline"') == 3
     assert "min-h-[44px]" in base  # логотип в шапке
 
 
