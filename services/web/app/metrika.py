@@ -63,11 +63,15 @@ def metrika_for(request: Request, settings: Settings, *, is_staff: bool) -> Metr
     enabled = settings.yandex_metrika_id is not None and not is_staff
     enabled = enabled and not path.startswith("/admin")
     choice = read_choice(request)
+    # Сайт открыт внутри страницы Метрики: владелец смотрит карту кликов. Другим сайтам это запрещает nginx
+    # (frame-ancestors). Cookie во фрейм браузер не передаёт, поэтому согласие там не узнать и не сохранить, а карту
+    # рисует сам счётчик. Просмотры при этом не отправляются (см. metrika.js).
+    framed = request.headers.get("sec-fetch-dest") == "iframe"
     return Metrika(
         available=settings.yandex_metrika_id is not None,
-        counter_id=settings.yandex_metrika_id if enabled and choice == "yes" else None,
+        counter_id=settings.yandex_metrika_id if enabled and (framed or choice == "yes") else None,
         # На самой странице о cookie кнопки уже есть в тексте.
-        ask=enabled and choice is None and path != "/cookies",
+        ask=enabled and not framed and choice is None and path != "/cookies",
         choice=choice,
         private=path.startswith(_PRIVATE_PATHS),
     )

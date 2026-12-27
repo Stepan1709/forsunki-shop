@@ -130,7 +130,7 @@ class SessionStore:
 
 
 # Пути без сессии: иконка и manifest запрашиваются браузерами и ботами сами, гостевая сессия в Redis им не нужна.
-_SESSIONLESS_PATHS = frozenset({"/favicon.ico", "/site.webmanifest"})
+_SESSIONLESS_PATHS = frozenset({"/favicon.ico", "/site.webmanifest", "/robots.txt", "/sitemap.xml"})
 
 
 class SessionMiddleware:

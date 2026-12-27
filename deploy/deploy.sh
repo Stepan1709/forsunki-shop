@@ -93,9 +93,12 @@ case "${1:-}" in
   up)
     tag="${2:?укажите тег: ./deploy.sh up v0.1.0}"
     old="$(current_tag)"
+    # Повторная выкатка того же тега (изменили .env): откатываться по-прежнему нужно на предыдущую версию, а не на себя.
+    if [ "$old" = "$tag" ]; then old="$(previous_tag)"; fi
     if apply "$tag"; then
       printf '%s\n%s\n' "$tag" "$old" >"$STATE"
       echo "==> готово: $tag (предыдущий: ${old:-нет})"
+      if [ "${SITE_INDEXING:-false}" != true ]; then echo "сайт закрыт от поисковиков (SITE_INDEXING в .env)"; fi
     else
       echo "!! выкатка $tag не удалась" >&2
       if [ -n "$old" ]; then

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -184,3 +185,8 @@ class AnalogLinkOut(BaseModel):
     manufacturer: ManufacturerOut
     is_analog: bool
     is_active: bool
+
+
+class SitemapItem(BaseModel):
+    id: int
+    updated_at: datetime

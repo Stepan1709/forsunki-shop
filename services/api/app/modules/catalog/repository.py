@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import case, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -145,6 +146,15 @@ class CatalogRepository:
             )
         stmt = stmt.order_by(Injector.new_at.desc(), Injector.id.desc()).limit(limit)
         return list((await self._session.execute(stmt)).scalars().unique())
+
+    async def sitemap(self, limit: int) -> list[tuple[int, datetime]]:
+        rows = await self._session.execute(
+            select(Injector.id, Injector.updated_at)
+            .where(Injector.is_active.is_(True))
+            .order_by(Injector.id)
+            .limit(limit)
+        )
+        return [(row[0], row[1]) for row in rows]
 
     async def analogs_of(self, injector_id: int, *, only_active: bool = True) -> list[Injector]:
         """Товары, связанные с этим как аналоги (в обе стороны): сначала оригиналы, затем аналоги."""

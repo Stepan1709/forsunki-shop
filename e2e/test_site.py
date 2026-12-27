@@ -34,6 +34,15 @@ def test_home_opens_for_guest() -> None:
     assert "Перейти в магазин" in home.text
 
 
+def test_search_engines_are_not_let_in_by_default() -> None:
+    with httpx.Client(base_url=WEB, timeout=15, verify=VERIFY_TLS) as client:
+        assert '<meta name="robots" content="noindex, nofollow">' in client.get("/").text
+        assert client.get("/robots.txt").text.startswith("User-agent: *")
+        # Адрес со слэшем ведёт на основной и не уводит с https.
+        redirect = client.get("/shop/")
+        assert (redirect.status_code, redirect.headers["location"]) == (301, "/shop")
+
+
 def test_purchase_ends_with_paid_order_in_profile(buyer: SiteVisitor) -> None:
     assert "hx-trigger" not in buyer.order_panel(), "после оплаты страница продолжает опрос"
     profile = buyer.client.get("/profile").text

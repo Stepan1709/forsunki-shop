@@ -44,6 +44,12 @@
     }
   };
 
+  // Внутри страницы Метрики (карта кликов) счётчик только рисует карту: просмотр владельца не должен попасть в отчёты.
+  if (window.self !== window.top) {
+    window.ym(id, "init", { defer: true });
+    return;
+  }
+
   window.ym(id, "init", {
     defer: true, clickmap: true, trackLinks: true, accurateTrackBounce: true, webvisor: true,
   });

@@ -94,6 +94,16 @@ async def test_refusal_is_remembered_and_can_be_changed(site: httpx.AsyncClient)
     assert all("Max-Age=0" in c for c in removed)
 
 
+async def test_click_map_inside_metrika(site: httpx.AsyncClient) -> None:
+    """Во фрейме cookie нет: вопрос не показываем (ответ не сохранить), а счётчик нужен, чтобы нарисовать карту."""
+    page = (await site.get("/", headers={"sec-fetch-dest": "iframe"})).text
+    assert SCRIPT in page
+    assert BANNER not in page
+    page = (await site.get("/", headers={"sec-fetch-dest": "document"})).text
+    assert "metrika.js" not in page
+    assert BANNER in page
+
+
 async def test_answer_to_old_question_is_asked_again(site: httpx.AsyncClient) -> None:
     site.cookies.set("analytics", "0:yes")
     page = (await site.get("/")).text

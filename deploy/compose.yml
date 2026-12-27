@@ -580,6 +580,10 @@ services:
       # Публичный адрес сайта: из него строятся абсолютные ссылки в превью (Open Graph), см. web/app/templating.py.
       SITE_URL: ${SITE_URL:-http://localhost:8000}
       API_URL: http://api:8000
+      # Пускать ли поисковики (true только на боевом домене) и коды подтверждения Вебмастера и Search Console.
+      SITE_INDEXING: ${SITE_INDEXING:-false}
+      YANDEX_VERIFICATION: ${YANDEX_VERIFICATION:-}
+      GOOGLE_VERIFICATION: ${GOOGLE_VERIFICATION:-}
       # Номер счётчика Яндекс Метрики. Пусто: счётчика и вопроса о cookie на сайте нет.
       YANDEX_METRIKA_ID: ${YANDEX_METRIKA_ID:-}
       REDIS_HOST: redis

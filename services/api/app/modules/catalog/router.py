@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Query, Response, UploadFile
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path, Query, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import Cache
@@ -18,6 +20,7 @@ from app.modules.catalog.schemas import (
     InjectorListItem,
     InjectorPage,
     ManufacturerOut,
+    SitemapItem,
     VehicleCategoryOut,
 )
 from app.modules.catalog.service import DEFAULT_LIMIT, MAX_LIMIT, CatalogService
@@ -146,9 +149,15 @@ async def new_injectors(
     return items
 
 
+@router.get("/sitemap", response_model=list[SitemapItem])
+async def sitemap(service: CatalogService = Depends(get_catalog_service)) -> list[SitemapItem]:
+    """Все товары, видимые покупателю, с датой изменения: для карты сайта."""
+    return await service.sitemap()
+
+
 @router.get("/injectors/{injector_id}", response_model=InjectorCard)
 async def get_injector(
-    injector_id: int,
+    injector_id: Annotated[int, Path(ge=1, le=2**31 - 1)],
     response: Response,
     service: CatalogService = Depends(get_catalog_service),
 ) -> InjectorCard:

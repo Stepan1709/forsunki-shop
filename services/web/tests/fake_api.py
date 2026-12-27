@@ -453,6 +453,12 @@ class FakeApi:
             )
         if (m, p) == ("GET", "/settings/public"):
             return httpx.Response(200, json=self.settings)
+        if (m, p) == ("GET", "/catalog/sitemap"):
+            active = [i for i in INJECTORS.values() if i["is_active"]]
+            changed = "2026-12-20T10:00:00+00:00"
+            return httpx.Response(
+                200, json=[{"id": i["id"], "updated_at": changed} for i in active]
+            )
         if (m, p) == ("GET", "/catalog/new"):
             return httpx.Response(200, json=self.new_items)
         if (m, p) == ("GET", "/content/about"):
