@@ -44,15 +44,18 @@
     }
   };
 
+  // Карты и Вебвизор включены явно: без этого кабинет Метрики считает их выключенными в коде.
+  const options = {
+    defer: true, clickmap: true, trackLinks: true, accurateTrackBounce: true, webvisor: true,
+  };
+
   // Внутри страницы Метрики (карта кликов) счётчик только рисует карту: просмотр владельца не должен попасть в отчёты.
   if (window.self !== window.top) {
-    window.ym(id, "init", { defer: true });
+    window.ym(id, "init", options);
     return;
   }
 
-  window.ym(id, "init", {
-    defer: true, clickmap: true, trackLinks: true, accurateTrackBounce: true, webvisor: true,
-  });
+  window.ym(id, "init", options);
 
   document.addEventListener("DOMContentLoaded", () => {
     hit(document.referrer ? cleanUrlOrOrigin(document.referrer) : "");

@@ -1,0 +1,8 @@
+{# Хлебные крошки: путь от главной. Последняя это сама страница, поэтому не ссылка. Та же цепочка уходит в разметку. #}
+<nav class="mb-4 text-sm text-slate-300" aria-label="Навигация">
+  <ol class="flex flex-wrap gap-x-2 gap-y-1">
+    {% for c in crumbs %}
+    <li class="flex gap-2">{% if loop.last %}<span aria-current="page">{{ c.title }}</span>{% else %}<a href="{{ c.href }}" class="hover:text-brand-200 hover:underline">{{ c.title }}</a><span aria-hidden="true">/</span>{% endif %}</li>
+    {% endfor %}
+  </ol>
+</nav>

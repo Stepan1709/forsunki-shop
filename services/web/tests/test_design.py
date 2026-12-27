@@ -174,7 +174,9 @@ async def test_current_tab_is_orange_and_marked_for_screen_readers(
     client: httpx.AsyncClient, path: str, tab: str
 ) -> None:
     page = (await client.get(path)).text
-    assert page.count('aria-current="page"') == 2  # в меню на компьютере и в мобильном меню
+    assert (
+        page.partition("<main")[0].count('aria-current="page"') == 2
+    )  # в меню на компьютере и в мобильном меню
     assert f'<a href="{tab}" class="text-brand-400" aria-current="page">' in page
     for other in ("/shop", "/repair", "/about"):
         if other != tab:
