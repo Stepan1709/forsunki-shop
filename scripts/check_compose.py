@@ -105,6 +105,7 @@ def check_variants() -> list[str]:
         for need in (
             "api",
             "worker",
+            "bot",
             "web",
             "nginx",
             "fluent-bit",

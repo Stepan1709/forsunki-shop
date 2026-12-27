@@ -1,12 +1,9 @@
-"""Отчёты в Telegram: периоды, текст, картинки и то, что токен бота не попадает в логи."""
+"""Отчёты в Telegram: периоды, текст и графики."""
 
-import logging
 from datetime import date, datetime
 
-import httpx
 import pytest
 
-from app.core.telegram import TelegramClient, TelegramError
 from app.modules.stats.charts import render_charts, short_rubles, x_labels
 from app.modules.stats.schemas import PeriodPoint, StatsReport, TopViewed, Totals
 from app.modules.stats.telegram_report import (
@@ -17,8 +14,6 @@ from app.modules.stats.telegram_report import (
     periods_ending,
     report_text,
 )
-
-TOKEN = "123456:SECRET-TOKEN"
 
 
 def make_report(day: date, *, value: int = 0, top: list[TopViewed] | None = None) -> StatsReport:
@@ -128,21 +123,3 @@ def test_axis_labels() -> None:
     assert x_labels(period_of(ReportKind.WEEK, day), points) == ["вс\n27.12"]
     assert x_labels(period_of(ReportKind.MONTH, day), points) == ["27"]
     assert x_labels(period_of(ReportKind.YEAR, day), points) == ["дек"]
-
-
-@pytest.mark.parametrize("failure", ["status", "network"])
-async def test_token_never_reaches_logs_or_errors(
-    failure: str, caplog: pytest.LogCaptureFixture
-) -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if failure == "network":
-            raise httpx.ConnectTimeout("timeout", request=request)
-        return httpx.Response(400, json={"ok": False, "description": "chat not found"})
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        client = TelegramClient(http, "https://api.telegram.org", TOKEN, "42")
-        with caplog.at_level(logging.INFO), pytest.raises(TelegramError) as error:
-            await client.send_message("привет")
-    assert TOKEN not in str(error.value)
-    assert error.value.__cause__ is None
-    assert TOKEN not in caplog.text

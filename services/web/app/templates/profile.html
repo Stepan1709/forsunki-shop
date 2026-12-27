@@ -7,6 +7,33 @@
   <div class="mt-1"><span class="text-slate-500 dark:text-slate-300">Роль:</span> {{ 'Администратор' if user.is_admin else ('Мастер' if user.is_staff else 'Покупатель') }}</div>
 </div>
 
+{% if telegram_bots %}
+<section id="telegram" class="mt-8 scroll-mt-24">
+  <h2 class="text-xl font-medium">Telegram</h2>
+  <div class="mt-3 space-y-2">
+    {% for b in telegram_bots %}
+      <div class="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2 font-medium">{{ b.title }}{% if b.connected %} <span class="badge bg-tone-5 text-slate-900">Подключён</span>{% endif %}</div>
+          <div class="mt-1 text-slate-300">{{ b.about }}{% if b.connected and b.bot == "stats" and not b.alerts_enabled %} Сообщения о сбоях вы выключили, включить: команда /logs_on в боте.{% endif %}</div>
+        </div>
+        {% if b.connected %}
+        <form method="post" action="/profile/telegram/{{ b.bot }}/disconnect">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn-danger px-4 py-2" type="submit">Отключить</button>
+        </form>
+        {% elif b.username %}
+        <form method="post" action="/profile/telegram/{{ b.bot }}/connect">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn-primary px-4 py-2" type="submit">Подключить</button>
+        </form>
+        {% else %}<span class="text-slate-300">Бот сейчас недоступен</span>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <section id="cars" class="mt-8">
   <h2 class="text-xl font-medium">Мои автомобили</h2>
   <p class="mt-1 text-sm text-slate-500 dark:text-slate-300">Необязательно. Выберите марку, модель и двигатель, и мы покажем подходящие форсунки, ТНВД и другие детали. VIN не нужен.</p>

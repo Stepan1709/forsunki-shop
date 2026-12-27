@@ -36,7 +36,7 @@ mkdir -p certbot-www
 
 # Секреты уведомлений в Telegram необязательны, но compose требует, чтобы файлы были. Пустой файл: уведомления выключены.
 SECRETS_PATH="${SECRETS_DIR:-./secrets}"
-for name in telegram_bot_token telegram_chat_id; do
+for name in telegram_bot_token telegram_chat_id telegram_orders_bot_token; do
   if [ ! -e "$SECRETS_PATH/$name" ]; then
     (umask 022 && : >"$SECRETS_PATH/$name")
     echo "создан пустой $SECRETS_PATH/$name (уведомления выключены, включить: bash telegram-setup.sh)"

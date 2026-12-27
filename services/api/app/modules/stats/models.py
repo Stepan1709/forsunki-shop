@@ -40,11 +40,13 @@ class ProductViewsDaily(Base):
 
 
 class ReportDelivery(Base):
-    """Отправленная часть отчёта в Telegram (см. `worker/reports.py`): по первичному ключу видно, что она уже ушла."""
+    """Часть отчёта, отправленная в чат Telegram (см. `worker/reports.py`): по ключу видно, что она уже ушла."""
 
     __tablename__ = "report_deliveries"
 
     kind: Mapped[str] = mapped_column(String(10), primary_key=True)  # day, week, month, year
     period_end: Mapped[date] = mapped_column(Date, primary_key=True)
     part: Mapped[str] = mapped_column(String(10), primary_key=True)  # text или charts
+    # 0: чат владельца из настроек сервера.
+    chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, server_default="0")
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

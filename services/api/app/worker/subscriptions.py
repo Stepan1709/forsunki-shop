@@ -1,5 +1,7 @@
 """Подписки воркера: какая очередь на какие события и каким обработчиком обслуживается."""
 
+from aiogram import Bot
+
 from app.core.config import Settings
 from app.core.mail import Mailer
 from app.core.messaging.consumer import Handler, Subscription
@@ -14,12 +16,20 @@ from app.worker.notification_handlers import (
     make_welcome_handler,
 )
 from app.worker.payment_handlers import make_create_payment_handler, make_expire_order_handler
+from app.worker.telegram_handlers import (
+    NOTIFY_KEY,
+    make_telegram_fanout_handler,
+    make_telegram_notify_handler,
+)
 
 EXPIRE_KEY = "order.expire"  # ключ, под которым сообщение возвращается из очереди с задержкой
 
 
 def build_subscriptions(
-    settings: Settings, gateway: PaymentGateway, mailer: Mailer
+    settings: Settings,
+    gateway: PaymentGateway,
+    mailer: Mailer,
+    orders_bot: Bot | None = None,
 ) -> list[Subscription]:
     delays = tuple(settings.consumer_retry_delays_seconds)
 
@@ -71,6 +81,17 @@ def build_subscriptions(
             "repair.requested",
             make_repair_mail_handler(settings, mailer, to_master=False),
         ),
+        notification(
+            "telegram.order_created",
+            "order.created",
+            make_telegram_fanout_handler("order", "order_id"),
+        ),
+        notification(
+            "telegram.repair_requested",
+            "repair.requested",
+            make_telegram_fanout_handler("request", "request_id"),
+        ),
+        notification(NOTIFY_KEY, NOTIFY_KEY, make_telegram_notify_handler(settings, orders_bot)),
         Subscription(
             spec=QueueSpec(
                 name="payments.order_created",

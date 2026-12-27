@@ -331,6 +331,8 @@ class FakeApi:
         ]
     )
     down: bool = False
+    telegram_broken: bool = False
+    orders_bot: str | None = "shop_orders_bot"
     overrides: dict[str, Callable[[Call], httpx.Response]] = field(default_factory=dict)
     _tokens: dict[str, str] = field(default_factory=dict)  # access -> email
     _counter: int = 0
@@ -550,6 +552,8 @@ class FakeApi:
             return httpx.Response(200, json=self.orders[found.group(1)])
         if p.startswith("/admin/repair-services"):
             return self._admin_services(call)
+        if p.startswith("/telegram/"):
+            return self._telegram(call, email)
         if p.startswith("/admin/vehicles"):
             return self._admin_vehicles(call, email)
         if p.startswith("/admin/settings"):
@@ -563,6 +567,38 @@ class FakeApi:
         ):
             return self._admin(call, email)
         return self._problem(404, "Не найдено")
+
+    def _telegram(self, call: Call, email: str) -> httpx.Response:
+        role = USERS[email][1]
+        if role == "customer" or ("/stats" in call.path and role != "admin"):
+            return self._problem(403, "Недостаточно прав")
+        if call.path == "/telegram/bots":
+            if self.telegram_broken:
+                return self._problem(500, "Ошибка")
+            stats = {
+                "bot": "stats",
+                "username": "shop_stats_bot",
+                "connected": True,
+                "alerts_enabled": False,
+            }
+            orders = {
+                "bot": "orders",
+                "username": self.orders_bot,
+                "connected": False,
+                "alerts_enabled": False,
+            }
+            return httpx.Response(200, json=[stats, orders] if role == "admin" else [orders])
+        if call.method == "DELETE":
+            return httpx.Response(204)
+        if self.orders_bot is None:
+            return self._problem(409, "Бот сейчас не работает, попробуйте позже")
+        link = {
+            "username": self.orders_bot,
+            "code": "one-time-code",
+            "url": f"https://t.me/{self.orders_bot}?start=one-time-code",
+            "expires_in_seconds": 600,
+        }
+        return httpx.Response(200, json=link)
 
     def _admin_vehicles(self, call: Call, email: str) -> httpx.Response:
         if USERS[email][1] != "admin":

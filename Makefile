@@ -8,7 +8,7 @@ SECRETS := postgres_password redis_password rabbitmq_password jwt_secret s3_acce
 S3_COPIES := logs_s3_access_key:s3_access_key logs_s3_secret_key:s3_secret_key backup_s3_access_key:s3_access_key backup_s3_secret_key:s3_secret_key
 
 # Необязательные секреты: создаются пустыми, пустой файл значит «выключено».
-EMPTY_SECRETS := telegram_bot_token telegram_chat_id
+EMPTY_SECRETS := telegram_bot_token telegram_chat_id telegram_orders_bot_token
 
 .DEFAULT_GOAL := help
 .PHONY: help env secrets up up-full down logs migrate test e2e check-compose check-alerts lint fmt create-admin create-master seed e2e-prepare bench chaos load tls prod-secrets prod-build prod-up prod-up-full prod-local prod-down prod-seed prod-e2e backup backup-verify

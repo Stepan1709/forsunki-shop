@@ -14,7 +14,7 @@ import httpx
 
 PROMETHEUS = "http://localhost:9090"
 JAEGER = "http://localhost:16686"
-EXPECTED_JOBS = {"api", "web", "worker", "rabbitmq"}
+EXPECTED_JOBS = {"api", "web", "worker", "bot", "rabbitmq"}
 EXPECTED_SERVICES = {"web", "api", "worker", "payment_stub"}
 
 
