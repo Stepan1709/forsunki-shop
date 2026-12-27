@@ -126,8 +126,10 @@ class Settings(BaseSettings):
     stats_redis_db: int = 1
     stats_flush_interval_seconds: float = 3600.0
 
-    # Отчёты со статистикой в Telegram. Токен и чат те же, что у уведомлений о сбоях; пустые файлы: отчёты выключены.
+    # Боты Telegram: статистика со сбоями и заказы с заявками. Пустой файл токена: бот выключен.
     telegram_bot_token: SecretStr = SecretStr("")
+    telegram_orders_bot_token: SecretStr = SecretStr("")
+    # Чат владельца: получает статистику и сбои, пока к боту не подключился ни один администратор.
     telegram_chat_id: str = ""
     telegram_api_url: str = "https://api.telegram.org"
 
@@ -190,11 +192,15 @@ class Settings(BaseSettings):
             )
         return self
 
+    def telegram_token(self, bot: str) -> str | None:
+        """Токен бота или None, если он не настроен."""
+        secret = self.telegram_bot_token if bot == "stats" else self.telegram_orders_bot_token
+        return secret.get_secret_value().strip() or None
+
     @property
-    def telegram_token_value(self) -> str | None:
-        """Токен бота или None, если Telegram не настроен (нет токена или чата)."""
-        token = self.telegram_bot_token.get_secret_value().strip()
-        return token if token and self.telegram_chat_id.strip() else None
+    def telegram_owner_chat(self) -> int | None:
+        chat = self.telegram_chat_id.strip()
+        return int(chat) if chat else None
 
     @property
     def smtp_password_value(self) -> str | None:

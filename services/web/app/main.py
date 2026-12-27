@@ -35,6 +35,7 @@ from app.routes import (
     pages,
     part_request,
     shop,
+    telegram,
 )
 from app.sessions import SessionMiddleware, SessionStore
 from app.shop_profile import ShopProfileCache, ShopProfileMiddleware
@@ -106,6 +107,7 @@ def create_app(
         cart.router,
         orders.router,
         garage.router,
+        telegram.router,
         admin.router,
         admin_about.router,
         admin_services.router,

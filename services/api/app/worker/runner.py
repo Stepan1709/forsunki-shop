@@ -28,9 +28,10 @@ from app.core.mail import SmtpMailer
 from app.core.messaging.consumer import Consumer, Subscription
 from app.core.messaging.publisher import Publisher
 from app.core.messaging.topology import DelayQueueSpec, declare_delay_queue, declare_exchanges
-from app.core.telegram import TelegramClient
 from app.core.tracing import setup_tracing, shutdown_tracing
 from app.modules.payments.factory import build_gateway
+from app.modules.telegram.client import create_bot
+from app.modules.telegram.models import TelegramBot
 from app.worker.relay import OutboxRelay
 from app.worker.reports import ReportSender
 from app.worker.retention import RetentionCleaner
@@ -94,6 +95,9 @@ class Worker:
 
             subscriptions = self._subscriptions
             if subscriptions is None:
+                orders_bot = create_bot(s, TelegramBot.ORDERS)
+                if orders_bot is not None:
+                    stack.push_async_callback(orders_bot.session.close)
                 subscriptions = build_subscriptions(
                     s,
                     build_gateway(s, http),
@@ -105,6 +109,7 @@ class Worker:
                         username=s.smtp_username,
                         password=s.smtp_password_value,
                     ),
+                    orders_bot,
                 )
             delay_queues = self._delay_queues
             if delay_queues is None:
@@ -155,11 +160,13 @@ class Worker:
                 self._tasks.append(
                     asyncio.create_task(flusher.run(self._stop_background), name="stats_flush")
                 )
-                if token := s.telegram_token_value:
+                stats_bot = create_bot(s, TelegramBot.STATS)
+                if stats_bot is not None:
+                    stack.push_async_callback(stats_bot.session.close)
                     reports = ReportSender(
                         session_factory,
-                        TelegramClient(http, s.telegram_api_url, token, s.telegram_chat_id.strip()),
-                        s.shop_base_url,
+                        stats_bot,
+                        s,
                         flush_views=flusher.run_once,
                     )
                     self._tasks.append(

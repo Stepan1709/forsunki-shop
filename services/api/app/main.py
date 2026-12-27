@@ -30,6 +30,7 @@ from app.modules.repair_services.router import router as repair_services_router
 from app.modules.site_settings.router import admin_router as settings_admin_router
 from app.modules.site_settings.router import router as settings_router
 from app.modules.stats.router import router as stats_router
+from app.modules.telegram.router import router as telegram_router
 from app.modules.users.router import auth_router, users_router
 from app.modules.vehicles.admin import router as vehicles_admin_router
 from app.modules.vehicles.router import router as vehicles_router
@@ -78,6 +79,7 @@ def create_app(
     app.include_router(garage_router)
     app.include_router(vehicles_router)
     app.include_router(vehicles_admin_router)
+    app.include_router(telegram_router)
     app.include_router(orders_admin_router)
     app.include_router(payments_router)
     app.include_router(repair_router)

@@ -12,7 +12,8 @@
 | `s3_access_key`, `s3_secret_key` | S3-хранилища RustFS (root-пользователь) и api (доступ к хранилищу картинок) |
 | `payment_api_key` | api и воркер (доступ к платёжному провайдеру), payment_stub (проверка ключа) |
 | `smtp_password` | воркер (вход на SMTP-сервер); пустой файл = без входа (Mailpit). Остальные настройки почты в `.env` |
-| `telegram_bot_token`, `telegram_chat_id` | Alertmanager (уведомления о сбоях) и воркер (отчёты со статистикой); пустые файлы = выключено. Заполняет `deploy/telegram-setup.sh` |
+| `telegram_bot_token`, `telegram_chat_id` | бот статистики и сбоев: контейнер `bot`, воркер, Alertmanager; `telegram_chat_id` это чат владельца. Пустые файлы = выключено. Заполняет `deploy/telegram-setup.sh` |
+| `telegram_orders_bot_token` | бот заказов и заявок: `bot` и воркер. Заполняет `deploy/telegram-setup.sh orders` |
 | `payment_webhook_secret` | подпись webhook: payment_stub подписывает, api проверяет |
 
 В контейнере файл доступен как `/run/secrets/<имя>`. В prod файлы лежат на сервере вне репозитория

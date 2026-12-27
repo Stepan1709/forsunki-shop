@@ -61,6 +61,14 @@ services:
       SERVICE_NAME: worker
       WORKER_METRICS_PORT: "9100"
 
+  bot:
+    <<: *hardened
+    image: ghcr.io/${GHCR_OWNER:-stepan1709}/forsunki-api:${TAG:?укажите TAG}
+    build: !reset null
+    environment:
+      <<: *prod-env
+      SERVICE_NAME: bot
+
   web:
     <<: *hardened
     image: ghcr.io/${GHCR_OWNER:-stepan1709}/forsunki-web:${TAG:?укажите TAG}

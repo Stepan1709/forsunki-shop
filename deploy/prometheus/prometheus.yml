@@ -6,7 +6,7 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 
-# Доставка алертов: Alertmanager группирует их и отправляет в Telegram (deploy/alertmanager).
+# Доставка алертов: Alertmanager группирует их и передаёт боту Telegram (deploy/alertmanager).
 alerting:
   alertmanagers:
     - static_configs: [{targets: ["alertmanager:9093"]}]
@@ -27,6 +27,9 @@ scrape_configs:
   # Воркер не веб-сервис: метрики отдаёт его собственный маленький HTTP-сервер (порт 9100).
   - job_name: worker
     static_configs: [{targets: ["worker:9100"]}]
+
+  - job_name: bot
+    static_configs: [{targets: ["bot:8000"]}]
 
   # RabbitMQ: плагин rabbitmq_prometheus. Подробные метрики по каждой очереди (длина, неподтверждённые) берутся
   # отдельным семейством; именно по ним видно очереди повторов и DLQ.

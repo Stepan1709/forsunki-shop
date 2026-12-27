@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse, Response
 from app.api_client import ApiError
 from app.deps import ApiDep, UserDep
 from app.routes.garage import SESSION_KEY, list_vehicles
+from app.routes.telegram import list_bots
 from app.templating import render
 
 router = APIRouter()
@@ -33,6 +34,7 @@ async def profile(request: Request, api: ApiDep, user: UserDep, cursor: str = ""
             "orders": page["items"],
             "next_cursor": page["next_cursor"],
             "vehicles": vehicles,
+            "telegram_bots": await list_bots(api) if user.is_staff else [],
             "selected_car_id": selected if any(v["id"] == selected for v in vehicles) else None,
         },
     )

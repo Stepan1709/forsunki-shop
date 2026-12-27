@@ -15,7 +15,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-import httpx
+from aiogram.exceptions import TelegramAPIError
 from redis.asyncio import Redis
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -26,12 +26,13 @@ from app.core.config import Settings
 from app.core.logging import configure_logging
 from app.core.outbox import OutboxEventSink
 from app.core.ratelimit import RateLimiter
-from app.core.telegram import TelegramClient, TelegramError
 from app.modules.catalog.models import Injector
 from app.modules.site_settings.models import SiteSetting
 from app.modules.site_settings.registry import SETTINGS
 from app.modules.stats.service import MSK
 from app.modules.stats.telegram_report import ReportKind, period_of
+from app.modules.telegram.client import create_bot
+from app.modules.telegram.models import TelegramBot
 from app.modules.users.models import UserRole
 from app.modules.users.service import AuthService
 from app.modules.vehicles.importer import ImportDataError, TableReport, apply, parse_archive
@@ -131,23 +132,18 @@ def _print_import(report: dict[str, TableReport], *, dry_run: bool) -> None:
 
 async def send_report(settings: Settings, kind: ReportKind) -> None:
     """Пробная отправка отчёта за текущий период. В журнал отправок не пишется: вечерний отчёт придёт как обычно."""
-    token = settings.telegram_token_value
-    if token is None:
-        sys.exit("Telegram не настроен: нет токена бота или чата (deploy/telegram-setup.sh)")
+    bot = create_bot(settings, TelegramBot.STATS)
+    if bot is None:
+        sys.exit("Telegram не настроен: нет токена бота (deploy/telegram-setup.sh)")
     engine = create_async_engine(settings.database_url)
     try:
-        async with httpx.AsyncClient() as http:
-            telegram = TelegramClient(
-                http, settings.telegram_api_url, token, settings.telegram_chat_id.strip()
-            )
-            sender = ReportSender(async_sessionmaker(engine), telegram, settings.shop_base_url)
-            period = period_of(kind, datetime.now(MSK).date())
-            await sender.send_text(period)
-            if kind is not ReportKind.DAY:
-                await sender.send_charts(period)
-    except TelegramError as exc:
+        sender = ReportSender(async_sessionmaker(engine), bot, settings)
+        if not await sender.send_now(period_of(kind, datetime.now(MSK).date())):
+            sys.exit("Некому отправлять: ни один администратор не подключил бота")
+    except TelegramAPIError as exc:
         sys.exit(f"Не отправлено: {exc}")
     finally:
+        await bot.session.close()
         await engine.dispose()
 
 
