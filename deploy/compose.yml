@@ -225,7 +225,7 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       MAIL_FROM: ${MAIL_FROM:-Forsunki <noreply@forsunki.local>}
       REPAIR_NOTIFY_EMAIL: ${REPAIR_NOTIFY_EMAIL:-repair@forsunki.local}
-    secrets: [postgres_password, redis_password, rabbitmq_password, jwt_secret, s3_access_key, s3_secret_key, payment_api_key, payment_webhook_secret, smtp_password]
+    secrets: [postgres_password, redis_password, rabbitmq_password, jwt_secret, s3_access_key, s3_secret_key, payment_api_key, payment_webhook_secret, smtp_password, telegram_bot_token, telegram_chat_id]
     depends_on:
       migrate: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
@@ -382,6 +382,7 @@ services:
   # точка входа FLUENT_BIT_CONF (fluent-bit.conf или fluent-bit-elk.conf).
   fluent-bit:
     image: fluent/fluent-bit:3.2.10-debug
+    labels: {forsunki.config-hash: "${FLUENT_BIT_CONFIG_HASH:-}"}   # см. deploy.sh
     profiles: [logs, logging]
     restart: unless-stopped
     user: "0:0"
@@ -449,6 +450,7 @@ services:
   # Профиль monitoring (make up-full). Prometheus сам ходит за метриками (pull), поэтому сервисам не нужно знать о нём.
   prometheus:
     image: prom/prometheus:v2.55.1
+    labels: {forsunki.config-hash: "${PROMETHEUS_CONFIG_HASH:-}"}   # см. deploy.sh
     profiles: [monitoring]
     restart: unless-stopped
     init: true
@@ -477,6 +479,7 @@ services:
   # он ещё и в backend, откуда доступен интернет.
   alertmanager:
     image: prom/alertmanager:v0.35.1
+    labels: {forsunki.config-hash: "${ALERTMANAGER_CONFIG_HASH:-}"}   # см. deploy.sh
     profiles: [monitoring]
     restart: unless-stopped
     init: true
@@ -507,6 +510,7 @@ services:
   # Пароль администратора берётся из файла секрета (поддержка суффикса __FILE).
   grafana:
     image: grafana/grafana:11.6.16
+    labels: {forsunki.config-hash: "${GRAFANA_CONFIG_HASH:-}"}   # см. deploy.sh
     profiles: [monitoring]
     restart: unless-stopped
     init: true

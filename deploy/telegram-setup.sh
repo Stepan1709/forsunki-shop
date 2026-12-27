@@ -28,7 +28,8 @@ CHAT="$(grep -oE '"chat":\{"id":-?[0-9]+' <<<"$UPDATES" | tail -1 | grep -oE -- 
 NAME="$(grep -oE "\"chat\":\{\"id\":$CHAT,[^}]*" <<<"$UPDATES" | tail -1 | grep -oE '"(first_name|title)":"[^"]*"' | head -1 | cut -d'"' -f4 || true)"
 printf 'Последним боту писал чат «%b» (id %s). ' "$NAME" "$CHAT"
 read -rp "Это вы? [y/N] " ANSWER
-[[ "$ANSWER" =~ ^[YyДд] ]] || { echo "Отменено. Напишите боту со своего аккаунта и запустите скрипт ещё раз." >&2; exit 1; }
+# Буква «у» в русской раскладке выглядит как «y», её тоже принимаем.
+[[ "$ANSWER" == *[YyУуДд]* ]] || { echo "Отменено. Напишите боту со своего аккаунта и запустите скрипт ещё раз." >&2; exit 1; }
 
 api sendMessage --data-urlencode "chat_id=$CHAT" \
   --data-urlencode "text=Уведомления о сбоях магазина подключены. Сюда будут приходить сообщения, если что-то сломается." |
@@ -40,5 +41,8 @@ printf '%s' "$CHAT" >"$DIR/telegram_chat_id"
 chmod 644 "$DIR/telegram_bot_token" "$DIR/telegram_chat_id"
 echo "Готово: пробное сообщение отправлено, секреты сохранены в $DIR."
 # Файлы читаются при запуске контейнера. Если он ещё не выкачен, подхватит их при первой выкатке.
-docker ps -q --filter label=com.docker.compose.project=forsunki --filter label=com.docker.compose.service=alertmanager |
-  xargs -r docker restart >/dev/null
+# alertmanager шлёт сбои, worker отчёты со статистикой.
+for service in alertmanager worker; do
+  docker ps -q --filter label=com.docker.compose.project=forsunki --filter "label=com.docker.compose.service=$service" |
+    xargs -r docker restart >/dev/null
+done

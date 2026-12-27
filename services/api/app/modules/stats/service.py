@@ -1,14 +1,16 @@
-"""Отчёт для страницы «Статистика»: просмотры из дневных итогов, регистрации и покупки из users и orders."""
+"""Отчёт для страницы «Статистика» и Telegram: просмотры из дневных итогов, остальное из users, orders и заявок."""
 
 from datetime import date, datetime, time, timedelta, timezone
 
-from sqlalchemy import Date, DateTime, cast, func, select
+from sqlalchemy import ColumnElement, Date, DateTime, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.errors import AppError
 from app.modules.catalog.models import Injector
 from app.modules.orders.models import Order, OrderItem
 from app.modules.orders.state import OrderStatus
+from app.modules.repair.models import RepairRequest, RequestKind
 from app.modules.stats.models import ProductViewsDaily, SiteStatsDaily
 from app.modules.stats.schemas import (
     Group,
@@ -75,7 +77,11 @@ class StatsService:
         upper = datetime.combine(end + timedelta(days=1), time.min)
 
         views = await self._page_views(start, end, group)
+        product_views = await self._product_views(start, end, group)
         registrations = await self._registrations(lower, upper, group)
+        repair = await self._requests(RequestKind.REPAIR, lower, upper, group)
+        parts = await self._requests(RequestKind.PART, lower, upper, group)
+        created = await self._orders_created(lower, upper, group)
         orders = await self._orders(lower, upper, group)
 
         points: list[PeriodPoint] = []
@@ -86,18 +92,24 @@ class StatsService:
                 PeriodPoint(
                     start=cursor,
                     page_views=views.get(cursor, 0),
+                    product_views=product_views.get(cursor, 0),
                     registrations=registrations.get(cursor, 0),
+                    repair_requests=repair.get(cursor, 0),
+                    part_requests=parts.get(cursor, 0),
+                    orders_created=created.get(cursor, 0),
                     orders=order_count,
                     revenue_kopecks=revenue,
                 )
             )
             cursor = next_bucket(cursor, group)
 
-        product_views = await self._product_views_total(start, end)
         totals = Totals(
             page_views=sum(p.page_views for p in points),
-            product_views=product_views,
+            product_views=sum(p.product_views for p in points),
             registrations=sum(p.registrations for p in points),
+            repair_requests=sum(p.repair_requests for p in points),
+            part_requests=sum(p.part_requests for p in points),
+            orders_created=sum(p.orders_created for p in points),
             orders=sum(p.orders for p in points),
             revenue_kopecks=sum(p.revenue_kopecks for p in points),
         )
@@ -125,10 +137,36 @@ class StatsService:
     async def _registrations(
         self, lower: datetime, upper: datetime, group: Group
     ) -> dict[date, int]:
-        local = func.timezone(MSK_NAME, User.created_at)
+        return await self._count(User.created_at, lower, upper, group)
+
+    async def _requests(
+        self, kind: RequestKind, lower: datetime, upper: datetime, group: Group
+    ) -> dict[date, int]:
+        return await self._count(
+            RepairRequest.created_at, lower, upper, group, RepairRequest.kind == kind
+        )
+
+    async def _orders_created(
+        self, lower: datetime, upper: datetime, group: Group
+    ) -> dict[date, int]:
+        """Все оформленные заказы, в том числе неоплаченные и отменённые, по дате оформления."""
+        return await self._count(Order.created_at, lower, upper, group)
+
+    async def _count(
+        self,
+        moment: InstrumentedAttribute[datetime],
+        lower: datetime,
+        upper: datetime,
+        group: Group,
+        *where: ColumnElement[bool],
+    ) -> dict[date, int]:
+        """Сколько строк появилось в каждом периоде по московскому времени."""
+        local = func.timezone(MSK_NAME, moment)
         bucket = cast(func.date_trunc(group, local), Date)
         rows = await self._session.execute(
-            select(bucket, func.count()).where(local >= lower, local < upper).group_by(bucket)
+            select(bucket, func.count())
+            .where(local >= lower, local < upper, *where)
+            .group_by(bucket)
         )
         return {row[0]: int(row[1]) for row in rows}
 
@@ -145,13 +183,14 @@ class StatsService:
         )
         return {row[0]: (int(row[1]), int(row[2])) for row in rows}
 
-    async def _product_views_total(self, start: date, end: date) -> int:
-        total = await self._session.scalar(
-            select(func.coalesce(func.sum(ProductViewsDaily.views), 0)).where(
-                ProductViewsDaily.day.between(start, end)
-            )
+    async def _product_views(self, start: date, end: date, group: Group) -> dict[date, int]:
+        bucket = cast(func.date_trunc(group, cast(ProductViewsDaily.day, DateTime)), Date)
+        rows = await self._session.execute(
+            select(bucket, func.sum(ProductViewsDaily.views))
+            .where(ProductViewsDaily.day.between(start, end))
+            .group_by(bucket)
         )
-        return int(total or 0)
+        return {row[0]: int(row[1]) for row in rows}
 
     async def _tracked_since(self) -> date | None:
         return await self._session.scalar(select(func.min(SiteStatsDaily.day)))

@@ -5,14 +5,17 @@ python -m app.cli create-user --email master@example.com --role master
 python -m app.cli seed --count 5000 [--reset]
 python -m app.cli set-setting online_payment_enabled on
 python -m app.cli import-vehicles --dry-run - < forsunki-data.zip
+python -m app.cli send-report week
 """
 
 import argparse
 import asyncio
 import getpass
 import sys
+from datetime import datetime
 from pathlib import Path
 
+import httpx
 from redis.asyncio import Redis
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -23,13 +26,17 @@ from app.core.config import Settings
 from app.core.logging import configure_logging
 from app.core.outbox import OutboxEventSink
 from app.core.ratelimit import RateLimiter
+from app.core.telegram import TelegramClient, TelegramError
 from app.modules.catalog.models import Injector
 from app.modules.site_settings.models import SiteSetting
 from app.modules.site_settings.registry import SETTINGS
+from app.modules.stats.service import MSK
+from app.modules.stats.telegram_report import ReportKind, period_of
 from app.modules.users.models import UserRole
 from app.modules.users.service import AuthService
 from app.modules.vehicles.importer import ImportDataError, TableReport, apply, parse_archive
 from app.seed import reset_catalog, seed_catalog
+from app.worker.reports import ReportSender
 
 
 async def create_admin(settings: Settings, email: str, password: str) -> None:
@@ -122,6 +129,28 @@ def _print_import(report: dict[str, TableReport], *, dry_run: bool) -> None:
     print("Пробный прогон: в базу ничего не записано" if dry_run else "Готово")
 
 
+async def send_report(settings: Settings, kind: ReportKind) -> None:
+    """Пробная отправка отчёта за текущий период. В журнал отправок не пишется: вечерний отчёт придёт как обычно."""
+    token = settings.telegram_token_value
+    if token is None:
+        sys.exit("Telegram не настроен: нет токена бота или чата (deploy/telegram-setup.sh)")
+    engine = create_async_engine(settings.database_url)
+    try:
+        async with httpx.AsyncClient() as http:
+            telegram = TelegramClient(
+                http, settings.telegram_api_url, token, settings.telegram_chat_id.strip()
+            )
+            sender = ReportSender(async_sessionmaker(engine), telegram, settings.shop_base_url)
+            period = period_of(kind, datetime.now(MSK).date())
+            await sender.send_text(period)
+            if kind is not ReportKind.DAY:
+                await sender.send_charts(period)
+    except TelegramError as exc:
+        sys.exit(f"Не отправлено: {exc}")
+    finally:
+        await engine.dispose()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -141,6 +170,10 @@ def main() -> None:
     vehicles = sub.add_parser("import-vehicles", help="загрузить базу знаний по технике")
     vehicles.add_argument("file", help="архив с таблицами; «-» читает его из стандартного ввода")
     vehicles.add_argument("--dry-run", action="store_true", help="проверить, ничего не записывая")
+    report_parser = sub.add_parser(
+        "send-report", help="прислать отчёт в Telegram сейчас (проверка)"
+    )
+    report_parser.add_argument("kind", choices=[k.value for k in ReportKind])
     args = parser.parse_args()
 
     if args.command == "create-admin":
@@ -162,6 +195,9 @@ def main() -> None:
     elif args.command == "set-setting":
         asyncio.run(set_setting(Settings(), args.key, args.value == "on"))  # type: ignore[call-arg]
         print(f"{args.key}: {args.value}")
+    elif args.command == "send-report":
+        asyncio.run(send_report(Settings(), ReportKind(args.kind)))  # type: ignore[call-arg]
+        print("Отчёт отправлен")
     elif args.command == "import-vehicles":
         # Стандартный ввод нужен серверу: файл остаётся на диске хоста, в контейнер его копировать не надо.
         content = sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes()

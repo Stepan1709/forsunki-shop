@@ -66,11 +66,14 @@ class StatsFlusher:
         self._redis = redis
         self._session_factory = session_factory
         self._settings = settings
+        # Перенос запускают и расписание, и отчёт. Два прохода разом прочитали бы одно число и прибавили его дважды.
+        self._lock = asyncio.Lock()
 
     async def run_once(self) -> dict[str, int]:
         """Переносит всё накопленное. Возвращает, сколько просмотров перенесено (страницы и карточки)."""
-        pages = await self._flush_pages()
-        products = await self._flush_products()
+        async with self._lock:
+            pages = await self._flush_pages()
+            products = await self._flush_products()
         return {"pages": pages, "products": products}
 
     async def _flush_pages(self) -> int:

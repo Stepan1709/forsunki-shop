@@ -5,9 +5,9 @@
 восстановить нельзя, поэтому отсчёт идёт с момента включения подсчёта.
 """
 
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Date, ForeignKey, Index
+from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -37,3 +37,14 @@ class ProductViewsDaily(Base):
 
     # Топ товаров за период группирует по товару; индекс также ускоряет каскадное удаление при удалении товара.
     __table_args__ = (Index("ix_product_views_daily_injector_id", "injector_id"),)
+
+
+class ReportDelivery(Base):
+    """Отправленная часть отчёта в Telegram (см. `worker/reports.py`): по первичному ключу видно, что она уже ушла."""
+
+    __tablename__ = "report_deliveries"
+
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)  # day, week, month, year
+    period_end: Mapped[date] = mapped_column(Date, primary_key=True)
+    part: Mapped[str] = mapped_column(String(10), primary_key=True)  # text или charts
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

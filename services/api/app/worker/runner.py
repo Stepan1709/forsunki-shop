@@ -28,9 +28,11 @@ from app.core.mail import SmtpMailer
 from app.core.messaging.consumer import Consumer, Subscription
 from app.core.messaging.publisher import Publisher
 from app.core.messaging.topology import DelayQueueSpec, declare_delay_queue, declare_exchanges
+from app.core.telegram import TelegramClient
 from app.core.tracing import setup_tracing, shutdown_tracing
 from app.modules.payments.factory import build_gateway
 from app.worker.relay import OutboxRelay
+from app.worker.reports import ReportSender
 from app.worker.retention import RetentionCleaner
 from app.worker.stats import StatsCollector
 from app.worker.stats_flush import StatsFlusher
@@ -153,6 +155,16 @@ class Worker:
                 self._tasks.append(
                     asyncio.create_task(flusher.run(self._stop_background), name="stats_flush")
                 )
+                if token := s.telegram_token_value:
+                    reports = ReportSender(
+                        session_factory,
+                        TelegramClient(http, s.telegram_api_url, token, s.telegram_chat_id.strip()),
+                        s.shop_base_url,
+                        flush_views=flusher.run_once,
+                    )
+                    self._tasks.append(
+                        asyncio.create_task(reports.run(self._stop_background), name="reports")
+                    )
             if s.worker_metrics_port is not None:
                 # Воркер не веб-сервис, поэтому метрики отдаёт отдельный маленький HTTP-сервер в своём потоке.
                 server, _thread = start_http_server(s.worker_metrics_port)

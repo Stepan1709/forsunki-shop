@@ -1,5 +1,6 @@
 """Счётчики просмотров, графики и страница «Статистика» в админке."""
 
+import re
 from datetime import date, timedelta
 
 import httpx
@@ -213,6 +214,13 @@ async def test_stats_page_shows_totals_charts_and_top_lists(
     sent = api.called("GET", "/admin/stats")[-1].params
     assert date.fromisoformat(sent["to"]) - date.fromisoformat(sent["from"]) == timedelta(days=6)
     assert sent["group"] == "day"
+    for label, value in (
+        ("Заявки на ремонт", 7),
+        ("Заявки на товар", 6),
+        ("Созданные заказы", 5),
+    ):
+        assert re.search(rf">{label}</div><div[^>]*>{value}</div>", page.text), label
+        assert f">{label}</h2>" in page.text  # и свой график
 
 
 async def test_stats_page_escapes_product_titles_from_api(admin: httpx.AsyncClient) -> None:

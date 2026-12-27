@@ -37,10 +37,13 @@
   <p class="mt-3 text-sm text-amber-700 dark:text-amber-400">Просмотры пока не записаны: счётчики заработали недавно, данные появятся в течение часа. Регистрации и покупки видны сразу.</p>
 {% endif %}
 
-<div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+<div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
   <div class="card p-4"><div class="text-xs text-slate-500 dark:text-slate-300">Просмотры страниц</div><div class="mt-1 text-2xl font-bold">{{ report.totals.page_views }}</div></div>
   <div class="card p-4"><div class="text-xs text-slate-500 dark:text-slate-300">Просмотры карточек</div><div class="mt-1 text-2xl font-bold">{{ report.totals.product_views }}</div></div>
   <div class="card p-4"><div class="text-xs text-slate-500 dark:text-slate-300">Регистрации</div><div class="mt-1 text-2xl font-bold">{{ report.totals.registrations }}</div></div>
+  <div class="card p-4"><div class="text-xs text-slate-500 dark:text-slate-300">Заявки на ремонт</div><div class="mt-1 text-2xl font-bold">{{ report.totals.repair_requests }}</div></div>
+  <div class="card p-4"><div class="text-xs text-slate-500 dark:text-slate-300">Заявки на товар</div><div class="mt-1 text-2xl font-bold">{{ report.totals.part_requests }}</div></div>
+  <div class="card p-4"><div class="text-xs text-slate-500 dark:text-slate-300">Созданные заказы</div><div class="mt-1 text-2xl font-bold">{{ report.totals.orders_created }}</div></div>
   <div class="card p-4"><div class="text-xs text-slate-500 dark:text-slate-300">Оплаченные заказы</div><div class="mt-1 text-2xl font-bold">{{ report.totals.orders }}</div></div>
   <div class="card p-4"><div class="text-xs text-slate-500 dark:text-slate-300">Выручка</div><div class="mt-1 text-2xl font-bold">{{ report.totals.revenue_kopecks | money }}</div></div>
 </div>
@@ -48,7 +51,11 @@
 {# Графики нарисованы на сервере (SVG): сами подписи экранируются в charts.py, поэтому вставка безопасна. #}
 <div class="mt-6 grid gap-4 lg:grid-cols-2">
   <section class="card p-4"><h2 class="mb-2 font-medium">Просмотры страниц</h2>{{ charts.page_views | safe }}</section>
+  <section class="card p-4"><h2 class="mb-2 font-medium">Просмотры карточек</h2>{{ charts.product_views | safe }}</section>
   <section class="card p-4"><h2 class="mb-2 font-medium">Новые регистрации</h2>{{ charts.registrations | safe }}</section>
+  <section class="card p-4"><h2 class="mb-2 font-medium">Заявки на ремонт</h2>{{ charts.repair_requests | safe }}</section>
+  <section class="card p-4"><h2 class="mb-2 font-medium">Заявки на товар</h2>{{ charts.part_requests | safe }}</section>
+  <section class="card p-4"><h2 class="mb-2 font-medium">Созданные заказы</h2>{{ charts.orders_created | safe }}</section>
   <section class="card p-4"><h2 class="mb-2 font-medium">Оплаченные заказы</h2>{{ charts.orders | safe }}</section>
   <section class="card p-4"><h2 class="mb-2 font-medium">Выручка</h2>{{ charts.revenue | safe }}</section>
 </div>
