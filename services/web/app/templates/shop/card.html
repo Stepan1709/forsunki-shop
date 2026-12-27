@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% block title %}{{ item.title }}: {{ shop.shop_name }}{% endblock %}
+{% block title %}{{ page_title }}: {{ shop.shop_name }}{% endblock %}
+{% block description %}{{ page_description }}{% endblock %}
 {% block content %}
 {# Связанные товары: оригиналы и аналоги (api отдаёт оригиналы первыми). Для аналога показываем кнопку «Посмотреть оригинал». #}
 {% set originals = item.analogs | rejectattr("is_analog") | list %}
 {% set copies = item.analogs | selectattr("is_analog") | list %}
-<nav class="mb-4 text-sm text-slate-500 dark:text-slate-300" aria-label="Навигация"><a href="/shop" class="hover:text-brand-700 dark:hover:text-brand-200">← Магазин</a></nav>
+{% include "partials/_crumbs.html" %}
 <div class="grid gap-8 md:grid-cols-2">
   {# Галерея: крупное главное изображение и ряд миниатюр. Без JavaScript миниатюры остаются обычными ссылками
      на файл, главное изображение показывается как есть; с Alpine клик по миниатюре меняет крупное изображение. #}

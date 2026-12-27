@@ -1,5 +1,6 @@
 """Магазин: список с фильтрами и поиском, карточка товара."""
 
+import re
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
@@ -9,10 +10,11 @@ from fastapi.responses import Response
 from app.api_client import ApiError, ApiUnavailable
 from app.deps import ApiDep
 from app.errors import is_htmx
+from app.markup import HOME, SHOP, Crumb, product
 from app.routes.garage import list_vehicles, selected_vehicle
 from app.shop_profile import shop_of
 from app.stats import record_product_view
-from app.templating import money, render
+from app.templating import CONDITION_LABELS, money, render
 
 router = APIRouter(prefix="/shop")
 
@@ -171,7 +173,56 @@ async def shop_list(
         current_url=request.url.path + ("?" + request.url.query if request.url.query else ""),
     )
     context["new_items"] = await _new_items(api, product_class) if clean else []
+    context.update(_list_texts(classes, product_class, context["manufacturers"]))
     return render(request, "shop/list.html", context)
+
+
+def _list_texts(
+    classes: list[dict[str, Any]], product_class: str, manufacturers: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Заголовки страницы класса товаров: у форсунок и ТНВД они разные, иначе поисковик видит повторы."""
+    name = next((c["name"] for c in classes if c["slug"] == product_class), "")
+    what = f"{name} для дизельных двигателей" if name else "Магазин"
+    brands = ", ".join(m["name"] for m in manufacturers[:4])
+    crumbs = [HOME, SHOP]
+    if product_class and product_class != classes[0]["slug"]:
+        crumbs.append(Crumb(name, f"/shop?{urlencode({'class': product_class})}"))
+    return {
+        "heading": what,
+        "page_title": f"{what}, купить новые и восстановленные",
+        "page_description": f"{what}{f': {brands}' if brands else ''}. Новые и восстановленные,"
+        " цены и наличие, подбор по артикулу и двигателю.",
+        "crumbs": crumbs,
+    }
+
+
+def _card_texts(card: dict[str, Any], classes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Заголовок и описание товара. Артикул нужен в заголовке всегда: чаще всего ищут именно по нему."""
+    title, number = card["title"], card["oem_number"]
+    if _digits(number) not in _digits(title):
+        title = f"{title} {number}"
+    stock = "в наличии" if card["stock"] > 0 else "под заказ"
+    facts = [
+        f"{card['manufacturer']['name']} {number}, {CONDITION_LABELS[card['condition']].lower()}",
+        f"Цена {money(card['price_kopecks'])}, {stock}",
+    ]
+    if card["engines"]:
+        facts.append("Подходит: " + ", ".join(e["name"] for e in card["engines"][:3]))
+    crumbs = [HOME, SHOP]
+    product_class = card["product_class"]
+    if classes and product_class["slug"] != classes[0]["slug"]:
+        address = f"/shop?{urlencode({'class': product_class['slug']})}"
+        crumbs.append(Crumb(product_class["name"], address))
+    crumbs.append(Crumb(card["title"], f"/shop/{card['id']}"))
+    return {
+        "page_title": f"{title}, купить",
+        "page_description": ". ".join(facts) + ".",
+        "crumbs": crumbs,
+    }
+
+
+def _digits(text: str) -> str:
+    return re.sub(r"[\W_]", "", text).lower()
 
 
 def _card_preview(request: Request, card: dict[str, Any]) -> dict[str, Any]:
@@ -213,5 +264,12 @@ async def shop_card(
     return render(
         request,
         "shop/card.html",
-        {"item": card, "car": car, "fits": fits, **_card_preview(request, card)},
+        {
+            "item": card,
+            "car": car,
+            "fits": fits,
+            "schema": [product(card, request.app.state.settings)],
+            **_card_texts(card, await _classes(api)),
+            **_card_preview(request, card),
+        },
     )

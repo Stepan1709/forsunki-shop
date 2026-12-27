@@ -49,12 +49,12 @@
       </div>
       <div class="sm:col-span-2">
         <label class="label" for="shop_address">Адрес сервиса</label>
-        <input id="shop_address" name="shop_address" class="input" maxlength="200" value="{{ v.shop_address }}">
+        <input id="shop_address" name="shop_address" class="input" maxlength="200" placeholder="г. Санкт-Петербург, ул. Заводская, 5" value="{{ v.shop_address }}">
         {% if field_errors and field_errors.shop_address %}<p class="field-error">{{ field_errors.shop_address }}</p>{% endif %}
       </div>
       <div class="sm:col-span-2">
         <label class="label" for="shop_hours">Часы работы</label>
-        <input id="shop_hours" name="shop_hours" class="input" maxlength="100" value="{{ v.shop_hours }}">
+        <input id="shop_hours" name="shop_hours" class="input" maxlength="100" placeholder="Пн-Пт 9:00-19:00, Сб 10:00-16:00" value="{{ v.shop_hours }}">
         {% if field_errors and field_errors.shop_hours %}<p class="field-error">{{ field_errors.shop_hours }}</p>{% endif %}
       </div>
       <div class="sm:col-span-2">

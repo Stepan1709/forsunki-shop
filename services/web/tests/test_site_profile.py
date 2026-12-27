@@ -30,7 +30,10 @@ async def test_footer_and_pages_use_the_profile_from_api(
         owner_tax_id="ИНН 123456789012",
     )
     page = (await client.get("/shop")).text
-    assert "<title>Магазин форсунок: Дизель-Сервис</title>" in page
+    assert (
+        "<title>Форсунки для дизельных двигателей, купить новые и восстановленные: Дизель-Сервис</title>"
+        in page
+    )
     assert page.count("Дизель-Сервис") >= 3  # заголовок, шапка и подвал
     tail = footer(page)
     for text in ("+7 900 123-45-67", "info@example.com", "г. Казань", "Пн-Пт, 10:00-18:00"):

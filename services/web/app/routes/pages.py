@@ -12,10 +12,24 @@ from app.api_client import ApiError, ApiUnavailable
 from app.deps import ApiDep
 from app.errors import is_htmx
 from app.legal import CONSENT_REQUIRED, POLICY_DATE, PRIVACY_DATE
+from app.markup import HOME, Crumb, city_of, repair_service, website
+from app.shop_profile import shop_of
 from app.templating import render
 
 router = APIRouter()
 health_router = APIRouter(prefix="/health")
+
+
+async def repair_context(request: Request, api: ApiDep) -> dict[str, Any]:
+    """Общее для всех ответов страницы ремонта: цены, крошки и разметка услуг."""
+    services = await repair_services(api)
+    shop = shop_of(request)
+    return {
+        "services": services,
+        "city": city_of(shop),
+        "crumbs": [HOME, Crumb("Ремонт", "/repair")],
+        "schema": [repair_service(services, shop, request.app.state.settings)],
+    }
 
 
 async def repair_services(api: ApiDep) -> list[dict[str, Any]]:
@@ -35,7 +49,8 @@ async def home(request: Request, api: ApiDep) -> Response:
     # «новая». Раньше брался фильтр condition=new, поэтому бейдж «Новинка» был лишь у части карточек.
     with contextlib.suppress(ApiError, ApiUnavailable):
         featured = (await api.get("/catalog/new"))[:4]
-    return render(request, "index.html", {"featured": featured})
+    schema = [website(shop_of(request), request.app.state.settings)]
+    return render(request, "index.html", {"featured": featured, "schema": schema})
 
 
 @router.get("/privacy")
@@ -55,7 +70,7 @@ async def repair_page(request: Request, api: ApiDep) -> Response:
     return render(
         request,
         "repair.html",
-        {"services": await repair_services(api), "idem": str(uuid.uuid4()), "form": {}},
+        {**await repair_context(request, api), "idem": str(uuid.uuid4()), "form": {}},
     )
 
 
@@ -70,7 +85,7 @@ async def _repair_failure(
 ) -> Response:
     """Форма заявки с сообщением об ошибке: введённое не теряется, галочка согласия остаётся как была."""
     context = {
-        "services": await repair_services(api),
+        **await repair_context(request, api),
         "idem": key,
         "form": form,
         "error": error,
@@ -138,7 +153,7 @@ async def repair_submit(
     return render(
         request,
         "repair.html",
-        {"services": await repair_services(api), "idem": key, "form": {}, "done": True},
+        {**await repair_context(request, api), "idem": key, "form": {}, "done": True},
     )
 
 

@@ -27,6 +27,7 @@
   <meta property="og:image:height" content="{{ og.height }}">{% endif %}
   <meta property="og:image:alt" content="{{ shop.shop_name }}">
   <meta name="twitter:card" content="{{ og.twitter_card }}">
+  {% if schema_graph %}<script type="application/ld+json">{{ schema_graph | tojson }}</script>{% endif %}
   <link rel="stylesheet" href="/static/css/app.css">
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
