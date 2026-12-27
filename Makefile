@@ -2,6 +2,8 @@
 SHELL := /bin/bash
 COMPOSE := docker compose --env-file .env -f deploy/compose.yml -f deploy/compose.dev.yml
 SERVICES := api web payment_stub
+# Всё, что проверяют линтеры: сервисы и сквозные тесты.
+PROJECTS := $(addprefix services/,$(SERVICES)) e2e
 SECRETS := postgres_password redis_password rabbitmq_password jwt_secret s3_access_key s3_secret_key payment_api_key payment_webhook_secret grafana_admin_password
 # Ключи S3 для логов и резервных копий: у локального RustFS один ключ, поэтому по умолчанию это копии s3_*.
 # Во внешнем S3 это отдельные сервисные аккаунты, файлы подменяются настоящими ключами (см. deploy/env.prod.example).
@@ -61,9 +63,7 @@ e2e-prepare: ## Включить онлайн-оплату на dev-стеке (
 	$(COMPOSE) run --rm migrate python -m app.cli set-setting online_payment_enabled on
 
 e2e: e2e-prepare ## Сквозные сценарии на запущенном стеке: заказ и оплата, путь через сайт, метрики и трасса
-	cd services/api && uv run python ../../scripts/e2e_payment.py
-	cd services/api && uv run python ../../scripts/e2e_web.py
-	cd services/api && uv run python ../../scripts/e2e_observability.py
+	cd e2e && uv run pytest
 
 check-compose: ## Проверить, что у всех сервисов настроена ротация Docker-логов
 	python3 scripts/check_compose.py
@@ -78,13 +78,13 @@ check-alerts: ## Проверить правила алертов (с теста
 	  --entrypoint amtool $(ALERTMANAGER_IMAGE) check-config /etc/alertmanager/alertmanager.yml /etc/alertmanager/disabled.yml
 
 lint: ## ruff + mypy
-	@for s in $(SERVICES); do \
-	  echo "== $$s"; \
-	  (cd services/$$s && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests) || exit 1; \
+	@for p in $(PROJECTS); do \
+	  echo "== $$p"; \
+	  (cd $$p && uv run ruff check . && uv run ruff format --check . && uv run mypy) || exit 1; \
 	done
 
 fmt: ## ruff format
-	@for s in $(SERVICES); do (cd services/$$s && uv run ruff check --fix . && uv run ruff format .); done
+	@for p in $(PROJECTS); do (cd $$p && uv run ruff check --fix . && uv run ruff format .); done
 
 create-admin: ## Создать администратора: make create-admin EMAIL=you@example.com
 	@test -n "$(EMAIL)" || { echo "укажите EMAIL=..."; exit 1; }
@@ -182,7 +182,7 @@ prod-vehicles: ## То же для prod-стека: make prod-vehicles FILE=пу
 
 prod-e2e: ## Сквозной сценарий через nginx и HTTPS на prod-стеке (перед ним включается онлайн-оплата заглушки)
 	$(PROD) run --rm migrate python -m app.cli set-setting online_payment_enabled on
-	cd services/api && WEB_URL=https://localhost E2E_VERIFY_TLS=0 uv run python ../../scripts/e2e_web.py
+	cd e2e && WEB_URL=https://localhost E2E_VERIFY_TLS=0 uv run pytest test_site.py
 
 prod-down: ## Остановить prod, поднятый командой prod-local
 	$(PROD) --profile mailsink --profile logs --profile logging --profile localstorage --profile monitoring --profile tracing --profile backup down

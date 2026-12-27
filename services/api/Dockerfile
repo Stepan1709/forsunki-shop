@@ -11,10 +11,12 @@ COPY --from=ghcr.io/astral-sh/uv:0.5.14 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 # Путь тот же, что в финальном образе: в venv прописаны абсолютные пути скриптов.
 WORKDIR /srv/app
-# Сначала только манифесты: слой с зависимостями переиспользуется, пока они не менялись.
-COPY services/api/pyproject.toml services/api/uv.lock ./
+# Сначала только манифесты: слой с зависимостями переиспользуется, пока они не менялись. Из общего uv.lock ставятся
+# только зависимости этого сервиса.
+COPY pyproject.toml uv.lock ./
+COPY services/api/pyproject.toml services/api/
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-install-project
+    uv sync --frozen --no-dev --no-install-workspace --package forsunki-api
 
 # --- Финальный образ: без uv, компиляторов и кэшей ---
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
