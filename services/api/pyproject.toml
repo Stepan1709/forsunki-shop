@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Бэкенд ForsunkiShop: модульный монолит (FastAPI)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "aio-pika>=9.4",
+    "aio-pika>=10.2.7",
     "aioboto3>=13",
     "aiogram>=3.13",
     "aiosmtplib>=5.1.3",
