@@ -49,8 +49,8 @@
       hx-trigger="submit, change from:select, change from:input[name=vehicle], change from:input[name=fit], input changed delay:400ms from:#q">
   {% if current_class %}<input type="hidden" name="class" value="{{ current_class }}">{% endif %}
   <div class="lg:col-span-2">
-    <label class="label" for="q">Артикул или двигатель</label>
-    <input id="q" name="q" type="search" value="{{ values.q }}" class="input" placeholder="0 445 110 183 или OM651" autocomplete="off">
+    <label class="label" for="q">Артикул, марка или двигатель</label>
+    <input id="q" name="q" type="search" value="{{ values.q }}" class="input" placeholder="0 445 110 183, бмв или OM651" autocomplete="off">
   </div>
   <div class="sm:hidden">
     <button type="button" class="btn-secondary w-full" @click="filters = !filters" :aria-expanded="filters" aria-controls="filter-fields">

@@ -50,9 +50,10 @@
       <input id="quantity" name="quantity" type="number" min="1" max="999" required class="input ym-disable-keys" value="{{ form.quantity or '' }}">
       {% if field_errors and field_errors.quantity %}<p class="field-error">{{ field_errors.quantity }}</p>{% endif %}
     </div>
-    <div class="sm:col-span-2">
+    <div x-data class="sm:col-span-2">
       <label class="label" for="vehicle">Автомобиль и двигатель</label>
-      <input id="vehicle" name="vehicle" class="input ym-disable-keys" maxlength="200" placeholder="Mercedes Sprinter 2.1 CDI, OM651" value="{{ form.vehicle or '' }}">
+      <input id="vehicle" x-ref="vehicle" name="vehicle" class="input ym-disable-keys" maxlength="200" placeholder="Mercedes Sprinter 2.1 CDI, OM651" value="{{ form.vehicle or '' }}">
+      {% include "partials/_my_cars.html" %}
       <p class="mt-1 text-xs text-slate-300">Необязательно, но поможет подобрать нужную деталь.</p>
     </div>
     <div class="sm:col-span-2">

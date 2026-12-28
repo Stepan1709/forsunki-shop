@@ -3,15 +3,18 @@
    Без JavaScript и при недоступном справочнике остаются текстовые поля (manual). #}
 {# Свой список вместо <select>: высоту системного списка задаёт браузер, и длинный уходил за край окна. Здесь высота
    ограничена, внутри прокрутка и поиск. Список стоит в потоке страницы, поэтому не перекрывает её и не обрезается.
-   options: пары (значение, текст). Выбор сразу запрашивает блок заново с новым значением. #}
+   options: тройки (значение, текст, написания для поиска, в том числе русские). Выбор сразу запрашивает блок заново с новым значением. #}
 {% macro choice_list(id, name, label, placeholder, options, selected, open) %}
-{% set all = options + [("own", "Нет в списке, впишу сам")] %}
-<div x-data="{ open: {{ 'true' if open else 'false' }}, q: '' }" @keydown.escape="open = false">
+{% set all = options + [("own", "Нет в списке, впишу сам", "")] %}
+{# Подходит строка, в которой есть все слова запроса: «3 серия», «с класс», «спринтер 906». #}
+<div x-data="{ open: {{ 'true' if open else 'false' }}, q: '',
+               found(text) { return this.q.toLowerCase().replaceAll('ё', 'е').split(/[\s-]+/).every(word => text.includes(word)) } }"
+     @keydown.escape="open = false">
   <span class="label" id="{{ id }}-label">{{ label }} *</span>
   <input type="hidden" name="{{ name }}" value="{{ selected }}">
   <button id="{{ id }}" type="button" class="input ym-disable-keys flex items-center justify-between gap-2 text-left" @click="open = !open"
           aria-expanded="{{ 'true' if open else 'false' }}" :aria-expanded="open" aria-labelledby="{{ id }}-label {{ id }}">
-    <span class="min-w-0 break-words">{{ (all | selectattr(0, "equalto", selected) | first | default((none, placeholder)))[1] }}</span>
+    <span class="min-w-0 break-words">{{ (all | selectattr(0, "equalto", selected) | first | default((none, placeholder, "")))[1] }}</span>
     <svg class="h-4 w-4 shrink-0 transition" :class="open && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
   </button>
   {# Без id намеренно. При замене блока htmx на миг переносит style и class старого элемента на новый с тем же id, а затем
@@ -20,11 +23,11 @@
   <div class="mt-1 border border-slate-600 bg-slate-900" x-show="open" {{ 'x-cloak' if not open }}>
     {% if options | length > 8 %}
     <input type="search" class="input ym-disable-keys rounded-none border-0 border-b" placeholder="Поиск" aria-label="Поиск: {{ label | lower }}" autocomplete="off"
-           x-model="q" @keydown.enter.prevent="[...$refs.items.children].find(li => li.style.display !== 'none')?.firstElementChild.click()">
+           x-model="q" @keydown.enter.prevent="[...$refs.items.children].find(li => li.dataset.search && found(li.dataset.search))?.firstElementChild.click()">
     {% endif %}
     <ul x-ref="items" class="max-h-64 overflow-y-auto overscroll-contain">
-      {% for value, text in all %}
-      <li {% if value != "own" %}x-show="$el.textContent.toLowerCase().includes(q.trim().toLowerCase())"{% endif %}>
+      {% for value, text, search in all %}
+      <li {% if value != "own" %}data-search="{{ text | lower }} {{ search }}" x-show="found($el.dataset.search)"{% endif %}>
         <button type="button" class="block w-full break-words px-3 py-3 text-left text-sm hover:bg-slate-800 focus-visible:bg-slate-800 {{ 'text-brand-400' if value == selected }}"
                 hx-get="/profile/cars/picker" hx-target="#car-picker" hx-swap="outerHTML" hx-include="#car-picker"
                 hx-vals="{{ {name: value} | tojson | forceescape }}">{{ text }}</button>
@@ -40,7 +43,7 @@
   <div class="space-y-2">
     {% if not manual %}
       {% set options = [] %}
-      {% for m in makes %}{% set _ = options.append((m, m)) %}{% endfor %}
+      {% for m in makes %}{% set _ = options.append((m.name, m.name, m.search)) %}{% endfor %}
       {{ choice_list("car-make-pick", "make_pick", "Марка", "Выберите марку", options, make_pick, false) }}
     {% endif %}
     {% if manual or make_pick == "own" %}
@@ -55,7 +58,7 @@
       {% set options = [] %}
       {% for m in models %}
         {% set years = ', %s–%s' % (m.year_from, m.year_to) if m.year_from and m.year_to else (', с %s' % m.year_from if m.year_from else (', до %s' % m.year_to if m.year_to else '')) %}
-        {% set _ = options.append((m.id|string, m.title ~ years)) %}
+        {% set _ = options.append((m.id|string, m.title ~ years, m.search)) %}
       {% endfor %}
       {# Открыт сразу после выбора марки: следующий шаг виден без лишнего нажатия. #}
       {{ choice_list("car-model-pick", "model_id", "Модель", "Выберите модель", options, model_id, not model_id) }}

@@ -328,6 +328,14 @@ async def test_picker_shows_next_step_after_each_choice(buyer: httpx.AsyncClient
     assert checked_engine(engines) == ""  # двигателей несколько: выбирает покупатель
 
 
+async def test_lists_can_be_searched_in_russian(buyer: httpx.AsyncClient) -> None:
+    makes = await picker(buyer)
+    assert 'data-search="bmw bmw бмв"' in makes
+    assert "found($el.dataset.search)" in makes
+    models = await picker(buyer, make_pick="BMW")
+    assert 'data-search="x5 f15, с 2013 x5 f15 х5"' in models
+
+
 async def test_picker_selects_the_only_engine_and_allows_another(buyer: httpx.AsyncClient) -> None:
     page = await picker(buyer, make_pick="BMW", model_id="6")
     assert checked_engine(page) == "2"
