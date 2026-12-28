@@ -11,11 +11,13 @@ from app.modules.catalog.models import Injector
 from app.modules.catalog.repository import normalize_oem
 from app.modules.vehicles.models import EnginePart, PartKind, VehicleModel
 from app.modules.vehicles.repository import VehicleRepository
+from app.modules.vehicles.russian_names import make_search, model_search
 from app.modules.vehicles.schemas import (
     CrossNumberOut,
     EnginePartOut,
     EnginePartsOut,
     KnownNumberOut,
+    MakeOut,
     ModelEngineOut,
     PartProductOut,
     VehicleModelOut,
@@ -33,12 +35,18 @@ class VehicleService:
     def __init__(self, session: AsyncSession) -> None:
         self._repo = VehicleRepository(session)
 
-    async def makes(self) -> list[str]:
-        return await self._repo.makes()
+    async def makes(self) -> list[MakeOut]:
+        return [MakeOut(name=m, search=make_search(m)) for m in await self._repo.makes()]
 
     async def models(self, make: str) -> list[VehicleModelOut]:
         return [
-            VehicleModelOut(id=m.id, title=model_title(m), year_from=m.year_from, year_to=m.year_to)
+            VehicleModelOut(
+                id=m.id,
+                title=(title := model_title(m)),
+                search=model_search(title),
+                year_from=m.year_from,
+                year_to=m.year_to,
+            )
             for m in await self._repo.models(make)
         ]
 

@@ -64,7 +64,9 @@ async def set_article(app: FastAPI, injector_id: int, number: str) -> None:
 async def test_choice_goes_from_make_to_model_to_its_engines(
     client: httpx.AsyncClient, customer_headers: dict[str, str], knowledge: None
 ) -> None:
-    assert await get(client, "/vehicles/makes", customer_headers) == ["BMW"]
+    [make] = await get(client, "/vehicles/makes", customer_headers)
+    assert make["name"] == "BMW"
+    assert "бмв" in make["search"]
     models = await get(client, "/vehicles/models?make=BMW", customer_headers)
     assert [(m["title"], m["year_from"], m["year_to"]) for m in models] == [
         ("3 Series E90", 2005, 2012),

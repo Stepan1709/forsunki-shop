@@ -13,6 +13,7 @@ from app.deps import ApiDep
 from app.errors import is_htmx
 from app.legal import CONSENT_REQUIRED, POLICY_DATE, PRIVACY_DATE
 from app.markup import HOME, Crumb, city_of, repair_service, website
+from app.routes.garage import cars_for_request
 from app.shop_profile import shop_of
 from app.templating import render
 
@@ -67,11 +68,14 @@ async def consent_page(request: Request) -> Response:
 async def repair_page(request: Request, api: ApiDep) -> Response:
     # Ключ идемпотентности создаётся при показе формы: повторная отправка той же формы (двойной клик,
     # «обновить страницу») не создаст вторую заявку.
-    return render(
-        request,
-        "repair.html",
-        {**await repair_context(request, api), "idem": str(uuid.uuid4()), "form": {}},
-    )
+    cars, current_car = await cars_for_request(api, request.state.session)
+    context = {
+        **await repair_context(request, api),
+        "idem": str(uuid.uuid4()),
+        "form": {"vehicle": current_car},
+        "cars": cars,
+    }
+    return render(request, "repair.html", context)
 
 
 async def _repair_failure(
@@ -84,8 +88,10 @@ async def _repair_failure(
     status: int,
 ) -> Response:
     """Форма заявки с сообщением об ошибке: введённое не теряется, галочка согласия остаётся как была."""
+    cars, _ = await cars_for_request(api, request.state.session)
     context = {
         **await repair_context(request, api),
+        "cars": cars,
         "idem": key,
         "form": form,
         "error": error,

@@ -97,17 +97,27 @@ KNOWLEDGE: dict[str, Any] = {
 }
 VEHICLE_MODELS = {
     "BMW": [
-        {"id": 5, "title": "3 Series E90", "year_from": 2005, "year_to": 2012},
-        {"id": 6, "title": "X5 F15", "year_from": 2013, "year_to": None},
+        {
+            "id": 5,
+            "title": "3 Series E90",
+            "search": "3 series e90 серия",
+            "year_from": 2005,
+            "year_to": 2012,
+        },
+        {"id": 6, "title": "X5 F15", "search": "x5 f15 х5", "year_from": 2013, "year_to": None},
         {
             "id": 8,
             "title": "Transporter / Multivan / California T5",
+            "search": "transporter транспортер",
             "year_from": 2003,
             "year_to": 2015,
         },
     ],
-    "Komatsu": [{"id": 7, "title": "PC200-8", "year_from": None, "year_to": None}],
+    "Komatsu": [
+        {"id": 7, "title": "PC200-8", "search": "pc200-8", "year_from": None, "year_to": None}
+    ],
 }
+MAKE_WORDS = {"BMW": "бмв", "Komatsu": "комацу"}
 MODEL_ENGINES = {
     5: [
         {"id": 1, "name": "BMW N47 2.0d", "trade_names": ["318d", "320d", "325d", "330d"]},
@@ -428,7 +438,13 @@ class FakeApi:
             if self._user(call) is None:
                 return self._problem(401, "Требуется авторизация")
             if p == "/vehicles/makes":
-                return httpx.Response(200, json=list(VEHICLE_MODELS))
+                return httpx.Response(
+                    200,
+                    json=[
+                        {"name": m, "search": f"{m.lower()} {MAKE_WORDS[m]}"}
+                        for m in VEHICLE_MODELS
+                    ],
+                )
             if p == "/vehicles/models":
                 return httpx.Response(200, json=VEHICLE_MODELS.get(call.params["make"], []))
             return httpx.Response(200, json=MODEL_ENGINES[int(p.split("/")[3])])

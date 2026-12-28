@@ -16,7 +16,7 @@ from app.api_client import ApiError, ApiUnavailable
 from app.deps import ApiDep
 from app.errors import is_htmx
 from app.legal import CONSENT_REQUIRED
-from app.routes.garage import selected_vehicle
+from app.routes.garage import cars_for_request
 from app.templating import CONDITION_LABELS, render
 
 router = APIRouter(prefix="/request-part")
@@ -24,14 +24,6 @@ router = APIRouter(prefix="/request-part")
 _PAGE = "request_part.html"
 _FORM = "partials/_part_form.html"
 _DONE = "partials/_part_done.html"
-
-
-def _car_text(car: dict[str, Any] | None) -> str:
-    """Автомобиль из «Моих автомобилей» одной строкой для поля заявки."""
-    if not car:
-        return ""
-    engine = (car.get("engine") or {}).get("name") or car.get("engine_text") or ""
-    return " ".join(x for x in (car["make"], car["model"], f"({engine})" if engine else "") if x)
 
 
 def _search_field(q: str) -> str:
@@ -80,9 +72,8 @@ async def part_request_page(
     name: str = "",
     car: str = "",
 ) -> Response:
-    form: dict[str, Any] = {
-        "vehicle": _car_text(await selected_vehicle(api, request.state.session))
-    }
+    cars, current_car = await cars_for_request(api, request.state.session)
+    form: dict[str, Any] = {"vehicle": current_car}
     item = None
     if injector_id is not None:
         # Снятый с продажи или несуществующий товар: api отвечает 404, и страница тоже 404, а не пустая форма.
@@ -115,7 +106,9 @@ async def part_request_page(
         if q := q.strip()[:100]:
             form[_search_field(q)] = q
     # Ключ идемпотентности создаётся при показе формы: двойной клик не создаст вторую заявку.
-    return render(request, _PAGE, {"idem": str(uuid.uuid4()), "form": form, "item": item})
+    return render(
+        request, _PAGE, {"idem": str(uuid.uuid4()), "form": form, "item": item, "cars": cars}
+    )
 
 
 @router.post("")
@@ -156,7 +149,7 @@ async def part_request_submit(
 
     errors = _validate(form)
     if errors:
-        return _failure(request, form, key, "Проверьте поля формы", errors, 422)
+        return await _failure(request, api, form, key, "Проверьте поля формы", errors, 422)
 
     payload: dict[str, Any] = {
         k: (v.strip() or None)
@@ -175,8 +168,8 @@ async def part_request_submit(
         message = "Этот товар уже снят с продажи." if exc.status == 404 else exc.detail
         if exc.status == 422:
             message = "Проверьте поля формы"
-        return _failure(
-            request, form, key, message, exc.field_errors, 429 if exc.status == 429 else 422
+        return await _failure(
+            request, api, form, key, message, exc.field_errors, 429 if exc.status == 429 else 422
         )
     if is_htmx(request):
         return render(request, _DONE)
@@ -204,15 +197,23 @@ def _validate(form: dict[str, Any]) -> dict[str, str]:
     return errors
 
 
-def _failure(
+async def _failure(
     request: Request,
+    api: ApiDep,
     form: dict[str, Any],
     key: str,
     error: str,
     field_errors: dict[str, str],
     status: int,
 ) -> Response:
-    context = {"idem": key, "form": form, "error": error, "field_errors": field_errors}
+    cars, _ = await cars_for_request(api, request.state.session)
+    context = {
+        "idem": key,
+        "form": form,
+        "error": error,
+        "field_errors": field_errors,
+        "cars": cars,
+    }
     if is_htmx(request):
         return render(request, _FORM, context, status_code=200)
     return render(request, _PAGE, context, status)

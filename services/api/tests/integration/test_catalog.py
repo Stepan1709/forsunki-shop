@@ -109,6 +109,17 @@ async def test_search_by_engine_applicability(
     assert await list_ids(client, q="CBAB") == [catalog["denso_new"], catalog["bosch_pd"]]
 
 
+async def test_search_understands_russian_make_names(
+    client: httpx.AsyncClient, catalog: dict[str, int]
+) -> None:
+    mercedes = [catalog["bosch_new"], catalog["bosch_reman"]]
+    for q in ("мерседес", "мерс", "ом651", "форсунка мерседес ом651", "mercedes cdi"):
+        assert await list_ids(client, q=q) == mercedes, q
+    for q in ("фольксваген", "Фольц 2.0", "volkswagen"):
+        assert await list_ids(client, q=q) == [catalog["denso_new"], catalog["bosch_pd"]], q
+    assert await list_ids(client, q="бмв") == []
+
+
 async def test_search_wildcards_are_treated_literally(
     client: httpx.AsyncClient, catalog: dict[str, int]
 ) -> None:

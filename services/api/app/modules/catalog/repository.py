@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import case, delete, or_, select, update
+from sqlalchemy import ColumnElement, and_, case, delete, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,9 +21,15 @@ from app.modules.catalog.models import (
     injector_analogs,
 )
 from app.modules.vehicles.numbers import engines_for_number, numbers_by_oe, numbers_for_engine
+from app.modules.vehicles.russian_names import query_variants
 
 _NON_ALNUM = re.compile(r"[^0-9A-Za-z]")
 MIN_SEARCH_LENGTH = 3  # триграммный индекс работает с 3 символов
+
+
+def _engine_named(text: str) -> ColumnElement[bool]:
+    """Все слова есть в названии двигателя, в любом порядке: «bmw 2.0d» находит «BMW N47 2.0d»."""
+    return and_(true(), *(Engine.name.icontains(word, autoescape=True) for word in text.split()))
 
 
 def normalize_oem(value: str) -> str:
@@ -126,11 +132,18 @@ class CatalogRepository:
             conditions.append(Injector.oem_normalized.contains(normalized, autoescape=True))
             # Номер автопроизводителя (03L130277B): ищут чаще всего именно его.
             conditions.append(Injector.oem_normalized.in_(numbers_by_oe(normalized)))
+            # Артикул, набранный русскими буквами: «а2с59513556».
+            conditions += [
+                Injector.oem_normalized.contains(variant, autoescape=True)
+                for variant in map(normalize_oem, query_variants(q))
+                if len(variant) >= MIN_SEARCH_LENGTH
+            ]
         text_query = q.strip()
         if len(text_query) >= MIN_SEARCH_LENGTH:
-            conditions.append(
-                Injector.engines.any(Engine.name.icontains(text_query, autoescape=True))
-            )
+            conditions += [
+                Injector.engines.any(_engine_named(text))
+                for text in (text_query, *query_variants(text_query))
+            ]
         # Короткий запрос ничего не находит: возвращаем заведомо ложное условие, а не весь каталог.
         return or_(*conditions) if conditions else Injector.id < 0
 
@@ -206,7 +219,7 @@ class CatalogRepository:
         """Двигатели справочника по части названия (для автодополнения в форме автомобиля)."""
         stmt = (
             select(Engine)
-            .where(Engine.name.icontains(q, autoescape=True))
+            .where(or_(*(_engine_named(text) for text in (q, *query_variants(q)))))
             .order_by(Engine.key.is_(None), Engine.name)  # сначала двигатели базы знаний
             .limit(limit)
         )

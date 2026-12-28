@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_session
 from app.modules.users.deps import get_current_user
-from app.modules.vehicles.schemas import KnownNumberOut, ModelEngineOut, VehicleModelOut
+from app.modules.vehicles.schemas import KnownNumberOut, MakeOut, ModelEngineOut, VehicleModelOut
 from app.modules.vehicles.service import VehicleService
 
 # Списки справочника только для вошедших, а детали двигателя только для своих автомобилей (garage/router.py):
@@ -16,8 +16,8 @@ def get_vehicle_service(session: AsyncSession = Depends(get_session)) -> Vehicle
     return VehicleService(session)
 
 
-@router.get("/makes", response_model=list[str], dependencies=_signed_in)
-async def makes(service: VehicleService = Depends(get_vehicle_service)) -> list[str]:
+@router.get("/makes", response_model=list[MakeOut], dependencies=_signed_in)
+async def makes(service: VehicleService = Depends(get_vehicle_service)) -> list[MakeOut]:
     return await service.makes()
 
 

@@ -1,0 +1,9 @@
+{# Свои автомобили под полем «Автомобиль и двигатель»: нажатие вписывает машину в поле. Поле рядом, с x-ref="vehicle".
+   Одна машина уже подставлена, выбирать не из чего. Кнопки работают только со скриптами, без них поле заполняют руками. #}
+{% if cars and (cars | length > 1 or not form.vehicle) %}
+<div class="ym-hide-content mt-2 flex flex-wrap gap-2" x-cloak x-show="true" role="group" aria-label="Мои автомобили">
+  {% for text in cars %}
+  <button type="button" class="border border-slate-600 px-3 py-2 text-left text-sm hover:border-brand-400" @click="$refs.vehicle.value = $el.textContent.trim()">{{ text }}</button>
+  {% endfor %}
+</div>
+{% endif %}

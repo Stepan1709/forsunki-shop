@@ -27,16 +27,37 @@ async def selected_vehicle(api: ApiDep, session: Session) -> dict[str, Any] | No
     """Выбранный автомобиль пользователя или None (гость, ничего не выбрано, api недоступен).
 
     Магазин и карточка товара от этого не должны ломаться, поэтому любые сбои api превращаются в «автомобиля нет»."""
-    if not session.is_authenticated:
-        return None
     car_id = session.get(SESSION_KEY)
     if not car_id:
         return None
+    return next((v for v in await _own_vehicles(api, session) if v["id"] == car_id), None)
+
+
+async def _own_vehicles(api: ApiDep, session: Session) -> list[dict[str, Any]]:
+    """Автомобили пользователя для страниц, открытых всем. Гостю, при сбое и с истёкшим входом список пуст."""
+    if not session.is_authenticated:
+        return []
     try:
         vehicles: list[dict[str, Any]] = await api.get("/garage", auth=True)
     except (ApiError, ApiUnavailable, AuthRequired):
-        return None
-    return next((v for v in vehicles if v["id"] == car_id), None)
+        return []
+    return vehicles
+
+
+def car_text(car: dict[str, Any]) -> str:
+    """Автомобиль одной строкой для поля заявки (не длиннее поля)."""
+    engine = (car.get("engine") or {}).get("name") or car.get("engine_text") or ""
+    parts = (car["make"], car["model"], f"({engine})" if engine else "")
+    return " ".join(x for x in parts if x)[:200]
+
+
+async def cars_for_request(api: ApiDep, session: Session) -> tuple[list[str], str]:
+    """Для форм заявок: автомобили из профиля и тот, который подставить сразу (выбранный или единственный)."""
+    vehicles = await _own_vehicles(api, session)
+    chosen = next((v for v in vehicles if v["id"] == session.get(SESSION_KEY)), None)
+    if chosen is None and len(vehicles) == 1:
+        chosen = vehicles[0]
+    return [car_text(v) for v in vehicles], car_text(chosen) if chosen else ""
 
 
 async def list_vehicles(api: ApiDep) -> list[dict[str, Any]]:
@@ -95,7 +116,7 @@ async def car_picker(
     прежней марки больше не выбрана."""
     makes = await _directory(api, "/vehicles/makes")
     context: dict[str, Any] = {"manual": not makes, "makes": makes, "models": [], "engines": []}
-    if make_pick != OWN and make_pick not in makes:
+    if make_pick != OWN and make_pick not in {m["name"] for m in makes}:
         make_pick = ""
     if make_pick and make_pick != OWN:
         context["models"] = await _directory(api, "/vehicles/models", make=make_pick)

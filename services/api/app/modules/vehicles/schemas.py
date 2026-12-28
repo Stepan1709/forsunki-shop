@@ -1,11 +1,17 @@
 from pydantic import BaseModel, ConfigDict
 
 
+class MakeOut(BaseModel):
+    name: str
+    search: str  # все написания, по которым марку ищут в списке: «bmw бмв бэха»
+
+
 class VehicleModelOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     title: str  # модель с поколением: «Sprinter 906»
+    search: str  # то же с русскими написаниями: «sprinter 906 спринтер»
     year_from: int | None
     year_to: int | None
 
