@@ -129,7 +129,7 @@
     <button data-fallback class="btn-secondary" type="submit">Загрузить</button>
     <ul data-upload-list class="space-y-2" aria-live="polite"></ul>
   </form>
-  <script src="/static/js/image_drop.js" defer></script>
+  <script src="{{ static('js/image_drop.js') }}" defer></script>
   {% else %}
   <p class="mt-4 text-sm text-slate-300">Достигнут лимит фотографий ({{ photos_max }}). Удалите лишнее, чтобы добавить новое.</p>
   {% endif %}

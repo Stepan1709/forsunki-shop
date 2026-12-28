@@ -33,6 +33,23 @@ def _key(session_id: str) -> str:
     return "web:sess:" + hashlib.sha256(session_id.encode()).hexdigest()
 
 
+def mask_token(token: str) -> str:
+    """Токен, выглядящий по-новому на каждой странице: случайная маска и токен, сложенный с ней."""
+    raw = token.encode()
+    mask = secrets.token_bytes(len(raw))
+    return (mask + bytes(a ^ b for a, b in zip(raw, mask, strict=True))).hex()
+
+
+def unmask_token(masked: str) -> str:
+    """Обратное действие. Чужой или испорченный текст даёт пустую строку."""
+    try:
+        data = bytes.fromhex(masked)
+        half = len(data) // 2
+        return bytes(a ^ b for a, b in zip(data[:half], data[half:], strict=True)).decode()
+    except ValueError:
+        return ""
+
+
 class Session:
     """Данные сессии на время запроса. Изменения сохраняются middleware перед отправкой ответа."""
 

@@ -22,7 +22,9 @@ from prometheus_client import start_http_server
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.core.cache import Cache
 from app.core.config import Settings
+from app.core.lifespan import create_storage
 from app.core.logging import configure_logging
 from app.core.mail import SmtpMailer
 from app.core.messaging.consumer import Consumer, Subscription
@@ -32,6 +34,7 @@ from app.core.tracing import setup_tracing, shutdown_tracing
 from app.modules.payments.factory import build_gateway
 from app.modules.telegram.client import create_bot
 from app.modules.telegram.models import TelegramBot
+from app.worker.image_variants import ImageVariantMaker
 from app.worker.relay import OutboxRelay
 from app.worker.reports import ReportSender
 from app.worker.retention import RetentionCleaner
@@ -57,6 +60,7 @@ class Worker:
         run_sweeper: bool = False,
         run_retention: bool = False,
         run_stats_flush: bool = False,
+        run_image_variants: bool = False,
     ) -> None:
         self._settings = settings
         self._subscriptions = subscriptions
@@ -64,6 +68,7 @@ class Worker:
         self._run_sweeper = run_sweeper
         self._run_retention = run_retention
         self._run_stats_flush = run_stats_flush
+        self._run_image_variants = run_image_variants
         self._stack: AsyncExitStack | None = None
         self._connection: AbstractRobustConnection | None = None
         self._consumers: list[Consumer] = []
@@ -172,6 +177,17 @@ class Worker:
                     self._tasks.append(
                         asyncio.create_task(reports.run(self._stop_background), name="reports")
                     )
+            if self._run_image_variants:
+                cache_redis = Redis.from_url(s.redis_url, decode_responses=True)
+                stack.push_async_callback(cache_redis.aclose)
+                variants = ImageVariantMaker(
+                    session_factory,
+                    await create_storage(stack, s),
+                    Cache(cache_redis, s.cache_lock_ttl_seconds),
+                )
+                self._tasks.append(
+                    asyncio.create_task(variants.run(self._stop_background), name="image_variants")
+                )
             if s.worker_metrics_port is not None:
                 # Воркер не веб-сервис, поэтому метрики отдаёт отдельный маленький HTTP-сервер в своём потоке.
                 server, _thread = start_http_server(s.worker_metrics_port)
@@ -214,7 +230,13 @@ class Worker:
 
 
 async def _amain(settings: Settings) -> None:
-    worker = Worker(settings, run_sweeper=True, run_retention=True, run_stats_flush=True)
+    worker = Worker(
+        settings,
+        run_sweeper=True,
+        run_retention=True,
+        run_stats_flush=True,
+        run_image_variants=True,
+    )
     await worker.start()
 
     stop_event = asyncio.Event()

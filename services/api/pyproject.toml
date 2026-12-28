@@ -22,6 +22,7 @@ dependencies = [
     "opentelemetry-instrumentation-httpx>=0.66b2",
     "opentelemetry-instrumentation-redis>=0.66b2",
     "opentelemetry-sdk>=1.45.2",
+    "pillow>=11",
     "prometheus-client>=0.26.0",
     "pydantic-settings>=2.6",
     "pydantic[email]>=2.9",

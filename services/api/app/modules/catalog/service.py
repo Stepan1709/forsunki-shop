@@ -86,11 +86,14 @@ def _injector_to_dict(injector: Injector, *, details: bool) -> dict[str, Any]:
         "vehicle_categories": [{"id": c.id, "name": c.name} for c in injector.vehicle_categories],
         # В кэш кладутся ключи, а не ссылки: ссылка живёт ограниченное время (см. _with_image_url).
         "image_key": injector.images[0].image_key if injector.images else None,
+        "image_variants": injector.images[0].has_variants if injector.images else None,
     }
     if details:
         data["description"] = injector.description
         data["engines"] = [{"id": e.id, "name": e.name} for e in injector.engines]
-        data["images"] = [{"id": i.id, "key": i.image_key} for i in injector.images]
+        data["images"] = [
+            {"id": i.id, "key": i.image_key, "variants": i.has_variants} for i in injector.images
+        ]
     return data
 
 
@@ -110,13 +113,16 @@ class CatalogService:
 
     async def _with_image_url(self, data: dict[str, Any]) -> dict[str, Any]:
         key = data.get("image_key")
-        url = await self._storage.image_url(key) if key else None
-        result = {**data, "image_url": url}
+        result = {**data, "image_url": None, "image_small_url": None}
+        if key:
+            # get: в кэше могла остаться запись прежней версии приложения, без отметки о копиях.
+            urls = await self._storage.image_urls(key, data.get("image_variants"))
+            result.update(image_url=urls["url"], image_small_url=urls["small_url"])
         if "analogs" in data:
             result["analogs"] = [await self._with_image_url(a) for a in data["analogs"]]
         if "images" in data:
             result["images"] = [
-                {"id": i["id"], "url": await self._storage.image_url(i["key"])}
+                {"id": i["id"], **await self._storage.image_urls(i["key"], i.get("variants"))}
                 for i in data["images"]
             ]
         return result
@@ -184,10 +190,18 @@ class CatalogService:
 
         async def load() -> list[dict[str, Any]]:
             rows = await self._repo.sitemap(SITEMAP_LIMIT)
-            return [{"id": id_, "updated_at": changed.isoformat()} for id_, changed in rows]
+            return [
+                {
+                    "id": id_,
+                    "oem_number": number,
+                    "manufacturer_slug": slug,
+                    "updated_at": changed.isoformat(),
+                }
+                for id_, number, slug, changed in rows
+            ]
 
         data, _ = await self._cache.get_or_load(
-            f"cat:v{version}:sitemap", self._settings.cache_card_ttl_seconds, load
+            f"cat:v{version}:sitemap2", self._settings.cache_card_ttl_seconds, load
         )
         return [SitemapItem.model_validate(i) for i in data]
 
@@ -284,7 +298,7 @@ class CatalogService:
         await self._cache.bump_version()
         # Объект удаляем после commit: если commit упадёт, ссылка в БД не окажется «висящей». Худший случай
         # обратного порядка (сбой удаления) оставляет лишний файл в S3.
-        await self._storage.delete(key)
+        await self._storage.delete_image(key)
         self._session.expire_all()
         log.info("injector_image_deleted", injector_id=injector_id, image_id=image_id)
 

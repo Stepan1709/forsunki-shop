@@ -85,7 +85,7 @@ async def test_product_page_previews_the_product_photo(
 ) -> None:
     INJECTORS[1]["image_url"] = "https://storage.example/forsunki-images/injectors/1/a.png"
     try:
-        page = (await client.get("/shop/1")).text
+        page = (await client.get("/shop/bosch-0445110183-1")).text
     finally:
         INJECTORS[1].pop("image_url", None)
     assert meta(page, "og:image") == "https://storage.example/forsunki-images/injectors/1/a.png"
@@ -99,7 +99,7 @@ async def test_product_page_previews_the_product_photo(
 
 
 async def test_product_without_photo_falls_back_to_the_logo(client: httpx.AsyncClient) -> None:
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert meta(page, "og:image") == f"{SITE}/static/brand/og-image.png"
     assert meta(page, "og:type") == "product"
 
@@ -107,7 +107,7 @@ async def test_product_without_photo_falls_back_to_the_logo(client: httpx.AsyncC
 async def test_product_text_is_escaped_in_meta_tags(client: httpx.AsyncClient) -> None:
     INJECTORS[2]["is_active"] = True
     try:
-        page = (await client.get("/shop/2")).text
+        page = (await client.get("/shop/denso-0950005550-2")).text
     finally:
         INJECTORS[2]["is_active"] = False
     title = meta(page, "og:title") or ""

@@ -4,13 +4,14 @@ import re
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Path, Query, Request
-from fastapi.responses import Response
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse, Response
 
 from app.api_client import ApiError, ApiUnavailable
 from app.deps import ApiDep
 from app.errors import is_htmx
 from app.markup import HOME, SHOP, Crumb, product
+from app.product_url import product_id, product_url
 from app.routes.garage import list_vehicles, selected_vehicle
 from app.shop_profile import shop_of
 from app.stats import record_product_view
@@ -19,7 +20,6 @@ from app.templating import CONDITION_LABELS, money, render
 router = APIRouter(prefix="/shop")
 
 PAGE_SIZE = 12
-MAX_ID = 2**31 - 1  # номер больше не поместится в колонку БД: такого товара точно нет
 MIN_QUERY = 3  # так же, как в api: триграммный поиск работает с 3 символов
 
 
@@ -213,7 +213,7 @@ def _card_texts(card: dict[str, Any], classes: list[dict[str, Any]]) -> dict[str
     if classes and product_class["slug"] != classes[0]["slug"]:
         address = f"/shop?{urlencode({'class': product_class['slug']})}"
         crumbs.append(Crumb(product_class["name"], address))
-    crumbs.append(Crumb(card["title"], f"/shop/{card['id']}"))
+    crumbs.append(Crumb(card["title"], product_url(card)))
     return {
         "page_title": f"{title}, купить",
         "page_description": ". ".join(facts) + ".",
@@ -246,11 +246,17 @@ def _card_preview(request: Request, card: dict[str, Any]) -> dict[str, Any]:
     return preview
 
 
-@router.get("/{injector_id}")
-async def shop_card(
-    request: Request, api: ApiDep, injector_id: Annotated[int, Path(ge=1, le=MAX_ID)]
-) -> Response:
+@router.get("/{address}")
+async def shop_card(request: Request, api: ApiDep, address: str) -> Response:
+    injector_id = product_id(address)
+    if injector_id is None:
+        raise HTTPException(404)
     card = await api.get(f"/catalog/injectors/{injector_id}")
+    path = product_url(card)
+    if request.url.path != path:
+        # Прежний адрес (/shop/12), переименованный товар или опечатка: один товар, один адрес.
+        query = f"?{request.url.query}" if request.url.query else ""
+        return RedirectResponse(path + query, status_code=301)
     await record_product_view(
         request, injector_id
     )  # только после успешного ответа api: 404 не считается

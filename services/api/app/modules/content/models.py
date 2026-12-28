@@ -55,7 +55,13 @@ class AboutPhoto(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     image_key: Mapped[str] = mapped_column(String(255), unique=True)
+    # Есть ли лёгкие копии для сайта; NULL: воркер ещё не обработал (см. worker/image_variants.py).
+    has_variants: Mapped[bool | None] = mapped_column(default=None)
     caption: Mapped[str] = mapped_column(String(200), default="", server_default="")
     # Порядок показа, как у вопросов: новое фото получает максимум + 1.
     position: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_about_photos_pending_variants", "id", postgresql_where="has_variants IS NULL"),
+    )

@@ -147,14 +147,15 @@ class CatalogRepository:
         stmt = stmt.order_by(Injector.new_at.desc(), Injector.id.desc()).limit(limit)
         return list((await self._session.execute(stmt)).scalars().unique())
 
-    async def sitemap(self, limit: int) -> list[tuple[int, datetime]]:
+    async def sitemap(self, limit: int) -> list[tuple[int, str, str, datetime]]:
         rows = await self._session.execute(
-            select(Injector.id, Injector.updated_at)
+            select(Injector.id, Injector.oem_number, Manufacturer.slug, Injector.updated_at)
+            .join(Manufacturer, Manufacturer.id == Injector.manufacturer_id)
             .where(Injector.is_active.is_(True))
             .order_by(Injector.id)
             .limit(limit)
         )
-        return [(row[0], row[1]) for row in rows]
+        return [(row[0], row[1], row[2], row[3]) for row in rows]
 
     async def analogs_of(self, injector_id: int, *, only_active: bool = True) -> list[Injector]:
         """Товары, связанные с этим как аналоги (в обе стороны): сначала оригиналы, затем аналоги."""

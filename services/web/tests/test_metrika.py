@@ -18,8 +18,9 @@ from tests.fake_api import FakeApi
 ID = 12345678
 WEB = Path(__file__).resolve().parents[1]
 TEMPLATES = WEB / "app" / "templates"
-SCRIPT = f'<script src="/static/js/metrika.js" data-id="{ID}" defer></script>'
-BANNER = "Согласие на аналитику"
+SCRIPT = f'data-id="{ID}" defer></script>'
+BANNER = 'role="dialog"'
+BROWSER = {"user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/140 Safari/537.36"}
 
 
 @pytest_asyncio.fixture
@@ -31,7 +32,7 @@ async def site(settings: Settings, api: FakeApi) -> AsyncIterator[httpx.AsyncCli
     async with app.router.lifespan_context(app):
         await app.state.redis.flushdb()
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+            transport=httpx.ASGITransport(app=app), base_url="http://test", headers=BROWSER
         ) as client:
             yield client
 
@@ -131,6 +132,34 @@ async def test_policy_describes_analytics_only_when_it_is_used(
     site: httpx.AsyncClient, client: httpx.AsyncClient
 ) -> None:
     assert "ООО «Яндекс»" in (await site.get("/privacy")).text
+
+
+async def test_dialog_covers_the_page_until_answered(site: httpx.AsyncClient) -> None:
+    page = (await site.get("/shop")).text
+    # Страница под окном недоступна ни мышью, ни с клавиатуры, и не прокручивается; без JavaScript тоже.
+    for part in ("header", "main", "footer"):
+        assert f"<{part} inert" in page
+    assert '<body class="h-screen overflow-hidden' in page
+    dialog = page[page.index(BANNER) :]
+    assert dialog.index('value="yes"') < dialog.index('value="no"')
+    buttons = re.findall(r'<button class="([^"]+)" type="submit" name="analytics"', dialog)
+    assert len(set(buttons)) == 1  # отказ не спрятан: кнопки одинаковые
+
+    await choose(site, "no")
+    page = (await site.get("/shop")).text
+    assert "inert" not in page
+    assert '<body class="min-h-screen' in page
+
+
+async def test_dialog_does_not_hide_explanations_or_content_from_robots(
+    site: httpx.AsyncClient,
+) -> None:
+    for path in ("/cookies", "/privacy", "/consent"):
+        assert BANNER not in (await site.get(path)).text, path
+    robot = {"user-agent": "Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)"}
+    page = (await site.get("/", headers=robot)).text
+    assert BANNER not in page
+    assert "metrika.js" not in page
 
 
 # ------------------------------------------------------------------------------------ что не записывается

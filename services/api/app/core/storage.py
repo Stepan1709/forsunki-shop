@@ -5,6 +5,8 @@ from typing import Any
 import structlog
 from botocore.exceptions import ClientError
 
+from app.core.images import LARGE_WIDTH, SMALL_WIDTH, VARIANT_WIDTHS, variant_key
+
 log = structlog.get_logger("storage")
 
 
@@ -50,8 +52,31 @@ class ImageStorage:
             CacheControl="public, max-age=31536000, immutable",
         )
 
+    async def get(self, key: str) -> bytes:
+        response = await self._client.get_object(Bucket=self._bucket, Key=key)
+        async with response["Body"] as body:
+            data: bytes = await body.read()
+        return data
+
     async def delete(self, key: str) -> None:
         await self._client.delete_object(Bucket=self._bucket, Key=key)
+
+    async def delete_image(self, key: str) -> None:
+        """Удаляет картинку вместе с лёгкими копиями. Копий может не быть: S3 это не считает ошибкой."""
+        for name in (key, *(variant_key(key, width) for width in VARIANT_WIDTHS)):
+            await self.delete(name)
+
+    async def image_urls(self, key: str, has_variants: bool | None) -> dict[str, str | None]:
+        """Исходник и лёгкие копии (None, пока их нет)."""
+        return {
+            "url": await self.image_url(key),
+            "small_url": await self.image_url(variant_key(key, SMALL_WIDTH))
+            if has_variants
+            else None,
+            "large_url": await self.image_url(variant_key(key, LARGE_WIDTH))
+            if has_variants
+            else None,
+        }
 
     async def exists(self, key: str) -> bool:
         try:

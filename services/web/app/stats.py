@@ -12,7 +12,6 @@ User-Agent и сами сотрудники (администраторы и м�
 ломать страницу: счётчик просто пропускается.
 """
 
-import re
 from datetime import datetime, timedelta, timezone
 
 import structlog
@@ -22,6 +21,7 @@ from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.deps import current_user
+from app.user_agent import is_bot
 
 log = structlog.get_logger("stats")
 
@@ -34,21 +34,9 @@ PRODUCT_PREFIX = "stats:product:"
 # Пути, которые не являются страницами для посетителя.
 _IGNORED_PREFIXES = ("/static", "/health", "/metrics", "/admin", "/request-part")
 
-# Грубый, но достаточный признак бота: честные поисковые роботы и скрипты называют себя в User-Agent.
-_BOT = re.compile(
-    r"bot|crawl|spider|slurp|curl|wget|python|httpx|requests|java|go-http|monitor|uptime|probe|"
-    r"headless|preview|scanner|facebookexternalhit|lighthouse",
-    re.IGNORECASE,
-)
-
 
 def today_key() -> str:
     return datetime.now(_MSK).date().isoformat()
-
-
-def is_bot(user_agent: str | None) -> bool:
-    """Пустой User-Agent считаем ботом: настоящие браузеры его всегда присылают."""
-    return not user_agent or _BOT.search(user_agent) is not None
 
 
 def _is_countable_visitor(headers: dict[str, str], session: object) -> bool:

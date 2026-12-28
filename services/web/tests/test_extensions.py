@@ -143,6 +143,6 @@ async def test_product_form_selects_use_ids_and_names(admin: httpx.AsyncClient) 
 
 
 async def test_card_shows_names_from_dictionary(client: httpx.AsyncClient) -> None:
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert "Common Rail" in page
     assert "Пьезо" in page

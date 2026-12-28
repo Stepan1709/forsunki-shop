@@ -89,7 +89,12 @@ class ContentService:
                 ],
                 # Ключи, а не ссылки: подписанная ссылка живёт ограниченное время.
                 "photos": [
-                    {"id": p.id, "key": p.image_key, "caption": p.caption}
+                    {
+                        "id": p.id,
+                        "key": p.image_key,
+                        "caption": p.caption,
+                        "variants": p.has_variants,
+                    }
                     for p in await self._repo.list_photos()
                 ],
             }
@@ -97,7 +102,8 @@ class ContentService:
         data, _ = await self._cache.get_or_load(ABOUT_CACHE_KEY, ABOUT_CACHE_TTL_SECONDS, load)
         # get: в кэше может лежать запись прежней версии приложения, без фото.
         photos = [
-            {**p, "url": await self._storage.image_url(p["key"])} for p in data.get("photos", [])
+            {**p, **await self._storage.image_urls(p["key"], p.get("variants"))}
+            for p in data.get("photos", [])
         ]
         return AboutOut.model_validate({**data, "photos": photos})
 
@@ -201,7 +207,7 @@ class ContentService:
         await self._repo.delete_photo(photo)
         await self._commit()
         # Файл удаляем после commit: сбой оставит лишний файл в S3, а не ссылку на несуществующий.
-        await self._storage.delete(key)
+        await self._storage.delete_image(key)
         log.info("about_photo_deleted", photo_id=photo_id)
 
     async def move_photo(self, photo_id: int, direction: MoveDirection) -> None:
@@ -226,8 +232,8 @@ class ContentService:
         return photo
 
     async def _photo_out(self, photo: AboutPhoto) -> PhotoOut:
-        url = await self._storage.image_url(photo.image_key)
-        return PhotoOut(id=photo.id, url=url, caption=photo.caption)
+        urls = await self._storage.image_urls(photo.image_key, photo.has_variants)
+        return PhotoOut.model_validate({"id": photo.id, "caption": photo.caption, **urls})
 
     async def _commit(self) -> None:
         await self._session.commit()

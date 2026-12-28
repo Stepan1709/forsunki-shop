@@ -9,10 +9,10 @@
 <div class="grid gap-8 md:grid-cols-2">
   {# Галерея: крупное главное изображение и ряд миниатюр. Без JavaScript миниатюры остаются обычными ссылками
      на файл, главное изображение показывается как есть; с Alpine клик по миниатюре меняет крупное изображение. #}
-  <div class="space-y-3"{% if item.images %} x-data='{ current: {{ item.images[0].url | tojson }} }'{% endif %}>
+  <div class="space-y-3"{% if item.images %} x-data='{ current: {{ (item.images[0].large_url or item.images[0].url) | tojson }} }'{% endif %}>
     <div class="card aspect-square bg-slate-100 p-8 dark:bg-slate-700/40">
       {% if item.images %}
-        <img src="{{ item.images[0].url }}" :src="current" alt="{{ item.title }}" class="h-full w-full object-contain">
+        <img src="{{ item.images[0].large_url or item.images[0].url }}" :src="current" alt="{{ item.title }}" fetchpriority="high" class="h-full w-full object-contain">
       {% else %}
         {% include "partials/_placeholder.html" %}
       {% endif %}
@@ -21,11 +21,11 @@
       <ul class="flex flex-wrap gap-2" aria-label="Изображения товара">
         {% for image in item.images %}
           <li>
-            <a href="{{ image.url }}" target="_blank" rel="noopener" @click.prevent="current = {{ image.url | tojson | forceescape }}"
+            <a href="{{ image.url }}" target="_blank" rel="noopener" @click.prevent="current = {{ (image.large_url or image.url) | tojson | forceescape }}"
                class="card block h-16 w-16 overflow-hidden bg-slate-100 p-1 dark:bg-slate-700/40"
-               :class="current === {{ image.url | tojson | forceescape }} ? 'ring-2 ring-brand-500' : ''"
+               :class="current === {{ (image.large_url or image.url) | tojson | forceescape }} ? 'ring-2 ring-brand-500' : ''"
                aria-label="Показать изображение {{ loop.index }}">
-              <img src="{{ image.url }}" alt="" loading="lazy" class="h-full w-full object-contain">
+              <img src="{{ image.small_url or image.url }}" alt="" loading="lazy" decoding="async" class="h-full w-full object-contain">
             </a>
           </li>
         {% endfor %}
@@ -63,7 +63,7 @@
     <a href="/request-part?injector_id={{ item.id }}" class="{{ 'btn-primary' if item.stock <= 0 else 'btn-secondary' }} mt-4">{{ 'Оставить заявку на товар' if item.stock <= 0 else 'Дозаказать товар' }}</a>
 
     {% if item.is_analog and originals %}
-      <a href="{{ '/shop/' ~ originals[0].id if originals | length == 1 else '#originals' }}" class="btn-secondary mt-4">Посмотреть оригинал</a>
+      <a href="{{ product_url(originals[0]) if originals | length == 1 else '#originals' }}" class="btn-secondary mt-4">Посмотреть оригинал</a>
     {% endif %}
 
     {% if item.stock > 0 %}

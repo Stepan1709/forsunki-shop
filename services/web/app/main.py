@@ -2,14 +2,13 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import httpx
 import structlog
 from fastapi import Depends, FastAPI
-from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 
+from app.assets import STATIC, CachedStaticFiles
 from app.clientip import ClientIpMiddleware
 from app.config import Settings
 from app.deps import csrf_protect
@@ -46,7 +45,6 @@ from app.stats import StatsMiddleware
 from app.tracing import instrument_app, setup_tracing, shutdown_tracing
 
 log = structlog.get_logger("web")
-STATIC = Path(__file__).parent / "static"
 
 
 def create_app(
@@ -95,7 +93,7 @@ def create_app(
     app.add_middleware(CanonicalAddressMiddleware, settings=settings)
     app.add_middleware(ClientIpMiddleware, trusted_proxies=settings.trusted_proxies)
 
-    app.mount("/static", StaticFiles(directory=STATIC, check_dir=False), name="static")
+    app.mount("/static", CachedStaticFiles(directory=STATIC, check_dir=False), name="static")
     app.include_router(pages.health_router)
     app.include_router(brand.router)
     app.include_router(seo.router)

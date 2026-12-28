@@ -99,6 +99,6 @@ async def test_logo_is_in_header_and_footer(client: httpx.AsyncClient) -> None:
     page = (await client.get("/")).text
     header = page[: page.index("</header>")]
     footer = page[page.index("<footer") :]
-    assert "/static/brand/logo-256.png" in header
-    assert "/static/brand/logo-256.png" in footer
+    assert "/static/brand/logo-108.webp?v=" in header
+    assert "/static/brand/logo-108.webp?v=" in footer
     assert 'alt=""' in header  # название магазина рядом, картинка декоративная

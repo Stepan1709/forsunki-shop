@@ -87,7 +87,7 @@ async def test_shop_actuator_filter_is_forwarded_and_selectable(
 async def test_actuator_badge_is_shown_in_list_and_card_only_when_set(
     client: httpx.AsyncClient,
 ) -> None:
-    card = await client.get("/shop/1")
+    card = await client.get("/shop/bosch-0445110183-1")
     assert "Пьезо" in card.text  # у товара 1 привод пьезо
     listing = await client.get("/shop")
     assert "Пьезо" in listing.text
@@ -149,7 +149,7 @@ async def test_shop_bad_cursor_shows_notice_instead_of_error(client: httpx.Async
 
 
 async def test_card_page_and_unknown_id(client: httpx.AsyncClient) -> None:
-    card = await client.get("/shop/1")
+    card = await client.get("/shop/bosch-0445110183-1")
     assert card.status_code == 200
     assert "Mercedes-Benz OM651" in card.text
     assert "45 000,00 ₽" in card.text
@@ -166,27 +166,31 @@ async def test_unknown_page_is_friendly_404(client: httpx.AsyncClient) -> None:
 
 async def test_api_down_shows_503_page(client: httpx.AsyncClient, api: FakeApi) -> None:
     api.down = True
-    response = await client.get("/shop/1")
+    response = await client.get("/shop/bosch-0445110183-1")
     assert response.status_code == 503
     assert "временно недоступен" in response.text
 
 
 # ------------------------------------------------------------------------------------ корзина и заказ
 async def test_anonymous_add_to_cart_redirects_htmx_to_login(client: httpx.AsyncClient) -> None:
-    token = csrf_of((await client.get("/shop/1")).text)
+    token = csrf_of((await client.get("/shop/bosch-0445110183-1")).text)
     response = await client.post(
         "/cart/add",
         data={"injector_id": "1", "quantity": "1"},
-        headers={**HTMX, "X-CSRF-Token": token, "HX-Current-URL": "http://test/shop/1"},
+        headers={
+            **HTMX,
+            "X-CSRF-Token": token,
+            "HX-Current-URL": "http://test/shop/bosch-0445110183-1",
+        },
     )
     assert response.status_code == 204
-    assert response.headers["HX-Redirect"] == "/login?next=/shop/1"
+    assert response.headers["HX-Redirect"] == "/login?next=/shop/bosch-0445110183-1"
 
 
 async def test_add_to_cart_accumulates_and_signals_badge(
     buyer: httpx.AsyncClient, api: FakeApi
 ) -> None:
-    token = csrf_of((await buyer.get("/shop/1")).text)
+    token = csrf_of((await buyer.get("/shop/bosch-0445110183-1")).text)
     for _ in range(2):
         response = await buyer.post(
             "/cart/add",
@@ -200,7 +204,7 @@ async def test_add_to_cart_accumulates_and_signals_badge(
 
 
 async def test_add_more_than_stock_shows_message(buyer: httpx.AsyncClient) -> None:
-    token = csrf_of((await buyer.get("/shop/1")).text)
+    token = csrf_of((await buyer.get("/shop/bosch-0445110183-1")).text)
     response = await buyer.post(
         "/cart/add",
         data={"injector_id": "1", "quantity": "50"},
@@ -210,7 +214,7 @@ async def test_add_more_than_stock_shows_message(buyer: httpx.AsyncClient) -> No
 
 
 async def test_cart_page_change_and_remove(buyer: httpx.AsyncClient) -> None:
-    token = csrf_of((await buyer.get("/shop/1")).text)
+    token = csrf_of((await buyer.get("/shop/bosch-0445110183-1")).text)
     await buyer.post(
         "/cart/add",
         data={"injector_id": "1", "quantity": "1"},
@@ -237,7 +241,7 @@ async def test_cart_page_change_and_remove(buyer: httpx.AsyncClient) -> None:
 async def test_checkout_creates_order_once_per_form_key(
     buyer: httpx.AsyncClient, api: FakeApi
 ) -> None:
-    token = csrf_of((await buyer.get("/shop/1")).text)
+    token = csrf_of((await buyer.get("/shop/bosch-0445110183-1")).text)
     await buyer.post(
         "/cart/add",
         data={"injector_id": "1", "quantity": "2"},
@@ -264,7 +268,7 @@ async def test_checkout_with_empty_cart_shows_error(buyer: httpx.AsyncClient) ->
 
 
 async def _place_order(buyer: httpx.AsyncClient) -> str:
-    token = csrf_of((await buyer.get("/shop/1")).text)
+    token = csrf_of((await buyer.get("/shop/bosch-0445110183-1")).text)
     await buyer.post(
         "/cart/add",
         data={"injector_id": "1", "quantity": "1"},

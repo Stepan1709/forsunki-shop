@@ -49,6 +49,6 @@ async def test_master_menu_has_no_admin_sections(master: httpx.AsyncClient) -> N
 
 
 async def test_master_views_are_not_counted(app: FastAPI, master: httpx.AsyncClient) -> None:
-    await master.get("/shop/1", headers=BROWSER)
+    await master.get("/shop/bosch-0445110183-1", headers=BROWSER)
     await master.get("/", headers=BROWSER)
     assert await app.state.redis.get(f"{VIEWS_PREFIX}{today_key()}") is None

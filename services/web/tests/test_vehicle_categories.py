@@ -70,7 +70,7 @@ async def test_shop_opens_without_filter_when_categories_request_fails(
 
 
 async def test_card_page_shows_categories(client: httpx.AsyncClient) -> None:
-    page = (await client.get("/shop/1")).text  # у товара 1 тип техники «Легковые»
+    page = (await client.get("/shop/bosch-0445110183-1")).text  # у товара 1 тип техники «Легковые»
     assert ">Легковые</span>" in page
 
 

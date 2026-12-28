@@ -1,9 +1,9 @@
 {# Плитка товара. Вся плитка ссылка на карточку (растянутая ссылка), а кнопка «Аналоги» отдельная: вложить ссылку в ссылку нельзя. #}
 <div class="card group relative flex flex-col overflow-hidden transition hover:border-brand-500">
-  <a href="/shop/{{ i.id }}" class="absolute inset-0 z-0" aria-label="{{ i.title }}"></a>
-  <div class="aspect-[4/3] bg-slate-100 p-4 dark:bg-slate-700/40">
+  <a href="{{ product_url(i) }}" class="absolute inset-0 z-0" aria-label="{{ i.title }}"></a>
+  <div class="aspect-[4/3] overflow-hidden bg-slate-100 p-4 dark:bg-slate-700/40">
     {% if i.image_url %}
-      <img src="{{ i.image_url }}" alt="{{ i.title }}" loading="lazy" class="h-full w-full object-contain">
+      <img src="{{ i.image_small_url or i.image_url }}" alt="{{ i.title }}" loading="lazy" decoding="async" class="h-full w-full object-contain">
     {% else %}
       {% include "partials/_placeholder.html" %}
     {% endif %}
@@ -30,7 +30,7 @@
       {% endif %}
     </div>
     {% if i.analogs_count > 0 %}
-      <a href="/shop/{{ i.id }}#analogs" class="btn-secondary relative z-10 mt-1 w-full justify-center text-sm">{{ 'Оригинал и аналоги' if i.is_analog else 'Аналоги' }} ({{ i.analogs_count }})</a>
+      <a href="{{ product_url(i) }}#analogs" class="btn-secondary relative z-10 mt-1 w-full justify-center text-sm">{{ 'Оригинал и аналоги' if i.is_analog else 'Аналоги' }} ({{ i.analogs_count }})</a>
     {% endif %}
   </div>
 </div>

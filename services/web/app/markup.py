@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.config import Settings
+from app.product_url import product_url
 from app.shop_profile import ShopInfo
 
 Json = dict[str, Any]
@@ -183,7 +184,7 @@ def faq_page(faq: list[Json], settings: Settings) -> Json:
 
 def product(item: Json, settings: Settings) -> Json:
     site = _site(settings)
-    url = f"{site}/shop/{item['id']}"
+    url = site + product_url(item)
     condition = "NewCondition" if item["condition"] == "new" else "RefurbishedCondition"
     return _clean(
         {

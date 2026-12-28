@@ -45,7 +45,7 @@ def head(page: str) -> tuple[str | None, str | None]:
 
 
 async def test_test_server_is_closed_by_default(client: httpx.AsyncClient) -> None:
-    for path in ("/", "/shop", "/shop/1", "/repair"):
+    for path in ("/", "/shop", "/shop/bosch-0445110183-1", "/repair"):
         assert head((await client.get(path)).text) == ("noindex, nofollow", None), path
     robots = (await client.get("/robots.txt")).text
     assert "Disallow:\n" in robots  # обход разрешён, иначе робот не прочитает noindex
@@ -63,7 +63,7 @@ async def test_test_server_is_closed_by_default(client: httpx.AsyncClient) -> No
         (f"/shop?class={DICT_CLASSES[0]['slug']}", "/shop"),
         ("/shop?class=unknown", "/shop"),
         ("/shop?manufacturer=&q=", "/shop"),
-        ("/shop/1?preview=small", "/shop/1"),
+        ("/shop/bosch-0445110183-1?preview=small", "/shop/bosch-0445110183-1"),
     ],
 )
 async def test_every_page_has_one_main_address(
@@ -116,7 +116,7 @@ async def test_robots_and_sitemap(site: httpx.AsyncClient, api: FakeApi) -> None
     ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
     urls = [u.text for u in ElementTree.fromstring(response.text).iter(f"{ns}loc")]  # noqa: S314
     assert {f"{SITE}/", f"{SITE}/shop", f"{SITE}/repair", f"{SITE}/about"} <= set(urls)
-    assert f"{SITE}/shop/1" in urls
+    assert f"{SITE}/shop/bosch-0445110183-1" in urls
     assert "<lastmod>2026-12-20</lastmod>" in response.text
     assert len(urls) == len(set(urls))
     # Всё, что в карте, действительно открыто для поиска и это основной адрес.

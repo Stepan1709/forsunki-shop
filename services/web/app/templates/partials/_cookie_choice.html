@@ -1,7 +1,8 @@
-{# Две равноценные кнопки: отказаться так же просто, как согласиться. next: куда вернуться. #}
-<form method="post" action="/cookies" class="flex flex-col gap-2 sm:flex-row">
+{# Две равноценные кнопки: отказаться так же просто, как согласиться. next: куда вернуться; on_light: на светлом фоне. #}
+{% set look = "border-2 border-slate-900 text-slate-900 hover:bg-slate-900 hover:text-white" if on_light else "btn-secondary" %}
+<form method="post" action="/cookies" class="flex flex-col gap-3 sm:flex-row">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="next" value="{{ next }}">
-  <button class="btn-secondary whitespace-nowrap px-5 py-3" type="submit" name="analytics" value="yes">Принять аналитику</button>
-  <button class="btn-secondary whitespace-nowrap px-5 py-3" type="submit" name="analytics" value="no">Только необходимые</button>
+  <button class="btn flex-1 whitespace-nowrap {{ look }}" type="submit" name="analytics" value="yes">Принять аналитику</button>
+  <button class="btn flex-1 whitespace-nowrap {{ look }}" type="submit" name="analytics" value="no">Только необходимые</button>
 </form>
