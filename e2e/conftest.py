@@ -170,10 +170,10 @@ def buy(visitor: SiteVisitor) -> None:
     """Магазин -> карточка -> корзина -> заказ -> оплата на странице провайдера."""
     client = visitor.client
     shop = client.get("/shop", params={"condition": "new"})
-    ids = list(dict.fromkeys(re.findall(r'href="/shop/(\d+)"', shop.text)))
-    assert ids, "в магазине нет товаров (выполните make seed)"
+    paths = list(dict.fromkeys(re.findall(r'href="(/shop/[^"/?#]+-\d+)"', shop.text)))
+    assert paths, "в магазине нет товаров (выполните make seed)"
     # Первый товар в наличии: часть каталога могли распродать предыдущие запуски.
-    cards = ((i, client.get(f"/shop/{i}").text) for i in ids)
+    cards = ((path.rpartition("-")[2], client.get(path).text) for path in paths)
     chosen, card = next(((i, page) for i, page in cards if "В корзину" in page), ("", ""))
     assert chosen, "в первых товарах каталога нет остатка (make seed COUNT=2000)"
     token = csrf(card)

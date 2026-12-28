@@ -58,11 +58,14 @@ class InjectorListItem(BaseModel):
     analogs_count: int = 0  # сколько товаров связано с этим как аналоги (в обе стороны)
     vehicle_categories: list[VehicleCategoryOut] = Field(default_factory=list)  # типы техники
     image_url: str | None = None  # временная ссылка на картинку, строится при каждом ответе
+    image_small_url: str | None = None  # лёгкая копия для плитки; None, пока воркер её не сделал
 
 
 class InjectorImageOut(BaseModel):
     id: int
     url: str  # временная ссылка, строится при каждом ответе
+    small_url: str | None = None  # лёгкие копии (WebP); None, пока воркер их не сделал
+    large_url: str | None = None
 
 
 class InjectorCard(InjectorListItem):
@@ -188,5 +191,9 @@ class AnalogLinkOut(BaseModel):
 
 
 class SitemapItem(BaseModel):
+    """Всё, из чего сайт строит адрес страницы товара, и дата изменения."""
+
     id: int
+    oem_number: str
+    manufacturer_slug: str
     updated_at: datetime

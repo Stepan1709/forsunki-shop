@@ -1,5 +1,6 @@
 """Аналоги на сайте: кнопка в плитке, блок на карточке, «Посмотреть оригинал», правка в админке."""
 
+import re
 from typing import Any
 
 import httpx
@@ -44,7 +45,7 @@ async def test_tile_shows_analogs_button_only_when_there_are_analogs(
     assert "#analogs" not in page  # у товаров из тестовых данных аналогов нет
     monkeypatch.setitem(INJECTORS, 1, {**INJECTORS[1], "analogs_count": 3})
     page = (await client.get("/shop")).text
-    assert 'href="/shop/1#analogs"' in page
+    assert 'href="/shop/bosch-0445110183-1#analogs"' in page
     assert "Аналоги (3)" in page
 
 
@@ -59,7 +60,7 @@ async def test_tile_of_analog_is_marked_and_button_mentions_original(
 
 async def test_tile_still_links_to_the_card(client: httpx.AsyncClient) -> None:
     page = (await client.get("/shop")).text
-    assert 'href="/shop/1"' in page  # растянутая ссылка плитки на карточку
+    assert 'href="/shop/bosch-0445110183-1"' in page  # растянутая ссылка плитки на карточку
 
 
 # ------------------------------------------------------------------------------------ карточка
@@ -71,11 +72,11 @@ async def test_original_card_lists_analogs_with_same_tiles(
         related(22, "Китайская копия Б", analog=True),
     ]
     with_analogs(monkeypatch, 1, is_analog=False, links=links)
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert 'id="analogs"' in page
     assert ">Аналоги</h2>" in page
     assert "Китайская копия А" in page
-    assert 'href="/shop/21"' in page  # плитки как в магазине
+    assert '-21"' in page  # плитки как в магазине
     assert "Посмотреть оригинал" not in page  # у оригинала такой кнопки нет
     assert 'id="originals"' not in page
 
@@ -85,9 +86,9 @@ async def test_analog_card_has_view_original_button_pointing_to_it(
 ) -> None:
     links = [related(30, "Оригинал Bosch", analog=False), related(31, "Другая копия", analog=True)]
     with_analogs(monkeypatch, 1, is_analog=True, links=links)
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert ">Аналог</span>" in page
-    assert 'href="/shop/30" class="btn-secondary mt-4">Посмотреть оригинал' in page
+    assert re.search(r'href="/shop/[^"]+-30" class="btn-secondary mt-4">Посмотреть оригинал', page)
     assert ">Оригинал</h2>" in page
     assert ">Другие аналоги</h2>" in page
     assert page.index("Оригинал Bosch") < page.index("Другая копия")  # сначала оригинал
@@ -98,7 +99,7 @@ async def test_view_original_scrolls_to_block_when_there_are_several(
 ) -> None:
     links = [related(40, "Оригинал 1", analog=False), related(41, "Оригинал 2", analog=False)]
     with_analogs(monkeypatch, 1, is_analog=True, links=links)
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert 'href="#originals"' in page
     assert 'id="originals"' in page
     assert ">Оригиналы</h2>" in page
@@ -108,12 +109,12 @@ async def test_analog_without_known_original_has_no_button(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with_analogs(monkeypatch, 1, is_analog=True, links=[related(50, "Другая копия", analog=True)])
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert "Посмотреть оригинал" not in page  # оригинал не задан, кнопка вела бы в никуда
 
 
 async def test_card_without_links_has_no_analog_block(client: httpx.AsyncClient) -> None:
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert 'id="analogs"' not in page
 
 

@@ -37,8 +37,8 @@ def test_tailwind_uses_class_based_dark_mode() -> None:
 
 def test_header_and_footer_are_darker_than_the_page() -> None:
     base = (WEB / "app" / "templates" / "base.html").read_text(encoding="utf-8")
-    assert re.search(r"<header class=\"[^\"]*bg-slate-950", base)
-    assert re.search(r"<footer class=\"[^\"]*bg-slate-950", base)
+    assert re.search(r"<header[^>]* class=\"[^\"]*bg-slate-950", base)
+    assert re.search(r"<footer[^>]* class=\"[^\"]*bg-slate-950", base)
 
 
 # ------------------------------------------------------------------------------------ резкие углы
@@ -133,12 +133,12 @@ async def test_condition_badges_are_light_green_and_light_yellow(
     page = (await client.get("/shop")).text
     assert 'bg-tone-5 text-slate-900">Новая<' in page  # «новая» светло-зелёная
     assert 'bg-tone-1 text-slate-900">Восстановленная<' in page  # «восстановленная» светло-жёлтая
-    card = (await client.get("/shop/1")).text
+    card = (await client.get("/shop/bosch-0445110183-1")).text
     assert 'bg-tone-5 text-slate-900">Новая<' in card
 
 
 async def test_other_product_badges_lie_between_yellow_and_green(client: httpx.AsyncClient) -> None:
-    card = (await client.get("/shop/1")).text
+    card = (await client.get("/shop/bosch-0445110183-1")).text
     for label, tone in (("Bosch", 2), ("Common Rail", 3), ("Пьезо", 4)):
         assert f'bg-tone-{tone} text-slate-900">{label}<' in card, label
 
@@ -165,7 +165,7 @@ def test_status_badges_use_the_yellow_green_scale() -> None:
     ("path", "tab"),
     [
         ("/shop", "/shop"),
-        ("/shop/1", "/shop"),  # карточка товара относится к магазину
+        ("/shop/bosch-0445110183-1", "/shop"),  # карточка товара относится к магазину
         ("/repair", "/repair"),
         ("/about", "/about"),
     ],
@@ -276,7 +276,7 @@ async def test_repair_buttons_lead_to_the_form(client: httpx.AsyncClient) -> Non
     page = (await client.get("/repair")).text
     assert 'id="repair-box"' in page
     # Скрипт стоит до формы и без defer: иначе браузер сам прыгнул бы к якорю.
-    script = '<script src="/static/js/repair_scroll.js"></script>'
+    script = '<script src="/static/js/repair_scroll.js?v='
     assert page.index(script) < page.index('id="repair-box"')
     assert 'href="/repair"' in page  # меню
 

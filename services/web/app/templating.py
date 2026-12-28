@@ -11,12 +11,14 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from app.assets import static_url
 from app.config import Settings
 from app.deps import CurrentUser, current_user
 from app.markup import Crumb, breadcrumbs, business, graph
 from app.metrika import metrika_for
+from app.product_url import product_url
 from app.seo import seo_for
-from app.sessions import Session
+from app.sessions import Session, mask_token
 from app.shop_profile import shop_of
 
 BASE = Path(__file__).parent
@@ -116,6 +118,8 @@ templates.env.globals.update(
     part_kinds=PART_KINDS,
     rubles_input=rubles_input,
     main_tabs=MAIN_TABS,
+    static=static_url,
+    product_url=product_url,
     max_image_bytes=MAX_IMAGE_BYTES,  # лимит одной картинки: нужен скрипту загрузки (data-max-bytes)
 )
 
@@ -160,7 +164,8 @@ def render(
     full: dict[str, Any] = {
         "request": request,
         "user": user,
-        "csrf_token": session.csrf_token,
+        # Маскируется заново на каждой странице: ответы сжимаются, и неизменный токен можно было бы угадать по размеру (BREACH).
+        "csrf_token": mask_token(session.csrf_token),
         "flash": session.pop_flash(),
         "goals": session.pop_goals(),
         "metrika": metrika_for(request, settings, is_staff=user is not None and user.is_staff),

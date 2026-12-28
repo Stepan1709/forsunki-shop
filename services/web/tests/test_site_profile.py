@@ -78,7 +78,7 @@ async def test_manifest_and_preview_use_the_name(client: httpx.AsyncClient, api:
     assert manifest["name"] == "Дизель-Сервис"
     page = (await client.get("/")).text
     assert 'property="og:site_name" content="Дизель-Сервис"' in page
-    product = (await client.get("/shop/1")).text
+    product = (await client.get("/shop/bosch-0445110183-1")).text
     assert "Дизель-Сервис" in re.search(r'property="og:title" content="([^"]*)"', product).group(1)  # type: ignore[union-attr]
 
 

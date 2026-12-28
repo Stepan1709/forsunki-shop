@@ -10,7 +10,8 @@ from redis.exceptions import RedisError
 
 from app.charts import bar_chart, format_number, nice_ceiling
 from app.routes.admin_stats import default_group, point_label, resolve_period
-from app.stats import PRODUCT_PREFIX, VIEWS_PREFIX, is_bot, today_key
+from app.stats import PRODUCT_PREFIX, VIEWS_PREFIX, today_key
+from app.user_agent import is_bot
 from tests.conftest import csrf_of
 from tests.fake_api import FakeApi
 
@@ -38,16 +39,16 @@ async def test_page_view_is_counted_for_a_browser(app: FastAPI, client: httpx.As
 async def test_product_card_counts_page_and_product_view(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
-    response = await client.get("/shop/1", headers=BROWSER)
+    response = await client.get("/shop/bosch-0445110183-1", headers=BROWSER)
     assert response.status_code == 200
     assert await views(app) == 1
     assert await product_views(app, 1) == 1
-    await client.get("/shop/1", headers=BROWSER)
+    await client.get("/shop/bosch-0445110183-1", headers=BROWSER)
     assert await product_views(app, 1) == 2
 
 
 async def test_logged_in_customer_is_counted(app: FastAPI, buyer: httpx.AsyncClient) -> None:
-    await buyer.get("/shop/1", headers=BROWSER)
+    await buyer.get("/shop/bosch-0445110183-1", headers=BROWSER)
     assert await views(app) == 1
     assert await product_views(app, 1) == 1
 
@@ -65,7 +66,7 @@ async def test_bots_and_htmx_updates_are_not_counted(
     app: FastAPI, client: httpx.AsyncClient, headers: dict[str, str]
 ) -> None:
     await client.get("/", headers=headers)
-    await client.get("/shop/1", headers=headers)
+    await client.get("/shop/bosch-0445110183-1", headers=headers)
     assert await views(app) == 0
     assert await product_views(app, 1) == 0
 
@@ -92,7 +93,7 @@ async def test_missing_product_is_not_counted_as_view(
 
 
 async def test_admin_browsing_is_not_counted(app: FastAPI, admin: httpx.AsyncClient) -> None:
-    await admin.get("/shop/1", headers=BROWSER)
+    await admin.get("/shop/bosch-0445110183-1", headers=BROWSER)
     await admin.get("/", headers=BROWSER)
     await admin.get("/admin/stats", headers=BROWSER)
     assert await views(app) == 0
@@ -107,7 +108,7 @@ async def test_redis_failure_does_not_break_the_page(
 
     monkeypatch.setattr(app.state.redis, "incr", broken)
     monkeypatch.setattr(app.state.redis, "hincrby", broken)
-    response = await client.get("/shop/1", headers=BROWSER)
+    response = await client.get("/shop/bosch-0445110183-1", headers=BROWSER)
     assert response.status_code == 200
     assert "Mercedes-Benz OM651" in response.text
 

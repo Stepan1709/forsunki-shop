@@ -72,12 +72,15 @@ class InjectorImage(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     injector_id: Mapped[int] = mapped_column(ForeignKey("injectors.id", ondelete="CASCADE"))
     image_key: Mapped[str] = mapped_column(String(255), unique=True)  # ключ объекта в S3
+    # Есть ли лёгкие копии для сайта; NULL: воркер ещё не обработал (см. worker/image_variants.py).
+    has_variants: Mapped[bool | None] = mapped_column(default=None)
     position: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
         CheckConstraint("position >= 0", name="position_non_negative"),
         Index("ix_injector_images_injector_position", "injector_id", "position"),
+        Index("ix_injector_images_pending_variants", "id", postgresql_where="has_variants IS NULL"),
     )
 
 

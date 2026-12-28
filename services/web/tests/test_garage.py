@@ -245,7 +245,7 @@ async def test_card_shows_fit_badge_for_matching_engine(
 ) -> None:
     api.garage = [car(1, OM651)]  # товар 1 подходит к двигателю 1
     await _select(buyer, 1)
-    page = (await buyer.get("/shop/1")).text
+    page = (await buyer.get("/shop/bosch-0445110183-1")).text
     assert "Подходит к вашему авто: Mercedes-Benz C220" in page
 
 
@@ -254,7 +254,7 @@ async def test_card_says_no_data_when_engine_does_not_match(
 ) -> None:
     api.garage = [car(1, {"id": 2, "name": "VW CBAB 2.0 TDI CR"})]
     await _select(buyer, 1)
-    page = (await buyer.get("/shop/1")).text
+    page = (await buyer.get("/shop/bosch-0445110183-1")).text
     assert "Нет данных о совместимости с вашим авто" in page
     assert "Подходит к вашему авто" not in page
 
@@ -264,11 +264,11 @@ async def test_card_says_no_data_for_text_engine_and_nothing_for_guest(
 ) -> None:
     api.garage = [car(1, engine_text="Свой мотор")]
     await _select(buyer, 1)
-    assert "Нет данных о совместимости" in (await buyer.get("/shop/1")).text
+    assert "Нет данных о совместимости" in (await buyer.get("/shop/bosch-0445110183-1")).text
 
 
 async def test_card_has_no_badge_without_selected_vehicle(buyer: httpx.AsyncClient) -> None:
-    page = (await buyer.get("/shop/1")).text
+    page = (await buyer.get("/shop/bosch-0445110183-1")).text
     assert "совместимости" not in page
     assert "Подходит к вашему авто" not in page
 

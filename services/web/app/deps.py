@@ -8,7 +8,7 @@ from fastapi import Depends, Request
 
 from app.api_client import ApiClient, AuthRequired
 from app.config import Settings
-from app.sessions import Session, SessionStore
+from app.sessions import Session, SessionStore, unmask_token
 
 
 class Forbidden(Exception):
@@ -100,5 +100,5 @@ async def csrf_protect(request: Request, session: SessionDep) -> None:
         form = await request.form()
         value = form.get("csrf_token")
         supplied = value if isinstance(value, str) else None
-    if not supplied or not hmac.compare_digest(supplied, session.csrf_token):
+    if not hmac.compare_digest(unmask_token(supplied or "").encode(), session.csrf_token.encode()):
         raise CsrfFailed

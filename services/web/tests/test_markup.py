@@ -110,7 +110,7 @@ async def test_faq_repeats_visible_questions(client: httpx.AsyncClient) -> None:
 
 
 async def test_product_page(client: httpx.AsyncClient) -> None:
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     item = nodes(page)["Product"]
     assert item["mpn"] == "0 445 110 183"
     assert item["offers"]["price"] == "45000.00"
@@ -137,7 +137,15 @@ async def test_classes_have_their_own_texts(client: httpx.AsyncClient) -> None:
 
 
 async def test_public_pages_have_unique_texts_and_one_h1(client: httpx.AsyncClient) -> None:
-    paths = ["/", "/shop", "/shop?class=tnvd", "/shop/1", "/repair", "/about", "/privacy"]
+    paths = [
+        "/",
+        "/shop",
+        "/shop?class=tnvd",
+        "/shop/bosch-0445110183-1",
+        "/repair",
+        "/about",
+        "/privacy",
+    ]
     pages = [(await client.get(p)).text for p in paths]
     texts = [meta(p) for p in pages]
     assert len({t for t, _ in texts}) == len(paths)

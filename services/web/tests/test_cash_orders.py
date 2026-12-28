@@ -16,7 +16,7 @@ def _seed_order(api: FakeApi, method: str = "cash") -> str:
 
 
 async def _cart_with_item(buyer: httpx.AsyncClient) -> tuple[str, str]:
-    token = csrf_of((await buyer.get("/shop/1")).text)
+    token = csrf_of((await buyer.get("/shop/bosch-0445110183-1")).text)
     await buyer.post(
         "/cart/add",
         data={"injector_id": "1", "quantity": "1"},

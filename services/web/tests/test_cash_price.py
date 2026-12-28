@@ -37,7 +37,7 @@ async def test_list_card_shows_cash_price_under_regular(client: httpx.AsyncClien
 
 
 async def test_card_shows_cash_price(client: httpx.AsyncClient) -> None:
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert "При оплате при получении" in page
     assert "наличными или переводом" in page
 
@@ -47,7 +47,7 @@ async def test_no_cash_line_without_separate_price(
 ) -> None:
     monkeypatch.setitem(INJECTORS, 1, {**INJECTORS[1], "cash_price_kopecks": None})
     assert CASH_LINE not in (await client.get("/shop")).text
-    assert "При оплате при получении" not in (await client.get("/shop/1")).text
+    assert "При оплате при получении" not in (await client.get("/shop/bosch-0445110183-1")).text
 
 
 async def test_no_cash_line_when_prices_are_equal(
@@ -59,7 +59,7 @@ async def test_no_cash_line_when_prices_are_equal(
 
 # ------------------------------------------------------------------------------------ корзина
 async def _cart_page(buyer: httpx.AsyncClient, quantity: int = 2) -> str:
-    token = csrf_of((await buyer.get("/shop/1")).text)
+    token = csrf_of((await buyer.get("/shop/bosch-0445110183-1")).text)
     await buyer.post(
         "/cart/add",
         data={"injector_id": "1", "quantity": str(quantity)},

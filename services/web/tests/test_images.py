@@ -300,7 +300,7 @@ async def test_gallery_shows_main_image_and_thumbnails(
     client: httpx.AsyncClient, api: FakeApi
 ) -> None:
     api.overrides["/catalog/injectors/1"] = lambda call: Response(200, json=card_with_images(3))
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert (
         'src="http://s3.test/0.jpg?sig=a&amp;x=1"' in page
     )  # крупное главное (амперсанд экранирован)
@@ -315,13 +315,13 @@ async def test_gallery_with_single_image_has_no_thumbnails(
     client: httpx.AsyncClient, api: FakeApi
 ) -> None:
     api.overrides["/catalog/injectors/1"] = lambda call: Response(200, json=card_with_images(1))
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert 'src="http://s3.test/0.jpg?sig=a&amp;x=1"' in page
     assert "Показать изображение" not in page
 
 
 async def test_card_without_images_shows_placeholder(client: httpx.AsyncClient) -> None:
-    page = (await client.get("/shop/1")).text  # у товара 1 изображений нет
+    page = (await client.get("/shop/bosch-0445110183-1")).text  # у товара 1 изображений нет
     assert "<svg" in page
     assert "x-data=" not in page.split("<h1", 1)[0].split('<div class="grid', 1)[-1]
     assert "Показать изображение" not in page
@@ -333,6 +333,6 @@ async def test_gallery_urls_cannot_break_out_of_attributes(
     evil = card_with_images(2)
     evil["images"][1]["url"] = 'http://s3.test/x.jpg" onmouseover="alert(1)'
     api.overrides["/catalog/injectors/1"] = lambda call: Response(200, json=evil)
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert 'onmouseover="alert(1)' not in page
     assert "&#34; onmouseover=&#34;alert(1)" in page or "\\u0022 onmouseover" in page

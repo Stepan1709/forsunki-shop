@@ -22,3 +22,12 @@ def image_extension(data: bytes, content_type: str, max_bytes: int) -> str:
     if not data.startswith(signature) or (content_type == "image/webp" and data[8:12] != b"WEBP"):
         raise AppError("Содержимое файла не соответствует его типу", status_code=415)
     return extension
+
+
+# Лёгкие копии картинок (WebP), которые показывает сайт: плитка в списке и крупное изображение на странице.
+SMALL_WIDTH, LARGE_WIDTH = VARIANT_WIDTHS = (480, 1200)
+
+
+def variant_key(key: str, width: int) -> str:
+    """Ключ копии рядом с исходником: `about/abc.png` -> `about/abc.w480.webp`."""
+    return f"{key.rpartition('.')[0]}.w{width}.webp"

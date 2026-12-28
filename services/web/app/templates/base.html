@@ -28,19 +28,19 @@
   <meta property="og:image:alt" content="{{ shop.shop_name }}">
   <meta name="twitter:card" content="{{ og.twitter_card }}">
   {% if schema_graph %}<script type="application/ld+json">{{ schema_graph | tojson }}</script>{% endif %}
-  <link rel="stylesheet" href="/static/css/app.css">
-  <script src="/static/vendor/htmx.min.js" defer></script>
-  <script src="/static/vendor/alpine.min.js" defer></script>
-  {% if metrika.counter_id %}<script src="/static/js/metrika.js" data-id="{{ metrika.counter_id }}" defer></script>{% endif %}
+  <link rel="stylesheet" href="{{ static('css/app.css') }}">
+  <script src="{{ static('vendor/htmx.min.js') }}" defer></script>
+  <script src="{{ static('vendor/alpine.min.js') }}" defer></script>
+  {% if metrika.counter_id %}<script src="{{ static('js/metrika.js') }}" data-id="{{ metrika.counter_id }}" defer></script>{% endif %}
 </head>
 {# Токен CSRF уходит со всеми запросами htmx заголовком; обычные формы содержат его скрытым полем. #}
-<body class="min-h-screen bg-slate-900 font-sans text-slate-100 antialiased"
+<body class="{{ 'h-screen overflow-hidden' if metrika.ask else 'min-h-screen' }} bg-slate-900 font-sans text-slate-100 antialiased"
       hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}' hx-boost="false">
-  <header class="sticky top-0 z-30 border-b-[3px] border-brand-500 bg-slate-950 text-white"
+  <header{% if metrika.ask %} inert{% endif %} class="sticky top-0 z-30 border-b-[3px] border-brand-500 bg-slate-950 text-white"
           x-data="{ open: false }">
     <div class="mx-auto flex min-h-[64px] max-w-[1280px] items-center justify-between gap-4 px-4 py-3">
       <a href="/" class="flex min-h-[44px] items-center gap-2 text-xl font-bold uppercase tracking-[0.08em]">
-        <img src="/static/brand/logo-256.png" width="36" height="36" alt="" class="h-9 w-9">{{ shop.shop_name }}
+        <img src="{{ static('brand/logo-108.webp') }}" width="36" height="36" alt="" class="h-9 w-9">{{ shop.shop_name }}
       </a>
       <nav class="hidden items-center gap-6 text-[13px] font-semibold uppercase tracking-[0.05em] lg:flex" aria-label="Основное меню">
         {# Текущий раздел оранжевый: пользователь видит, где он. Страница товара (/shop/12) относится к магазину. #}
@@ -99,7 +99,7 @@
   {# Цели Метрики, достигнутые перед перенаправлением на эту страницу. #}
   {% for goal in goals %}<span data-goal="{{ goal }}" hidden></span>{% endfor %}
 
-  <main{% if metrika.counter_id and metrika.private %} class="ym-hide-content"{% endif %}>
+  <main{% if metrika.ask %} inert{% endif %}{% if metrika.counter_id and metrika.private %} class="ym-hide-content"{% endif %}>
     {# Блоки на всю ширину страницы: «hero» над содержимым и «after_content» под ним (только главная). #}
     {% block hero %}{% endblock %}
     <div class="mx-auto max-w-[1280px] px-4 py-8 sm:py-12">
@@ -108,10 +108,10 @@
     {% block after_content %}{% endblock %}
   </main>
 
-  <footer class="border-t-[3px] border-brand-500 bg-slate-950 py-12 text-sm text-slate-300">
+  <footer{% if metrika.ask %} inert{% endif %} class="border-t-[3px] border-brand-500 bg-slate-950 py-12 text-sm text-slate-300">
     <div class="mx-auto flex max-w-[1280px] flex-col gap-4 px-4 sm:flex-row sm:justify-between">
       <div>
-        <div class="flex items-center gap-2 font-semibold text-white"><img src="/static/brand/logo-256.png" width="24" height="24" alt="" class="h-6 w-6">{{ shop.shop_name }}</div>
+        <div class="flex items-center gap-2 font-semibold text-white"><img src="{{ static('brand/logo-108.webp') }}" width="24" height="24" alt="" class="h-6 w-6">{{ shop.shop_name }}</div>
         <div>{{ shop.footer_tagline }}</div>
         <div class="mt-3">
           <div><a href="/privacy" class="block py-3 sm:py-0.5 hover:text-white hover:underline">Политика обработки персональных данных</a></div>
@@ -129,12 +129,16 @@
   </footer>
 
   {% if metrika.ask %}
-  <section class="sticky bottom-0 z-40 border-t-[3px] border-brand-500 bg-slate-950 px-4 py-4 text-sm" aria-label="Согласие на аналитику">
-    <div class="mx-auto flex max-w-[1280px] flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-      <p class="max-w-2xl text-slate-300">Можно включить Яндекс Метрику? Она помогает понять, что на сайте неудобно. Данные из форм в неё не попадают. <a href="/cookies" class="text-brand-300 underline">Подробнее</a></p>
-      {% with next = request.url.path ~ ("?" ~ request.url.query if request.url.query else "") %}{% include "partials/_cookie_choice.html" %}{% endwith %}
-    </div>
-  </section>
+  {# Окно поверх страницы: пока посетитель не ответил, сама страница недоступна (inert) и не прокручивается. Отказаться так
+     же просто, как согласиться. Работает без JavaScript. На страницах о данных окна нет: их можно прочитать до ответа. #}
+  <div class="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:p-8">
+    <section role="dialog" aria-modal="true" aria-labelledby="analytics-title" class="max-h-full w-full max-w-3xl space-y-5 overflow-y-auto border-2 border-slate-400 bg-slate-100 p-6 text-slate-900 shadow-2xl sm:p-10">
+      <h2 id="analytics-title" class="text-2xl font-medium sm:text-3xl">Можно включить аналитику?</h2>
+      <p class="sm:text-lg">Яндекс Метрика помогает понять, что на сайте неудобно, и исправить это. Имя, телефон и данные ваших заявок в неё не попадают.</p>
+      <p class="text-sm text-slate-700">Сайт работает одинаково при любом ответе, изменить его можно в любой момент. <a href="/cookies" class="text-brand-700 underline">Какие данные собираются</a></p>
+      {% with next = request.url.path ~ ("?" ~ request.url.query if request.url.query else ""), on_light = true %}{% include "partials/_cookie_choice.html" %}{% endwith %}
+    </section>
+  </div>
   {% endif %}
 </body>
 </html>

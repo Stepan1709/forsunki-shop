@@ -14,6 +14,7 @@ from fastapi import Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.config import Settings
+from app.product_url import product_path
 
 # Личные и служебные страницы: в поиске им делать нечего.
 _PRIVATE_PATHS = ("/admin", "/profile", "/orders", "/cart", "/login", "/register", "/request-part")
@@ -85,7 +86,8 @@ def sitemap_xml(settings: Settings, classes: list[str], products: list[dict[str,
     urls += [(f"{site}/shop?{urlencode({'class': c})}", None) for c in classes[1:]]
     for product in products:
         changed = datetime.fromisoformat(product["updated_at"]).date().isoformat()
-        urls.append((f"{site}/shop/{product['id']}", changed))
+        path = product_path(product["id"], product["manufacturer_slug"], product["oem_number"])
+        urls.append((site + path, changed))
     rows = [
         f"<url><loc>{escape(url)}</loc>{f'<lastmod>{changed}</lastmod>' if changed else ''}</url>"
         for url, changed in urls

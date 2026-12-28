@@ -70,7 +70,7 @@ async def resources_lifespan(app: FastAPI) -> AsyncIterator[None]:
         http = httpx.AsyncClient(timeout=settings.http_client_timeout)
         stack.push_async_callback(http.aclose)
 
-        storage = await _create_storage(stack, settings)
+        storage = await create_storage(stack, settings)
 
         app.state.resources = Resources(
             engine=engine,
@@ -97,7 +97,8 @@ def _s3_session() -> aioboto3.Session:
     return aioboto3.Session()
 
 
-async def _create_storage(stack: AsyncExitStack, settings: Settings) -> ImageStorage:
+async def create_storage(stack: AsyncExitStack, settings: Settings) -> ImageStorage:
+    """Клиент S3; закроется вместе с остальными ресурсами `stack`. Нужен api и воркеру."""
     session = _s3_session()
     common = {
         "region_name": settings.s3_region,

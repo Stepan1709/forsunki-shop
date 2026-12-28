@@ -457,7 +457,16 @@ class FakeApi:
             active = [i for i in INJECTORS.values() if i["is_active"]]
             changed = "2026-12-20T10:00:00+00:00"
             return httpx.Response(
-                200, json=[{"id": i["id"], "updated_at": changed} for i in active]
+                200,
+                json=[
+                    {
+                        "id": i["id"],
+                        "oem_number": i["oem_number"],
+                        "manufacturer_slug": i["manufacturer"]["slug"],
+                        "updated_at": changed,
+                    }
+                    for i in active
+                ],
             )
         if (m, p) == ("GET", "/catalog/new"):
             return httpx.Response(200, json=self.new_items)

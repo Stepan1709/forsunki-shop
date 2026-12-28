@@ -158,9 +158,9 @@ async def test_badge_is_shown_only_for_marked_items(
 
 async def test_card_page_shows_new_badge(client: httpx.AsyncClient, api: FakeApi) -> None:
     api.overrides["/catalog/injectors/1"] = lambda call: Response(200, json=new_item(1))
-    assert ">Новинка</span>" in (await client.get("/shop/1")).text
+    assert ">Новинка</span>" in (await client.get("/shop/bosch-0445110183-1")).text
     api.overrides.clear()
-    assert ">Новинка</span>" not in (await client.get("/shop/1")).text
+    assert ">Новинка</span>" not in (await client.get("/shop/bosch-0445110183-1")).text
 
 
 # ------------------------------------------------------------------------------------ админка

@@ -63,7 +63,7 @@ async def test_banner_is_not_repeated_in_htmx_results(client: httpx.AsyncClient)
 async def test_card_without_stock_offers_the_request(
     client: httpx.AsyncClient, out_of_stock: None
 ) -> None:
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert "Нет в наличии" in page
     assert 'href="/request-part?injector_id=1"' in page
     assert "Оставить заявку на товар" in page
@@ -71,7 +71,7 @@ async def test_card_without_stock_offers_the_request(
 
 
 async def test_card_in_stock_offers_reorder(client: httpx.AsyncClient) -> None:
-    page = (await client.get("/shop/1")).text
+    page = (await client.get("/shop/bosch-0445110183-1")).text
     assert "Дозаказать товар" in page
     assert 'href="/request-part?injector_id=1"' in page
     assert "Оставить заявку на товар" not in page

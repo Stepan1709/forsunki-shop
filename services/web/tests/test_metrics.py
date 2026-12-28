@@ -16,11 +16,11 @@ async def test_metrics_endpoint_serves_prometheus_text(client: httpx.AsyncClient
 
 
 async def test_requests_are_counted_by_route_template(client: httpx.AsyncClient) -> None:
-    labels = {"method": "GET", "route": "/shop/{injector_id}", "status": "200"}
+    labels = {"method": "GET", "route": "/shop/{address}", "status": "200"}
     before = sample("http_requests_total", **labels)
-    await client.get("/shop/1")
+    await client.get("/shop/bosch-0445110183-1")
     assert sample("http_requests_total", **labels) - before == 1
-    assert 'route="/shop/1"' not in (await client.get("/metrics")).text
+    assert 'route="/shop/bosch-0445110183-1"' not in (await client.get("/metrics")).text
 
 
 async def test_unknown_paths_share_one_label_and_metrics_do_not_count_themselves(

@@ -18,6 +18,8 @@ class FaqOut(BaseModel):
 class PhotoOut(BaseModel):
     id: int
     url: str
+    small_url: str | None = None  # лёгкие копии (WebP); None, пока воркер их не сделал
+    large_url: str | None = None
     caption: str
 
 

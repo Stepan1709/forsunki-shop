@@ -12,11 +12,14 @@ from fastapi import Request, Response
 
 from app.config import Settings
 from app.legal import ANALYTICS_VERSION
+from app.user_agent import is_bot
 
 COOKIE = "analytics"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 # Страницы с данными посетителя: Вебвизор вместо их содержимого запишет размытый случайный текст.
 _PRIVATE_PATHS = ("/profile", "/orders", "/login", "/register")
+# Страницы о данных: их можно прочитать до ответа.
+_ABOUT_DATA = ("/cookies", "/privacy", "/consent")
 
 
 class Goal(enum.StrEnum):
@@ -70,8 +73,12 @@ def metrika_for(request: Request, settings: Settings, *, is_staff: bool) -> Metr
     return Metrika(
         available=settings.yandex_metrika_id is not None,
         counter_id=settings.yandex_metrika_id if enabled and (framed or choice == "yes") else None,
-        # На самой странице о cookie кнопки уже есть в тексте.
-        ask=enabled and not framed and choice is None and path != "/cookies",
+        # Окно закрывает страницу, поэтому его нет там, где объясняется, на что соглашаются, и у роботов.
+        ask=enabled
+        and not framed
+        and choice is None
+        and path not in _ABOUT_DATA
+        and not is_bot(request.headers.get("user-agent")),
         choice=choice,
         private=path.startswith(_PRIVATE_PATHS),
     )
