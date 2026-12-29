@@ -1,8 +1,16 @@
 from fastapi import APIRouter, Depends, Response, status
 
-from app.modules.users.deps import get_auth_service, get_client_ip, get_current_user
+from app.modules.users.deps import (
+    get_auth_service,
+    get_client_ip,
+    get_current_user,
+    get_email_confirmation,
+)
+from app.modules.users.email_confirmation import EmailConfirmation
 from app.modules.users.models import User
 from app.modules.users.schemas import (
+    EmailChangeIn,
+    EmailCodeIn,
     LoginRequest,
     RefreshRequest,
     RegisterRequest,
@@ -46,6 +54,34 @@ async def logout(
 ) -> Response:
     await service.logout(body.refresh_token)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@auth_router.post("/email/verify", status_code=status.HTTP_204_NO_CONTENT)
+async def verify_email(
+    body: EmailCodeIn,
+    user: User = Depends(get_current_user),
+    service: EmailConfirmation = Depends(get_email_confirmation),
+) -> None:
+    """Код из письма. 422: неверный, 409: устарел или попытки закончились."""
+    await service.verify(user, body.code)
+
+
+@auth_router.post("/email/resend", status_code=status.HTTP_204_NO_CONTENT)
+async def resend_email_code(
+    user: User = Depends(get_current_user),
+    service: EmailConfirmation = Depends(get_email_confirmation),
+) -> None:
+    await service.resend(user)
+
+
+@auth_router.put("/email", status_code=status.HTTP_204_NO_CONTENT)
+async def change_unconfirmed_email(
+    body: EmailChangeIn,
+    user: User = Depends(get_current_user),
+    service: EmailConfirmation = Depends(get_email_confirmation),
+) -> None:
+    """Исправить почту до подтверждения; на новый адрес уходит новый код."""
+    await service.change_email(user, body.email)
 
 
 @users_router.get("/me", response_model=UserOut)

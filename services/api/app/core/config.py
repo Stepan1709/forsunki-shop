@@ -118,6 +118,7 @@ class Settings(BaseSettings):
     retention_outbox_days: float = 7.0
     retention_inbox_days: float = 14.0
     retention_idempotency_days: float = 7.0
+    retention_unverified_days: float = 7.0  # аккаунты, не подтвердившие почту
     # Дневные итоги просмотров хранятся год: этого хватает для сравнения с прошлым годом.
     retention_stats_days: float = 365.0
 
@@ -166,6 +167,14 @@ class Settings(BaseSettings):
 
     # Трассировка (OpenTelemetry): адрес приёма OTLP по HTTP, например http://jaeger:4318. Пусто: трассировка выключена.
     otel_endpoint: str | None = None
+
+    # Подтверждение почты кодом при регистрации. Выключают, если письма не доходят (сбой почтового сервиса, нагрузочный
+    # тест): новые аккаунты тогда сразу считаются подтверждёнными.
+    email_confirmation: bool = True
+    email_code_ttl_minutes: int = 15
+    email_code_attempts: int = 5
+    email_code_pause_seconds: int = 60
+    email_code_daily_limit: int = 10
 
     # Rate limiting (Redis). Окна в секундах.
     register_ip_limit: int = 5

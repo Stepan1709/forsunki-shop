@@ -17,7 +17,16 @@ from app.config import Settings
 from app.product_url import product_path
 
 # Личные и служебные страницы: в поиске им делать нечего.
-_PRIVATE_PATHS = ("/admin", "/profile", "/orders", "/cart", "/login", "/register", "/request-part")
+_PRIVATE_PATHS = (
+    "/admin",
+    "/profile",
+    "/orders",
+    "/cart",
+    "/login",
+    "/register",
+    "/request-part",
+    "/verify-email",
+)
 # Параметры, которые превращают магазин в выборку: таких адресов бесконечно много, и все они повторяют товары.
 _SHOP_FILTERS = frozenset(
     {"manufacturer", "type", "condition", "actuator", "vehicle", "fit", "q", "cursor"}

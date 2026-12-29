@@ -9,11 +9,11 @@ from app.core.messaging.topology import DelayQueueSpec, QueueSpec
 from app.modules.orders.service import EXPIRE_DELAY_KEY
 from app.modules.payments.gateway import PaymentGateway
 from app.worker.notification_handlers import (
+    make_email_code_handler,
     make_order_accepted_handler,
     make_order_cancelled_handler,
     make_repair_mail_handler,
     make_repair_ready_handler,
-    make_welcome_handler,
 )
 from app.worker.payment_handlers import make_create_payment_handler, make_expire_order_handler
 from app.worker.telegram_handlers import (
@@ -44,10 +44,13 @@ def build_subscriptions(
         )
 
     return [
-        notification(
-            "notifications.user_registered",
-            "user.registered",
-            make_welcome_handler(settings, mailer),
+        Subscription(
+            spec=QueueSpec(
+                name="notifications.user_registered",
+                routing_keys=("user.registered", "user.email_code_requested"),
+                retry_delays_seconds=delays,
+            ),
+            handler=make_email_code_handler(settings, mailer),
         ),
         # «Заказ принят» приходит один раз: при оплате при получении сразу, при онлайн-оплате после неё.
         notification(

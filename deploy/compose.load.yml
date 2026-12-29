@@ -10,6 +10,7 @@ services:
     environment:
       REGISTER_IP_LIMIT: "1000000"
       LOGIN_IP_LIMIT: "1000000"
+      EMAIL_CONFIRMATION: "false"   # виртуальные покупатели писем не читают
 
   locust:
     image: locustio/locust:2.48.0

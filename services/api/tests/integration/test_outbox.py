@@ -97,6 +97,8 @@ async def test_registration_writes_event_to_outbox_in_same_transaction(
     async with app.state.resources.session_factory() as session:
         row = (await session.scalars(select(OutboxMessage))).one()
     assert row.routing_key == "user.registered"
+    nonce = row.payload.pop("nonce")  # по нему воркер вычислит код; самого кода в событии нет
+    assert uuid.UUID(nonce)
     assert row.payload == {"user_id": response.json()["id"], "email": "new@example.com"}
     assert row.correlation_id == "req-abc-123"  # связь HTTP-запроса и события
     assert row.sent_at is None

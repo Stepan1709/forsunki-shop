@@ -3,6 +3,7 @@
 import time
 import uuid
 from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -199,12 +200,15 @@ async def _login_headers(
     await client.post(
         "/auth/register", json={"email": email, "password": PASSWORD, "consent": True}
     )
-    if role != "customer":
-        async with app.state.resources.engine.begin() as conn:
-            await conn.execute(
-                text("UPDATE users SET role = CAST(:role AS user_role) WHERE email = :email"),
-                {"role": role, "email": email},
-            )
+    async with app.state.resources.engine.begin() as conn:
+        # Почту подтверждаем сразу: сам код проверяет test_email_confirmation.py.
+        await conn.execute(
+            text(
+                "UPDATE users SET role = CAST(:role AS user_role), email_verified_at = now()"
+                " WHERE email = :email"
+            ),
+            {"role": role, "email": email},
+        )
     response = await client.post("/auth/login", json={"email": email, "password": PASSWORD})
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
@@ -341,7 +345,7 @@ async def publisher(amqp: AbstractRobustConnection) -> AsyncIterator[Publisher]:
 
 
 async def create_user(
-    app: FastAPI, email: str, role: str = "customer"
+    app: FastAPI, email: str, role: str = "customer", *, verified: bool = True
 ) -> tuple["uuid.UUID", dict[str, str]]:
     """Создаёт пользователя напрямую в БД и выпускает ему access-токен."""
     from app.core.security import create_access_token
@@ -349,6 +353,7 @@ async def create_user(
 
     async with app.state.resources.session_factory() as session:
         user = User(email=email, password_hash="not-used-in-these-tests", role=UserRole(role))
+        user.email_verified_at = datetime.now(UTC) if verified else None
         session.add(user)
         await session.commit()
     token = create_access_token(user.id, role, app.state.settings)

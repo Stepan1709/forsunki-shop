@@ -26,12 +26,14 @@ def _uuid(ctx: MessageContext, field: str) -> uuid.UUID:
         raise PermanentError(f"В событии {ctx.event_type} нет корректного поля {field}") from exc
 
 
-def make_welcome_handler(settings: Settings, mailer: Mailer) -> Handler:
+def make_email_code_handler(settings: Settings, mailer: Mailer) -> Handler:
+    """Код подтверждения почты: после регистрации и по кнопке «Отправить ещё раз»."""
+
     async def handler(ctx: MessageContext) -> None:
-        email = ctx.data.get("email")
-        if not isinstance(email, str) or not email:
-            raise PermanentError("В событии user.registered нет email")
-        await NotificationService(ctx.session, settings, mailer).welcome(email)
+        if "nonce" not in ctx.data:
+            return  # аккаунт создан администратором, подтверждать нечего
+        service = NotificationService(ctx.session, settings, mailer)
+        await service.email_code(_uuid(ctx, "user_id"), _uuid(ctx, "nonce"))
 
     return handler
 

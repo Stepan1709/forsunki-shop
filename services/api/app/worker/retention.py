@@ -1,4 +1,4 @@
-"""Чистка старых служебных строк: outbox, inbox (processed_messages) и idempotency_keys.
+"""Чистка старых служебных строк (outbox, inbox, idempotency_keys) и аккаунтов, не подтвердивших почту.
 
 Эти таблицы растут с каждым заказом и сообщением, а нужны только ограниченное время:
   * outbox: отправленные события нужны разве что для разбора инцидента; неотправленные (sent_at IS NULL) не трогаем никогда;
@@ -45,6 +45,14 @@ _TARGETS = (
     ),
     _Target(
         "idempotency_keys", "created_at < :cutoff", "user_id, key", "retention_idempotency_days"
+    ),
+    # Иначе чужую почту можно было бы занять навсегда. Аккаунт с заказами остаётся в любом случае.
+    _Target(
+        "users",
+        "email_verified_at IS NULL AND role = 'customer' AND created_at < :cutoff"
+        " AND NOT EXISTS (SELECT 1 FROM orders WHERE orders.user_id = users.id)",
+        "id",
+        "retention_unverified_days",
     ),
     # Столбец day имеет тип date: cutoff приводится к дате, иначе asyncpg не сравнит date с timestamptz.
     _Target("site_stats_daily", "day < CAST(:cutoff AS date)", "day", "retention_stats_days"),

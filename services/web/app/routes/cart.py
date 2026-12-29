@@ -10,6 +10,7 @@ from app.api_client import ApiError, ApiUnavailable, AuthRequired
 from app.deps import ApiDep, MaybeUserDep, UserDep
 from app.errors import is_htmx
 from app.metrika import Goal
+from app.routes.verify_email import verify_url
 from app.templating import render
 
 router = APIRouter()
@@ -156,6 +157,8 @@ async def checkout(
         body = {"json": {"payment_method": "cash"}} if payment_method == "cash" else {}
         order = await api.post("/orders", auth=True, headers={"Idempotency-Key": key}, **body)
     except ApiError as exc:
+        if exc.status == 403:  # почта не подтверждена (сессия могла об этом не знать)
+            return RedirectResponse(verify_url("/cart"), status_code=303)
         if exc.status not in (409, 422):
             raise
         cart = await api.get("/cart", auth=True)

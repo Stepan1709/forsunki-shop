@@ -37,6 +37,7 @@ from app.routes import (
     seo,
     shop,
     telegram,
+    verify_email,
 )
 from app.seo import CanonicalAddressMiddleware
 from app.sessions import SessionMiddleware, SessionStore
@@ -107,6 +108,7 @@ def create_app(
         part_request.router,
         about.router,
         auth.router,
+        verify_email.router,
         shop.router,
         cart.router,
         orders.router,
