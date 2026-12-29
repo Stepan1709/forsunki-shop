@@ -18,14 +18,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.mail import Mailer
 from app.core.messaging.errors import PermanentError
-from app.core.security import email_code
+from app.core.security import email_code, reset_token
 from app.modules.orders.models import Order
 from app.modules.orders.state import OrderStatus, PaymentMethod
 from app.modules.repair.models import RepairRequest, RequestKind
 from app.modules.repair_clients.models import RepairClient, RepairJob
 from app.modules.site_settings.schemas import ShopProfile
 from app.modules.site_settings.service import SiteSettingsService
-from app.modules.users.models import EmailCode, User
+from app.modules.users.models import EmailCode, PasswordReset, User
 from app.modules.users.repository import UserRepository
 
 log = structlog.get_logger("notifications")
@@ -126,6 +126,25 @@ class NotificationService:
                 "email_code",
                 code=value,
                 minutes=self._settings.email_code_ttl_minutes,
+            )
+        )
+
+    async def password_reset(self, user_id: uuid.UUID, nonce: uuid.UUID) -> None:
+        """Ссылка для нового пароля. Устаревшая или заменённая никому не нужна."""
+        user = await self._session.get(User, user_id)
+        reset = await self._session.get(PasswordReset, user_id)
+        if user is None or reset is None or reset.nonce != nonce:
+            return
+        if reset.expires_at <= datetime.now(UTC):
+            return
+        base = self._settings.shop_base_url.rstrip("/")
+        await self._mailer.send(
+            await self._message(
+                user.email,
+                "Новый пароль",
+                "password_reset",
+                link=f"{base}/reset-password?token={reset_token(nonce, self._settings)}",
+                minutes=self._settings.password_reset_ttl_minutes,
             )
         )
 

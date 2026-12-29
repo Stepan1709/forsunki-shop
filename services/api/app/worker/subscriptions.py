@@ -12,6 +12,7 @@ from app.worker.notification_handlers import (
     make_email_code_handler,
     make_order_accepted_handler,
     make_order_cancelled_handler,
+    make_password_reset_handler,
     make_repair_mail_handler,
     make_repair_ready_handler,
 )
@@ -51,6 +52,11 @@ def build_subscriptions(
                 retry_delays_seconds=delays,
             ),
             handler=make_email_code_handler(settings, mailer),
+        ),
+        notification(
+            "notifications.password_reset",
+            "user.password_reset_requested",
+            make_password_reset_handler(settings, mailer),
         ),
         # «Заказ принят» приходит один раз: при оплате при получении сразу, при онлайн-оплате после неё.
         notification(

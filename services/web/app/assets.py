@@ -5,6 +5,7 @@
 """
 
 import hashlib
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -27,6 +28,14 @@ def static_url(name: str) -> str:
     except FileNotFoundError:  # стили собираются в образе: при запуске из исходников их нет
         return f"/static/{name}"
     return f"/static/{name}?v={version}"
+
+
+def brand_logo(slug: str) -> str | None:
+    """Логотип производителя или None, если файла нет."""
+    name = f"brands/{slug}.webp"
+    # Имя берётся из админки: берём только простые, чтобы путь не вышел из папки.
+    known = re.fullmatch(r"[a-z0-9_-]+", slug) and (STATIC / name).is_file()
+    return static_url(name) if known else None
 
 
 class CachedStaticFiles(StaticFiles):

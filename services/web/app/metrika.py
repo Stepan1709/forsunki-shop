@@ -17,7 +17,15 @@ from app.user_agent import is_bot
 COOKIE = "analytics"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 # Страницы с данными посетителя: Вебвизор вместо их содержимого запишет размытый случайный текст.
-_PRIVATE_PATHS = ("/profile", "/orders", "/login", "/register", "/verify-email")
+_PRIVATE_PATHS = (
+    "/profile",
+    "/orders",
+    "/login",
+    "/register",
+    "/verify-email",
+    "/forgot-password",
+    "/reset-password",
+)
 # Страницы о данных: их можно прочитать до ответа.
 _ABOUT_DATA = ("/cookies", "/privacy", "/consent")
 

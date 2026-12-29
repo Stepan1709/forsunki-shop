@@ -9,9 +9,10 @@ from app.core.deps import get_redis, get_session, get_settings
 from app.core.errors import ForbiddenError, UnauthorizedError
 from app.core.events import EventSink, get_event_sink
 from app.core.ratelimit import RateLimiter
-from app.core.security import TokenError, decode_access_token
+from app.core.security import AccessClaims, TokenError, decode_access_token
 from app.modules.users.email_confirmation import EmailConfirmation
 from app.modules.users.models import User, UserRole
+from app.modules.users.password_reset import PasswordResetService
 from app.modules.users.repository import UserRepository
 from app.modules.users.service import AuthService
 
@@ -39,6 +40,20 @@ def get_auth_service(
     return AuthService(session, settings, RateLimiter(redis), events)
 
 
+def _issued_before_reset(user: User, claims: AccessClaims) -> bool:
+    """Токен выдан до восстановления пароля: вход на всех устройствах закрывается сразу, а не через 15 минут."""
+    return user.password_changed_at is not None and claims.issued_at < user.password_changed_at
+
+
+def get_password_reset(
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    redis: Redis = Depends(get_redis),
+    events: EventSink = Depends(get_event_sink),
+) -> PasswordResetService:
+    return PasswordResetService(session, settings, RateLimiter(redis), events)
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     session: AsyncSession = Depends(get_session),
@@ -53,7 +68,7 @@ async def get_current_user(
     # Пользователя берём из БД, а не доверяем роли из токена: блокировка и смена роли
     # действуют сразу, а не после истечения access-токена.
     user = await UserRepository(session).get_by_id(claims.user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or _issued_before_reset(user, claims):
         raise UnauthorizedError("Недействительный или просроченный токен")
     return user
 

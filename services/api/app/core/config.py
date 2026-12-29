@@ -175,6 +175,9 @@ class Settings(BaseSettings):
     email_code_attempts: int = 5
     email_code_pause_seconds: int = 60
     email_code_daily_limit: int = 10
+    password_reset_ttl_minutes: int = 60
+    password_reset_ip_limit: int = 10  # запросов в час с одного адреса
+    password_reset_daily_limit: int = 5  # писем в сутки на одну почту
 
     # Rate limiting (Redis). Окна в секундах.
     register_ip_limit: int = 5

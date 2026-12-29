@@ -5,6 +5,7 @@
 <div class="card mt-4 p-5 text-sm">
   <div><span class="text-slate-500 dark:text-slate-300">Email:</span> <span class="font-medium">{{ user.email }}</span>{% if not user.email_verified %} <span class="badge bg-tone-1 text-slate-900">Не подтверждена</span> <a href="/verify-email?next=/profile" class="tap text-brand-300 hover:underline">Ввести код из письма</a>{% endif %}</div>
   <div class="mt-1"><span class="text-slate-500 dark:text-slate-300">Роль:</span> {{ 'Администратор' if user.is_admin else ('Мастер' if user.is_staff else 'Покупатель') }}</div>
+  <div class="mt-3"><a href="/forgot-password" class="tap text-brand-300 hover:underline">Сменить пароль</a></div>
 </div>
 
 {% if telegram_bots %}

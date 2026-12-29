@@ -54,6 +54,10 @@ def mails_to(email: str, subject: str) -> list[dict[str, Any]]:
     ]
 
 
+def letter_text(letter: dict[str, Any]) -> str:
+    return str(httpx.get(f"{MAILPIT}/api/v1/message/{letter['ID']}", timeout=15).json()["Text"])
+
+
 def code_from_mail(email: str) -> str:
     """Код подтверждения почты из темы письма."""
     [letter] = wait_for("письмо с кодом", lambda: mails_to(email, "код подтверждения"))

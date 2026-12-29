@@ -26,6 +26,8 @@ _PRIVATE_PATHS = (
     "/register",
     "/request-part",
     "/verify-email",
+    "/forgot-password",
+    "/reset-password",
 )
 # Параметры, которые превращают магазин в выборку: таких адресов бесконечно много, и все они повторяют товары.
 _SHOP_FILTERS = frozenset(

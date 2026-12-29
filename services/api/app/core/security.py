@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import secrets
 import uuid
+from base64 import urlsafe_b64decode, urlsafe_b64encode
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -50,6 +51,7 @@ class TokenError(Exception):
 class AccessClaims:
     user_id: uuid.UUID
     role: str
+    issued_at: datetime
 
 
 def create_access_token(
@@ -78,7 +80,11 @@ def decode_access_token(token: str, settings: Settings) -> AccessClaims:
         )
         if payload.get("type") != ACCESS_TOKEN_TYPE:
             raise TokenError("неверный тип токена")
-        return AccessClaims(user_id=uuid.UUID(payload["sub"]), role=str(payload["role"]))
+        return AccessClaims(
+            user_id=uuid.UUID(payload["sub"]),
+            role=str(payload["role"]),
+            issued_at=datetime.fromtimestamp(int(payload["iat"]), UTC),
+        )
     except (jwt.PyJWTError, ValueError, KeyError) as exc:
         raise TokenError("недействительный токен") from exc
 
@@ -89,6 +95,26 @@ def email_code(nonce: uuid.UUID, settings: Settings) -> str:
     # Префикс отделяет это применение секрета от подписи токенов.
     digest = hmac.new(key, b"email-code:" + nonce.bytes, hashlib.sha256).digest()
     return f"{int.from_bytes(digest[:8]) % 10_000:04d}"
+
+
+def _reset_signature(nonce: uuid.UUID, settings: Settings) -> bytes:
+    key = settings.jwt_secret.get_secret_value().encode()
+    return hmac.new(key, b"password-reset:" + nonce.bytes, hashlib.sha256).digest()
+
+
+def reset_token(nonce: uuid.UUID, settings: Settings) -> str:
+    """Ключ для ссылки восстановления пароля: случайное число и его подпись."""
+    return urlsafe_b64encode(nonce.bytes + _reset_signature(nonce, settings)).decode()
+
+
+def read_reset_token(token: str, settings: Settings) -> uuid.UUID | None:
+    """Число из ключа или None, если ключ испорчен или подделан."""
+    try:
+        raw = urlsafe_b64decode(token.encode("ascii"))
+        nonce = uuid.UUID(bytes=raw[:16])
+    except ValueError:
+        return None
+    return nonce if hmac.compare_digest(raw[16:], _reset_signature(nonce, settings)) else None
 
 
 def new_refresh_token() -> tuple[str, str]:
