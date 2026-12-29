@@ -7,6 +7,7 @@
 
 import hashlib
 import hmac
+import time
 import uuid
 from typing import Any
 
@@ -31,6 +32,7 @@ from app.modules.users.repository import UserRepository
 log = structlog.get_logger("admin")
 
 _SESSION_KEY = "admin_user_id"
+_LOGIN_KEY = "admin_login_at"
 
 
 class AdminAuth(AuthenticationBackend):
@@ -64,6 +66,7 @@ class AdminAuth(AuthenticationBackend):
             log.warning("admin_login_failed")
             return False
         request.session[_SESSION_KEY] = str(user.id)
+        request.session[_LOGIN_KEY] = time.time()
         log.info("admin_login_succeeded", user_id=str(user.id))
         return True
 
@@ -82,7 +85,11 @@ class AdminAuth(AuthenticationBackend):
             return False
         async with self._resources.session_factory() as session:
             user = await UserRepository(session).get_by_id(user_id)
-        return user is not None and user.is_active and user.role == UserRole.ADMIN
+        if user is None or not user.is_active or user.role != UserRole.ADMIN:
+            return False
+        # Пароль восстановили после входа: старая сессия закрывается, как и на сайте.
+        changed = user.password_changed_at
+        return changed is None or request.session.get(_LOGIN_KEY, 0) >= changed.timestamp()
 
 
 class _CatalogView(ModelView):
@@ -93,7 +100,7 @@ class _CatalogView(ModelView):
     # нет наших ресурсов). Заполняется в setup_admin.
     main_app: FastAPI
 
-    async def _invalidate(self, request: Request) -> None:
+    async def _invalidate(self) -> None:
         resources: Resources = self.main_app.state.resources
         await Cache(resources.redis).bump_version()
 
@@ -105,12 +112,12 @@ class _CatalogView(ModelView):
         request: Request,
         session: Session | AsyncSession | None = None,
     ) -> None:
-        await self._invalidate(request)
+        await self._invalidate()
 
     async def after_model_delete(
         self, model: Any, request: Request, session: Session | AsyncSession | None = None
     ) -> None:
-        await self._invalidate(request)
+        await self._invalidate()
 
 
 class ManufacturerAdmin(_CatalogView, model=Manufacturer):

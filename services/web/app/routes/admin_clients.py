@@ -11,6 +11,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
+from app.admin_actions import act
 from app.api_client import ApiError
 from app.deps import AdminDep, ApiDep, StaffDep
 from app.errors import is_htmx
@@ -209,13 +210,8 @@ async def client_update(
             "source_note": source_note.strip() or None,
             "comment": comment.strip() or None,
         }
-        try:
-            await api.patch(f"{_API}/clients/{client_id}", auth=True, json=body)
-            session.flash("Данные клиента сохранены.", "success")
-        except ApiError as exc:
-            if exc.status not in (404, 409, 422):
-                raise
-            session.flash(exc.detail, "error")
+        path = f"{_API}/clients/{client_id}"
+        await act(request, api, "PATCH", path, "Данные клиента сохранены.", json=body)
     return RedirectResponse(f"/admin/repair/clients/{client_id}", status_code=303)
 
 
@@ -233,21 +229,13 @@ async def job_create(
     if len(vehicle.strip()) < 2 or len(problem.strip()) < 3:
         session.flash("Укажите автомобиль и описание проблемы.", "error")
     else:
-        try:
-            await api.post(
-                f"{_API}/clients/{client_id}/jobs",
-                auth=True,
-                json={
-                    "vehicle": vehicle.strip(),
-                    "problem": problem.strip(),
-                    "injector": injector.strip() or None,
-                },
-            )
-            session.flash("Ремонт добавлен.", "success")
-        except ApiError as exc:
-            if exc.status not in (404, 422):
-                raise
-            session.flash(exc.detail, "error")
+        body = {
+            "vehicle": vehicle.strip(),
+            "problem": problem.strip(),
+            "injector": injector.strip() or None,
+        }
+        path = f"{_API}/clients/{client_id}/jobs"
+        await act(request, api, "POST", path, "Ремонт добавлен.", json=body)
     return RedirectResponse(f"/admin/repair/clients/{client_id}", status_code=303)
 
 
@@ -258,22 +246,6 @@ def _client_page(client_id: str) -> Response:
     if _UUID.fullmatch(client_id.lower()):
         return RedirectResponse(f"/admin/repair/clients/{client_id.lower()}", status_code=303)
     return RedirectResponse("/admin/repair/clients", status_code=303)
-
-
-async def _job_call(
-    request: Request, api: ApiDep, method: str, path: str, ok: str, **kwargs: Any
-) -> bool:
-    """Вызов API по ремонту. Ожидаемые отказы (нет такого ремонта, недопустимый переход) показываем сообщением."""
-    session = request.state.session
-    try:
-        await api.request(method, path, auth=True, **kwargs)
-        session.flash(ok, "success")
-        return True
-    except ApiError as exc:
-        if exc.status not in (404, 409, 422):
-            raise
-        session.flash(exc.detail, "error")
-        return False
 
 
 def _kopecks(raw: str) -> tuple[int | None, bool]:
@@ -303,7 +275,7 @@ async def job_update(
     }
     if problem.strip():
         body["problem"] = problem.strip()
-    await _job_call(request, api, "PATCH", f"{_API}/jobs/{job_id}", "Ремонт сохранён.", json=body)
+    await act(request, api, "PATCH", f"{_API}/jobs/{job_id}", "Ремонт сохранён.", json=body)
     return _client_page(client_id)
 
 
@@ -311,7 +283,7 @@ async def job_update(
 async def job_complete(
     request: Request, api: ApiDep, _staff: StaffDep, job_id: str, client_id: Annotated[str, Form()]
 ) -> Response:
-    await _job_call(request, api, "POST", f"{_API}/jobs/{job_id}/complete", "Ремонт завершён.")
+    await act(request, api, "POST", f"{_API}/jobs/{job_id}/complete", "Ремонт завершён.")
     return _client_page(client_id)
 
 
@@ -336,14 +308,14 @@ async def job_cancel(
         session.flash("Сумма диагностики: введите рубли, например 1500 или 1500,50.", "error")
         return _client_page(client_id)
     body = {"reason": reason, "comment": comment.strip() or None}
-    if not await _job_call(
+    if not await act(
         request, api, "POST", f"{_API}/jobs/{job_id}/cancel", "Ремонт отменён.", json=body
     ):
         return _client_page(client_id)
     if (
         kopecks is not None
     ):  # сумма задаётся отдельным админским запросом: у мастера такого права нет
-        await _job_call(
+        await act(
             request,
             api,
             "PUT",
@@ -364,14 +336,11 @@ async def job_price(
     price: Annotated[str, Form()] = "",
 ) -> Response:
     """Сумма ремонта в рублях (только администратор)."""
-    kopecks, bad = _kopecks(price)
+    kopecks, _bad = _kopecks(price)
     if kopecks is None:
-        message = (
-            "Сумма: введите рубли, например 4500 или 4500,50." if bad or not price.strip() else ""
-        )
-        request.state.session.flash(message, "error")
+        request.state.session.flash("Сумма: введите рубли, например 4500 или 4500,50.", "error")
         return _client_page(client_id)
-    await _job_call(
+    await act(
         request,
         api,
         "PUT",
@@ -456,14 +425,8 @@ async def request_process(
     request: Request, api: ApiDep, _admin: AdminDep, request_id: str
 ) -> Response:
     """Заявка на товар обработана: менеджер связался с клиентом."""
-    session = request.state.session
-    try:
-        await api.request("POST", f"{_API}/requests/{request_id}/process", auth=True)
-        session.flash("Заявка на товар отмечена обработанной.", "success")
-    except ApiError as exc:
-        if exc.status not in (404, 409):
-            raise
-        session.flash(exc.detail, "error")
+    done = "Заявка на товар отмечена обработанной."
+    await act(request, api, "POST", f"{_API}/requests/{request_id}/process", done)
     return RedirectResponse("/admin/repair/requests?kind=part", status_code=303)
 
 
@@ -471,14 +434,7 @@ async def request_process(
 async def request_reject(
     request: Request, api: ApiDep, _admin: AdminDep, request_id: str
 ) -> Response:
-    session = request.state.session
-    try:
-        await api.request("POST", f"{_API}/requests/{request_id}/reject", auth=True)
-        session.flash("Заявка отклонена.", "success")
-    except ApiError as exc:
-        if exc.status not in (404, 409):
-            raise
-        session.flash(exc.detail, "error")
+    await act(request, api, "POST", f"{_API}/requests/{request_id}/reject", "Заявка отклонена.")
     return RedirectResponse("/admin/repair/requests", status_code=303)
 
 

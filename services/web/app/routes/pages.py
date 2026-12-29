@@ -1,6 +1,6 @@
 """Главная, страница ремонта, пробы здоровья."""
 
-import contextlib
+import asyncio
 import uuid
 from typing import Annotated, Any
 
@@ -8,7 +8,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse, Response
 from redis.exceptions import RedisError
 
-from app.api_client import ApiError, ApiUnavailable
+from app.api_client import ApiError
 from app.deps import ApiDep
 from app.errors import is_htmx
 from app.legal import CONSENT_REQUIRED, POLICY_DATE, PRIVACY_DATE
@@ -23,7 +23,7 @@ health_router = APIRouter(prefix="/health")
 
 async def repair_context(request: Request, api: ApiDep) -> dict[str, Any]:
     """Общее для всех ответов страницы ремонта: цены, крошки и разметка услуг."""
-    services = await repair_services(api)
+    services = await api.get_optional("/repair-services")  # без ответа api таблица цен скрывается
     shop = shop_of(request)
     return {
         "services": services,
@@ -33,28 +33,17 @@ async def repair_context(request: Request, api: ApiDep) -> dict[str, Any]:
     }
 
 
-async def repair_services(api: ApiDep) -> list[dict[str, Any]]:
-    """Услуги и цены для таблицы на странице «Ремонт» (правятся в админке). Если api не ответил, таблица скрывается."""
-    try:
-        items: list[dict[str, Any]] = await api.get("/repair-services")
-    except (ApiError, ApiUnavailable):
-        return []
-    return items
-
-
 @router.get("/")
 async def home(request: Request, api: ApiDep) -> Response:
-    featured: list[dict[str, object]] = []
-    # Витрина не обязательна: главная должна открываться и при сбое каталога.
-    # Блок «Новинки каталога»: товары с отметкой «Новинка» (как в /shop), а не просто любые товары в состоянии
-    # «новая». Раньше брался фильтр condition=new, поэтому бейдж «Новинка» был лишь у части карточек.
-    with contextlib.suppress(ApiError, ApiUnavailable):
-        featured = (await api.get("/catalog/new"))[:4]
-    brands: list[dict[str, object]] = []
-    with contextlib.suppress(ApiError, ApiUnavailable):
-        brands = await api.get("/catalog/manufacturers")
+    # Витрина и бренды не обязательны: главная открывается и при сбое каталога.
+    # Блок «Новинки каталога»: товары с отметкой «Новинка» (как в /shop), а не просто товары в состоянии «новая».
+    featured, brands = await asyncio.gather(
+        api.get_optional("/catalog/new"), api.get_optional("/catalog/manufacturers")
+    )
     schema = [website(shop_of(request), request.app.state.settings)]
-    return render(request, "index.html", {"featured": featured, "brands": brands, "schema": schema})
+    return render(
+        request, "index.html", {"featured": featured[:4], "brands": brands, "schema": schema}
+    )
 
 
 @router.get("/privacy")
@@ -71,9 +60,11 @@ async def consent_page(request: Request) -> Response:
 async def repair_page(request: Request, api: ApiDep) -> Response:
     # Ключ идемпотентности создаётся при показе формы: повторная отправка той же формы (двойной клик,
     # «обновить страницу») не создаст вторую заявку.
-    cars, current_car = await cars_for_request(api, request.state.session)
+    (cars, current_car), common = await asyncio.gather(
+        cars_for_request(api, request.state.session), repair_context(request, api)
+    )
     context = {
-        **await repair_context(request, api),
+        **common,
         "idem": str(uuid.uuid4()),
         "form": {"vehicle": current_car},
         "cars": cars,

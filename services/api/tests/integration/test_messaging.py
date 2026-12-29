@@ -13,6 +13,8 @@ from aio_pika import DeliveryMode, Message
 from aio_pika.abc import AbstractChannel, AbstractRobustConnection
 from fastapi import FastAPI
 from sqlalchemy import func, select
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from testcontainers.core.container import DockerContainer
 
 from app.core.config import Settings
@@ -389,3 +391,33 @@ async def test_stop_waits_for_message_in_progress(
         assert await message_count(channel, spec.name) == 0  # и подтверждено
 
     # повторный stop (из контекста harness) безопасен
+
+
+@pytest.mark.parametrize("failure", ["pool", "deadlock"])
+async def test_database_trouble_is_retried_not_dead_lettered(
+    app: FastAPI, harness: Harness, publisher: Any, failure: str
+) -> None:
+    """Занятые соединения и взаимная блокировка проходят сами: раньше такие сообщения сразу попадали в DLQ."""
+    attempts = 0
+
+    async def handler(ctx: MessageContext) -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts > 1:
+            return
+        if failure == "pool":
+            raise PoolTimeoutError("QueuePool limit reached")
+        raise DBAPIError("UPDATE", {}, _Deadlock("deadlock detected"))
+
+    spec = make_spec(delays=(0.2,))
+    async with harness.running(spec, handler):
+        await send(publisher, spec, {"n": 1})
+        await wait_until(lambda: attempts == 2)
+        await asyncio.sleep(0.2)
+    channel = await app.state.resources.amqp.channel()
+    assert await message_count(channel, spec.dlq) == 0
+    await channel.close()
+
+
+class _Deadlock(Exception):
+    sqlstate = "40P01"

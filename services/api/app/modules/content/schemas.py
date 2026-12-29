@@ -1,5 +1,3 @@
-from typing import Literal
-
 from pydantic import BaseModel, Field
 
 
@@ -66,6 +64,3 @@ class FaqUpdate(BaseModel):
 
 class PhotoUpdate(BaseModel):
     caption: str = Field(max_length=200)  # пустая строка убирает подпись
-
-
-MoveDirection = Literal["up", "down"]

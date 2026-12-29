@@ -72,13 +72,12 @@ def parse_message(message: AbstractIncomingMessage) -> ParsedMessage:
     data = body.get("data")
     if not isinstance(data, dict):
         raise PermanentError("в теле нет объекта data")
-    retries = (message.headers or {}).get(RETRY_HEADER, 0)
     return ParsedMessage(
         message_id=message_id,
         event_type=message.type or "",
         correlation_id=message.correlation_id,
         data=data,
-        retry_count=int(retries) if isinstance(retries, int) else 0,
+        retry_count=get_retry_count(message),
     )
 
 

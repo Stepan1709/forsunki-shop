@@ -97,3 +97,15 @@ async def test_brand_files_are_served_by_the_api(client: httpx.AsyncClient) -> N
         response = await client.get(path)
         assert response.status_code == 200, path
         assert response.headers["content-type"] in kinds, path
+
+
+async def test_password_reset_closes_the_panel(
+    app: FastAPI, client: httpx.AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    """Пароль восстановили: прежний вход в панель не должен работать."""
+    await admin_login(client, "admin@example.com")
+    assert (await client.get("/admin/", follow_redirects=False)).status_code == 200
+    async with app.state.resources.engine.begin() as conn:
+        changed = "UPDATE users SET password_changed_at = now() + interval '1 second'"
+        await conn.execute(text(changed))
+    assert (await client.get("/admin/", follow_redirects=False)).status_code in (302, 307)

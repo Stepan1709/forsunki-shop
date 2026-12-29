@@ -9,18 +9,17 @@ import re
 import uuid
 from datetime import date, datetime
 from typing import Annotated
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.api_client import ApiError
+from app.admin_actions import act
+from app.clock import MSK
 from app.deps import ApiDep, StaffDep
 from app.templating import render
 
 router = APIRouter(prefix="/admin/orders")
 
-_MSK = ZoneInfo("Europe/Moscow")
 _STATUS_FILTER = {
     "": "Все",
     "PENDING_PAYMENT": "Ожидают оплаты",
@@ -93,19 +92,14 @@ async def extend(
             session.flash("Дата должна быть в формате ГГГГ-ММ-ДД.", "error")
             return _back(order_id)
         day = date.fromisoformat(until.strip())
-        body = {"until": datetime(day.year, day.month, day.day, 23, 59, tzinfo=_MSK).isoformat()}
+        body = {"until": datetime(day.year, day.month, day.day, 23, 59, tzinfo=MSK).isoformat()}
     elif add_days.strip().isdigit() and 1 <= int(add_days) <= 365:
         body = {"add_days": int(add_days)}
     else:
         session.flash("Укажите число дней (1–365) или дату.", "error")
         return _back(order_id)
-    try:
-        await api.post(f"/admin/orders/{order_id}/extend", auth=True, json=body)
-        session.flash("Срок заказа продлён.", "success")
-    except ApiError as exc:
-        if exc.status not in (404, 409, 422):
-            raise
-        session.flash(exc.detail, "error")
+    path = f"/admin/orders/{order_id}/extend"
+    await act(request, api, "POST", path, "Срок заказа продлён.", json=body)
     return _back(order_id)
 
 
@@ -113,12 +107,6 @@ async def extend(
 async def confirm_payment(
     request: Request, api: ApiDep, _staff: StaffDep, order_id: uuid.UUID
 ) -> Response:
-    session = request.state.session
-    try:
-        await api.post(f"/admin/orders/{order_id}/confirm-payment", auth=True)
-        session.flash("Оплата подтверждена, заказ оплачен.", "success")
-    except ApiError as exc:
-        if exc.status not in (404, 409):
-            raise
-        session.flash(exc.detail, "error")
+    path = f"/admin/orders/{order_id}/confirm-payment"
+    await act(request, api, "POST", path, "Оплата подтверждена, заказ оплачен.")
     return _back(order_id)

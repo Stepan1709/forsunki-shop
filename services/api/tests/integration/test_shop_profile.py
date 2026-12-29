@@ -334,3 +334,14 @@ def test_migration_seeds_the_eight_existing_services() -> None:
     assert len(module.SERVICES) == 8
     assert module.SERVICES[0] == ("Диагностика форсунок на стенде", "от 1 500 ₽")
     assert all(price.startswith("от ") for _, price in module.SERVICES)
+
+
+async def test_every_change_updates_the_date(
+    client: httpx.AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    dates = []
+    for name in ("Первое", "Второе"):
+        body = {"shop_name": name, "shop_phone": "", "shop_email": ""}
+        saved = await client.put("/admin/settings/shop", json=body, headers=admin_headers)
+        dates.append(saved.json()["updated_at"])
+    assert dates[0] < dates[1]

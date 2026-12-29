@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.cache import Cache
 from app.core.config import Settings
 from app.core.deps import get_cache, get_session, get_settings, get_storage
+from app.core.ordering import MoveDirection
 from app.core.storage import ImageStorage
 from app.modules.content.schemas import (
     AboutAdminOut,
@@ -11,7 +12,6 @@ from app.modules.content.schemas import (
     FaqAdminOut,
     FaqCreate,
     FaqUpdate,
-    MoveDirection,
     PageOut,
     PageUpdate,
     PhotoOut,

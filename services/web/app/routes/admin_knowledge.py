@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.api_client import ApiError
+from app.admin_actions import act
 from app.deps import AdminDep, ApiDep
 from app.templating import render
 
@@ -67,13 +67,8 @@ async def review(
     if review not in _DONE:
         session.flash("Неизвестное решение.", "error")
         return RedirectResponse(back, status_code=303)
-    try:
-        await api.put(f"{_API}/{what}/{row_id}/review", auth=True, json={"review": review or None})
-        session.flash(_DONE[review], "success")
-    except ApiError as exc:
-        if exc.status != 404:
-            raise
-        session.flash(exc.detail, "error")
+    path = f"{_API}/{what}/{row_id}/review"
+    await act(request, api, "PUT", path, _DONE[review], json={"review": review or None})
     # На странице двигателя возвращаемся к той же строке; в очереди спорного она уже ушла в «решено».
     anchor = f"#{what}-{row_id}" if back != "/admin/knowledge" else ""
     return RedirectResponse(back + anchor, status_code=303)

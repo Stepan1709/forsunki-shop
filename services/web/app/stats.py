@@ -12,21 +12,17 @@ User-Agent и сами сотрудники (администраторы и м�
 ломать страницу: счётчик просто пропускается.
 """
 
-from datetime import datetime, timedelta, timezone
-
 import structlog
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app import clock
 from app.deps import current_user
 from app.user_agent import is_bot
 
 log = structlog.get_logger("stats")
-
-# День по московскому времени (в Москве нет перехода на летнее время, поэтому достаточно фиксированного сдвига).
-_MSK = timezone(timedelta(hours=3))
 
 VIEWS_PREFIX = "stats:views:"
 PRODUCT_PREFIX = "stats:product:"
@@ -36,7 +32,7 @@ _IGNORED_PREFIXES = ("/static", "/health", "/metrics", "/admin", "/request-part"
 
 
 def today_key() -> str:
-    return datetime.now(_MSK).date().isoformat()
+    return clock.today().isoformat()
 
 
 def _is_countable_visitor(headers: dict[str, str], session: object) -> bool:

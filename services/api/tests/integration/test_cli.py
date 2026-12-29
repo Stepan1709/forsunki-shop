@@ -3,14 +3,15 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from app.cli import create_admin, set_setting
+from app.cli import create_user, set_setting
 from app.core.config import Settings
+from app.modules.users.models import UserRole
 
 
 async def test_create_admin_makes_user_who_can_log_in(
     infra_settings: Settings, app: FastAPI, client: httpx.AsyncClient
 ) -> None:
-    await create_admin(infra_settings, "  Boss@Example.com ", "admin-pass-123")
+    await create_user(infra_settings, "  Boss@Example.com ", "admin-pass-123", UserRole.ADMIN)
 
     async with app.state.resources.engine.connect() as conn:
         row = (await conn.execute(text("SELECT email, role FROM users"))).one()

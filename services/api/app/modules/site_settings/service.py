@@ -1,7 +1,7 @@
 """Чтение и изменение настроек сайта."""
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -84,7 +84,9 @@ class SiteSettingsService:
             insert(SiteSetting)
             .values(key=key, value=value, updated_by=admin.id)
             .on_conflict_do_update(
-                index_elements=["key"], set_={"value": value, "updated_by": admin.id}
+                index_elements=["key"],
+                # updated_at явно: onupdate модели при ON CONFLICT не действует.
+                set_={"value": value, "updated_by": admin.id, "updated_at": func.now()},
             )
         )
         await self._session.commit()
@@ -141,7 +143,11 @@ class SiteSettingsService:
         await self._session.execute(
             stmt.on_conflict_do_update(
                 index_elements=["key"],
-                set_={"value": stmt.excluded.value, "updated_by": admin.id},
+                set_={
+                    "value": stmt.excluded.value,
+                    "updated_by": admin.id,
+                    "updated_at": func.now(),
+                },
             )
         )
         await self._session.commit()

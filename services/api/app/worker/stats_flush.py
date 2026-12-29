@@ -15,7 +15,6 @@
 """
 
 import asyncio
-import contextlib
 from datetime import date
 
 import structlog
@@ -25,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background import pause
 from app.core.config import Settings
 from app.core.metrics import STATS_FLUSHED
 from app.modules.catalog.models import Injector
@@ -127,9 +127,9 @@ class StatsFlusher:
                         )
                     ).scalars()
                 )
-                for injector_id in known:
+                if known:
                     stmt = insert(ProductViewsDaily).values(
-                        day=day, injector_id=injector_id, views=counts[injector_id]
+                        [{"day": day, "injector_id": i, "views": counts[i]} for i in sorted(known)]
                     )
                     await session.execute(
                         stmt.on_conflict_do_update(
@@ -159,5 +159,4 @@ class StatsFlusher:
                 log.warning("stats_flush_redis_unavailable", error=type(exc).__name__)
             except Exception:
                 log.exception("stats_flush_iteration_failed")
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), interval)
+            await pause(stop, interval)

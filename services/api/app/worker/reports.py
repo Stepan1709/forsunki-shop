@@ -6,7 +6,6 @@
 """
 
 import asyncio
-import contextlib
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime
 
@@ -16,6 +15,7 @@ from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background import pause
 from app.core.config import Settings
 from app.modules.stats.charts import render_charts
 from app.modules.stats.models import ReportDelivery
@@ -159,16 +159,15 @@ class ReportSender:
         return send
 
     async def run(self, stop: asyncio.Event) -> None:
-        pause = _TICK_SECONDS
+        delay = _TICK_SECONDS
         while not stop.is_set():
             try:
                 await self.run_once()
-                pause = _TICK_SECONDS
+                delay = _TICK_SECONDS
             except TelegramAPIError as exc:
-                pause = min(pause * 2, _MAX_PAUSE_SECONDS)
-                log.warning("report_not_sent", error=str(exc), retry_in=pause)
+                delay = min(delay * 2, _MAX_PAUSE_SECONDS)
+                log.warning("report_not_sent", error=str(exc), retry_in=delay)
             except Exception:
-                pause = min(pause * 2, _MAX_PAUSE_SECONDS)
+                delay = min(delay * 2, _MAX_PAUSE_SECONDS)
                 log.exception("report_iteration_failed")
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), pause)
+            await pause(stop, delay)

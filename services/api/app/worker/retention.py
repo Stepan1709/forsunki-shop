@@ -12,7 +12,6 @@
 """
 
 import asyncio
-import contextlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -20,6 +19,7 @@ import structlog
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background import pause
 from app.core.config import Settings
 from app.core.metrics import RETENTION_DELETED
 
@@ -117,5 +117,4 @@ class RetentionCleaner:
                 await self.run_once()
             except Exception:
                 log.exception("retention_iteration_failed")
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), interval)
+            await pause(stop, interval)

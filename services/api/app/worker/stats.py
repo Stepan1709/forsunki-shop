@@ -6,13 +6,13 @@
 """
 
 import asyncio
-import contextlib
 from datetime import UTC, datetime
 
 import structlog
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background import pause
 from app.core.metrics import ORDERS_BY_STATUS, OUTBOX_OVERDUE, OUTBOX_PENDING, OUTBOX_WAITING
 from app.core.outbox import OutboxMessage
 from app.modules.orders.models import Order
@@ -61,5 +61,4 @@ class StatsCollector:
                 await self.run_once()
             except Exception:
                 log.exception("stats_iteration_failed")
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), self._interval)
+            await pause(stop, self._interval)

@@ -3,10 +3,12 @@
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import ColumnElement, and_, case, delete, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute, raiseload
 
 from app.modules.catalog.models import (
     Engine,
@@ -25,6 +27,20 @@ from app.modules.vehicles.russian_names import query_variants
 
 _NON_ALNUM = re.compile(r"[^0-9A-Za-z]")
 MIN_SEARCH_LENGTH = 3  # триграммный индекс работает с 3 символов
+
+
+def _has_slug(
+    column: InstrumentedAttribute[Any],
+    model: type[ProductClass | Manufacturer | InjectorType | InjectorActuator],
+    slug: str,
+) -> ColumnElement[bool]:
+    """Ссылка на значение справочника по его slug. IN, а не равенство: у типов и приводов slug уникален только в пределах
+    класса, и одноимённый тип форсунок и ТНВД дал бы две строки (ошибка запроса)."""
+    return column.in_(select(model.id).where(model.slug == slug))
+
+
+# Двигатели нужны только карточке. raiseload: забытое обращение к ним в списке сразу даст ошибку, а не лишний запрос.
+_WITHOUT_ENGINES = raiseload(Injector.engines)
 
 
 def _engine_named(text: str) -> ColumnElement[bool]:
@@ -67,29 +83,16 @@ class CatalogRepository:
     async def list_injectors(
         self, flt: InjectorFilter, after_id: int | None, limit: int
     ) -> list[Injector]:
-        stmt = select(Injector)
+        stmt = select(Injector).options(_WITHOUT_ENGINES)
         if not flt.include_inactive:
             stmt = stmt.where(Injector.is_active.is_(True))
 
         if flt.product_class:
-            stmt = stmt.where(
-                Injector.class_id
-                == select(ProductClass.id)
-                .where(ProductClass.slug == flt.product_class)
-                .scalar_subquery()
-            )
+            stmt = stmt.where(_has_slug(Injector.class_id, ProductClass, flt.product_class))
         if flt.manufacturer:
-            stmt = stmt.where(
-                Injector.manufacturer_id
-                == select(Manufacturer.id)
-                .where(Manufacturer.slug == flt.manufacturer)
-                .scalar_subquery()
-            )
+            stmt = stmt.where(_has_slug(Injector.manufacturer_id, Manufacturer, flt.manufacturer))
         if flt.type:
-            stmt = stmt.where(
-                Injector.type_id
-                == select(InjectorType.id).where(InjectorType.slug == flt.type).scalar_subquery()
-            )
+            stmt = stmt.where(_has_slug(Injector.type_id, InjectorType, flt.type))
         if flt.condition:
             stmt = stmt.where(Injector.condition == flt.condition)
         if flt.vehicle_categories:
@@ -105,12 +108,7 @@ class CatalogRepository:
                 )
             )
         if flt.actuator:
-            stmt = stmt.where(
-                Injector.actuator_id
-                == select(InjectorActuator.id)
-                .where(InjectorActuator.slug == flt.actuator)
-                .scalar_subquery()
-            )
+            stmt = stmt.where(_has_slug(Injector.actuator_id, InjectorActuator, flt.actuator))
         if flt.q:
             stmt = stmt.where(self._search_condition(flt.q))
 
@@ -149,14 +147,13 @@ class CatalogRepository:
 
     async def list_new(self, limit: int, product_class: str | None = None) -> list[Injector]:
         """Новинки: активные товары с отметкой, недавно отмеченные первыми (при желании только одного класса)."""
-        stmt = select(Injector).where(Injector.is_active.is_(True), Injector.new_at.is_not(None))
+        stmt = (
+            select(Injector)
+            .options(_WITHOUT_ENGINES)
+            .where(Injector.is_active.is_(True), Injector.new_at.is_not(None))
+        )
         if product_class:
-            stmt = stmt.where(
-                Injector.class_id
-                == select(ProductClass.id)
-                .where(ProductClass.slug == product_class)
-                .scalar_subquery()
-            )
+            stmt = stmt.where(_has_slug(Injector.class_id, ProductClass, product_class))
         stmt = stmt.order_by(Injector.new_at.desc(), Injector.id.desc()).limit(limit)
         return list((await self._session.execute(stmt)).scalars().unique())
 
@@ -176,7 +173,7 @@ class CatalogRepository:
         neighbors = select(
             case((pair.c.injector_id == injector_id, pair.c.analog_id), else_=pair.c.injector_id)
         ).where(or_(pair.c.injector_id == injector_id, pair.c.analog_id == injector_id))
-        stmt = select(Injector).where(Injector.id.in_(neighbors))
+        stmt = select(Injector).options(_WITHOUT_ENGINES).where(Injector.id.in_(neighbors))
         if only_active:
             stmt = stmt.where(Injector.is_active.is_(True))
         stmt = stmt.order_by(Injector.is_analog, Injector.id)

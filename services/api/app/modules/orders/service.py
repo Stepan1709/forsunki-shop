@@ -1,7 +1,5 @@
 """Оформление, отмена и смена статуса заказа."""
 
-import base64
-import binascii
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -13,6 +11,7 @@ from app.core.config import Settings
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.events import EventSink
 from app.core.idempotency import IdempotentResult, fingerprint, run_idempotent
+from app.core.pagination import parse_cursor, split_page
 from app.modules.cart.repository import CartRepository
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.orders.models import Order, OrderItem
@@ -39,19 +38,6 @@ log = structlog.get_logger("orders")
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
 EXPIRE_DELAY_KEY = "order.expire.delay"  # ключ, под которым событие попадает в очередь с задержкой
-
-
-def encode_cursor(created_at: datetime, order_id: uuid.UUID) -> str:
-    return base64.urlsafe_b64encode(f"{created_at.isoformat()}|{order_id}".encode()).decode()
-
-
-def decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
-    try:
-        raw = base64.urlsafe_b64decode(cursor.encode()).decode()
-        created, order_id = raw.split("|")
-        return datetime.fromisoformat(created), uuid.UUID(order_id)
-    except (ValueError, binascii.Error):
-        raise AppError("Некорректный курсор", status_code=422) from None
 
 
 def _event_payload(order: Order, *, with_items: bool = False) -> dict[str, Any]:
@@ -209,9 +195,12 @@ class OrderService:
         await self._session.commit()
         return changed
 
-    async def change_status(self, order_id: uuid.UUID, target: OrderStatus) -> bool:
+    async def change_status(
+        self, order_id: uuid.UUID, target: OrderStatus, extra: dict[str, object] | None = None
+    ) -> bool:
+        """Условная смена статуса с возвратом остатков и событием. `extra`: что ещё записать в заказ. Без commit."""
         now = datetime.now(UTC)
-        if not await self._orders.transition(order_id, sources_for(target), target, now):
+        if not await self._orders.transition(order_id, sources_for(target), target, now, extra):
             current = await self._orders.get(order_id)
             if current is None:
                 raise NotFoundError("Заказ не найден")
@@ -241,10 +230,8 @@ class OrderService:
         return OrderOut.model_validate(order)
 
     async def history(self, user_id: uuid.UUID, cursor: str | None, limit: int) -> OrderPage:
-        after = decode_cursor(cursor) if cursor else None
-        rows = await self._orders.list_for_user(user_id, after, limit + 1)
-        page = rows[:limit]
-        next_cursor = encode_cursor(page[-1].created_at, page[-1].id) if len(rows) > limit else None
+        rows = await self._orders.list_for_user(user_id, parse_cursor(cursor), limit + 1)
+        page, next_cursor = split_page(rows, limit, lambda order: order)
         return OrderPage(items=[OrderOut.model_validate(o) for o in page], next_cursor=next_cursor)
 
     async def expire_if_pending(self, order_id: uuid.UUID) -> bool:
@@ -286,12 +273,10 @@ class OrderService:
         status: OrderStatus | None,
         method: PaymentMethod | None,
     ) -> AdminOrderPage:
-        after = decode_cursor(cursor) if cursor else None
-        rows = await self._orders.list_admin(after, limit + 1, status=status, method=method)
-        page = rows[:limit]
-        next_cursor = (
-            encode_cursor(page[-1][0].created_at, page[-1][0].id) if len(rows) > limit else None
+        rows = await self._orders.list_admin(
+            parse_cursor(cursor), limit + 1, status=status, method=method
         )
+        page, next_cursor = split_page(rows, limit, lambda row: row[0])
         return AdminOrderPage(items=[_admin_out(*row) for row in page], next_cursor=next_cursor)
 
     async def admin_get(self, order_id: uuid.UUID) -> AdminOrderOut:
@@ -335,21 +320,9 @@ class OrderService:
             raise NotFoundError("Заказ не найден")
         if order.payment_method is not PaymentMethod.CASH:
             raise ConflictError("Вручную подтверждается только оплата при получении")
-        now = datetime.now(UTC)
-        # Условный UPDATE: оплачен ровно один раз, а закрытый заказ (истёк, отменён) оплатить нельзя (409).
-        if await self._orders.transition(
-            order_id,
-            sources_for(OrderStatus.PAID),
-            OrderStatus.PAID,
-            now,
-            {"confirmed_by_id": admin_id},
-        ):
-            refreshed = await self._orders.get(order_id)
-            if refreshed is not None:
-                await self._events.publish("order.paid", _event_payload(refreshed))
+        # Условная смена статуса: оплачен ровно один раз, а закрытый заказ (истёк, отменён) оплатить нельзя (409).
+        if await self.change_status(order_id, OrderStatus.PAID, {"confirmed_by_id": admin_id}):
             log.info("order_cash_confirmed", order_id=str(order_id), admin_id=str(admin_id))
-        elif order.status is not OrderStatus.PAID:
-            raise InvalidTransitionError(order.status, OrderStatus.PAID)
         await self._session.commit()
         return await self.admin_get(order_id)
 

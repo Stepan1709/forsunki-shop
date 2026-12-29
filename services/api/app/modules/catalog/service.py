@@ -50,7 +50,7 @@ def decode_cursor(cursor: str) -> int:
     return value
 
 
-def _injector_to_dict(injector: Injector, *, details: bool) -> dict[str, Any]:
+def injector_to_dict(injector: Injector, *, details: bool) -> dict[str, Any]:
     """Данные для кэша: только JSON-типы. Ключ картинки, а не ссылка: ссылка живёт ограниченное время."""
     data: dict[str, Any] = {
         "id": injector.id,
@@ -155,7 +155,7 @@ class CatalogService:
             rows = await self._repo.list_injectors(flt, after_id, limit + 1)
             page_rows = rows[:limit]
             return {
-                "items": [_injector_to_dict(r, details=False) for r in page_rows],
+                "items": [injector_to_dict(r, details=False) for r in page_rows],
                 "next_id": page_rows[-1].id if len(rows) > limit else None,
             }
 
@@ -175,7 +175,7 @@ class CatalogService:
 
         async def load() -> list[dict[str, Any]]:
             rows = await self._repo.list_new(NEW_LIMIT, product_class)
-            return [_injector_to_dict(r, details=False) for r in rows]
+            return [injector_to_dict(r, details=False) for r in rows]
 
         data, hit = await self._cache.get_or_load(
             f"cat:v{version}:new:{product_class or 'all'}",
@@ -213,7 +213,7 @@ class CatalogService:
             injector = await self._repo.get_injector(injector_id)
             if injector is None:
                 return None
-            data = _injector_to_dict(injector, details=True)
+            data = injector_to_dict(injector, details=True)
             # К двигателям, указанным у товара, добавляются известные по номеру детали.
             listed = {e["id"] for e in data["engines"]}
             data["engines"] += [
@@ -222,7 +222,7 @@ class CatalogService:
                 if e.id not in listed
             ]
             related = await self._repo.analogs_of(injector_id)
-            data["analogs"] = [_injector_to_dict(i, details=False) for i in related]
+            data["analogs"] = [injector_to_dict(i, details=False) for i in related]
             return data
 
         data, hit = await self._cache.get_or_load(key, self._settings.cache_card_ttl_seconds, load)

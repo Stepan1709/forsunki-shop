@@ -114,7 +114,8 @@ class RepairClientsRepository:
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
     async def user_by_email(self, email: str) -> User | None:
-        stmt = select(User).where(func.lower(User.email) == email.lower())
+        # Почта аккаунтов хранится в нижнем регистре: точное сравнение идёт по уникальному индексу.
+        stmt = select(User).where(User.email == email.lower())
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
     async def list_clients(

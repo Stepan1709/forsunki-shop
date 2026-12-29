@@ -4,15 +4,13 @@
 сообщение не ушло, повторяется только его копия, остальные дубля не получат.
 """
 
-import uuid
-
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError
 from sqlalchemy import select
 
 from app.core.config import Settings
 from app.core.messaging.consumer import Handler, MessageContext
-from app.core.messaging.errors import PermanentError, TemporaryError
+from app.core.messaging.errors import TemporaryError
 from app.core.outbox import OutboxEventSink
 from app.modules.orders.models import Order, OrderItem
 from app.modules.repair.models import RepairRequest
@@ -23,16 +21,9 @@ from app.modules.telegram.service import TelegramLinks
 NOTIFY_KEY = "telegram.notify"
 
 
-def _uuid(ctx: MessageContext, field: str) -> uuid.UUID:
-    try:
-        return uuid.UUID(str(ctx.data[field]))
-    except (KeyError, ValueError) as exc:
-        raise PermanentError(f"В событии {ctx.event_type} нет корректного поля {field}") from exc
-
-
 def make_telegram_fanout_handler(kind: str, id_field: str) -> Handler:
     async def handler(ctx: MessageContext) -> None:
-        subject_id = _uuid(ctx, id_field)
+        subject_id = ctx.uuid(id_field)
         events = OutboxEventSink(ctx.session)
         for link in await TelegramLinks(ctx.session).active(TelegramBot.ORDERS):
             await events.publish(
@@ -47,7 +38,7 @@ def make_telegram_notify_handler(settings: Settings, bot: Bot | None) -> Handler
     async def handler(ctx: MessageContext) -> None:
         links = TelegramLinks(ctx.session)
         # Доступ проверяется ещё раз: за время повторов сотрудник мог отключиться или потерять роль.
-        link = await links.of_user(TelegramBot.ORDERS, _uuid(ctx, "user_id"))
+        link = await links.of_user(TelegramBot.ORDERS, ctx.uuid("user_id"))
         if bot is None or link is None:
             return
         text = await _text(ctx, settings.shop_base_url)
@@ -64,7 +55,7 @@ def make_telegram_notify_handler(settings: Settings, bot: Bot | None) -> Handler
 
 
 async def _text(ctx: MessageContext, site_url: str) -> str | None:
-    subject_id = _uuid(ctx, "subject_id")
+    subject_id = ctx.uuid("subject_id")
     if ctx.data.get("kind") == "order":
         order = await ctx.session.get(Order, subject_id)
         if order is None:

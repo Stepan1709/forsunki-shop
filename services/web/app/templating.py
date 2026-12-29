@@ -5,13 +5,13 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from app.assets import brand_logo, static_url
+from app.clock import MSK
 from app.config import Settings
 from app.deps import CurrentUser, current_user
 from app.markup import Crumb, breadcrumbs, business, graph
@@ -24,7 +24,6 @@ from app.shop_profile import shop_of
 BASE = Path(__file__).parent
 templates = Jinja2Templates(directory=BASE / "templates")
 
-_MSK = ZoneInfo("Europe/Moscow")
 NBSP = " "
 
 STATUS_LABELS = {
@@ -58,7 +57,7 @@ def money(kopecks: int) -> str:
 
 def dt(value: str | datetime) -> str:
     parsed = datetime.fromisoformat(value) if isinstance(value, str) else value
-    return parsed.astimezone(_MSK).strftime("%d.%m.%Y %H:%M")
+    return parsed.astimezone(MSK).strftime("%d.%m.%Y %H:%M")
 
 
 def rubles_input(kopecks: int) -> str:

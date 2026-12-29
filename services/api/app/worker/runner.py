@@ -11,8 +11,10 @@
 import asyncio
 import contextlib
 import signal
+from collections.abc import Coroutine
 from contextlib import AsyncExitStack
 from pathlib import Path
+from typing import Any
 
 import aio_pika
 import httpx
@@ -20,7 +22,7 @@ import structlog
 from aio_pika.abc import AbstractRobustConnection
 from prometheus_client import start_http_server
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.cache import Cache
 from app.core.config import Settings
@@ -76,7 +78,6 @@ class Worker:
         self._run_stats_flush = run_stats_flush
         self._run_image_variants = run_image_variants
         self._stack: AsyncExitStack | None = None
-        self._connection: AbstractRobustConnection | None = None
         self._consumers: list[Consumer] = []
         self._stop_background = asyncio.Event()
         self._tasks: list[asyncio.Task[None]] = []
@@ -85,58 +86,28 @@ class Worker:
         s = self._settings
         async with AsyncExitStack() as stack:
             setup_tracing(s)
-            stack.callback(
-                shutdown_tracing
-            )  # первым в стеке, значит закроется последним: спаны успевают уйти
-            engine = create_async_engine(s.database_url, pool_size=s.db_pool_size)
+            # Первым в стеке, значит закроется последним: спаны успевают уйти.
+            stack.callback(shutdown_tracing)
+            # pool_pre_ping: после перезапуска Postgres старые соединения заменяются, а не дают ошибку обработчику.
+            engine = create_async_engine(
+                s.database_url, pool_size=s.db_pool_size, pool_pre_ping=True
+            )
             stack.push_async_callback(engine.dispose)
             session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
-            # Клиент для платёжного провайдера: создаётся один раз и закрывается вместе с остальными ресурсами.
-            http = httpx.AsyncClient(timeout=s.payment_request_timeout_seconds)
-            stack.push_async_callback(http.aclose)
-
-            connection = self._connection = await aio_pika.connect_robust(
+            connection = await aio_pika.connect_robust(
                 s.rabbitmq_url, client_properties={"connection_name": s.service_name}
             )
             stack.push_async_callback(connection.close)
-
             publisher = await Publisher.open(connection)
             stack.push_async_callback(publisher.close)
 
             subscriptions = self._subscriptions
             if subscriptions is None:
-                orders_bot = create_bot(s, TelegramBot.ORDERS)
-                if orders_bot is not None:
-                    stack.push_async_callback(orders_bot.session.close)
-                subscriptions = build_subscriptions(
-                    s,
-                    build_gateway(s, http),
-                    SmtpMailer(
-                        s.smtp_host,
-                        s.smtp_port,
-                        s.smtp_timeout_seconds,
-                        security=s.smtp_security,
-                        username=s.smtp_username,
-                        password=s.smtp_password_value,
-                    ),
-                    orders_bot,
-                )
-            delay_queues = self._delay_queues
-            if delay_queues is None:
-                delay_queues = build_delay_queues(s)
-
+                subscriptions = self._default_subscriptions(stack)
             # Очереди с задержкой объявляются ДО consumer'ов и вместе с ними: сообщение, вернувшееся из такой очереди
             # в обмен, не имеющий подходящей очереди, было бы потеряно (dead-lettering не бывает mandatory).
-            delay_channel = await connection.channel()
-            stack.push_async_callback(delay_channel.close)
-            events, _ = await declare_exchanges(delay_channel)
-            for name in RETIRED_QUEUES:
-                retired = QueueSpec(name, (), tuple(s.consumer_retry_delays_seconds))
-                await delete_queue_set(delay_channel, retired)
-            for spec in delay_queues:
-                await declare_delay_queue(delay_channel, spec, events)
-
+            await self._prepare_queues(stack, connection)
             for subscription in subscriptions:
                 consumer = Consumer(
                     subscription,
@@ -155,65 +126,84 @@ class Worker:
                 batch_size=s.relay_batch_size,
                 poll_interval=s.relay_poll_interval_seconds,
             )
-            self._tasks.append(asyncio.create_task(relay.run(self._stop_background), name="relay"))
-            if self._run_sweeper:
-                sweeper = ExpirySweeper(session_factory, s)
-                self._tasks.append(
-                    asyncio.create_task(sweeper.run(self._stop_background), name="sweeper")
-                )
-            if self._run_retention:
-                cleaner = RetentionCleaner(session_factory, s)
-                self._tasks.append(
-                    asyncio.create_task(cleaner.run(self._stop_background), name="retention")
-                )
-            if self._run_stats_flush:
-                # Redis сайта (база со счётчиками просмотров): свой клиент, создаётся один раз и закрывается со всеми.
-                stats_redis = Redis.from_url(s.stats_redis_url)
-                stack.push_async_callback(stats_redis.aclose)
-                flusher = StatsFlusher(stats_redis, session_factory, s)
-                self._tasks.append(
-                    asyncio.create_task(flusher.run(self._stop_background), name="stats_flush")
-                )
-                stats_bot = create_bot(s, TelegramBot.STATS)
-                if stats_bot is not None:
-                    stack.push_async_callback(stats_bot.session.close)
-                    reports = ReportSender(
-                        session_factory,
-                        stats_bot,
-                        s,
-                        flush_views=flusher.run_once,
-                    )
-                    self._tasks.append(
-                        asyncio.create_task(reports.run(self._stop_background), name="reports")
-                    )
-            if self._run_image_variants:
-                cache_redis = Redis.from_url(s.redis_url, decode_responses=True)
-                stack.push_async_callback(cache_redis.aclose)
-                variants = ImageVariantMaker(
-                    session_factory,
-                    await create_storage(stack, s),
-                    Cache(cache_redis, s.cache_lock_ttl_seconds),
-                )
-                self._tasks.append(
-                    asyncio.create_task(variants.run(self._stop_background), name="image_variants")
-                )
-            if s.worker_metrics_port is not None:
-                # Воркер не веб-сервис, поэтому метрики отдаёт отдельный маленький HTTP-сервер в своём потоке.
-                server, _thread = start_http_server(s.worker_metrics_port)
-                stack.callback(server.shutdown)
-                stats = StatsCollector(session_factory, s.metrics_refresh_seconds)
-                self._tasks.append(
-                    asyncio.create_task(stats.run(self._stop_background), name="stats")
-                )
-            if s.worker_heartbeat_path:
-                self._tasks.append(
-                    asyncio.create_task(
-                        self._heartbeat(Path(s.worker_heartbeat_path)), name="heartbeat"
-                    )
-                )
+            self._spawn("relay", relay.run(self._stop_background))
+            await self._start_background(stack, session_factory)
             # Успешный старт: закрытием ресурсов дальше управляет stop(), а не выход из этого блока.
             self._stack = stack.pop_all()
         log.info("worker_started", consumers=[c.name for c in self._consumers])
+
+    def _spawn(self, name: str, loop: Coroutine[Any, Any, None]) -> None:
+        self._tasks.append(asyncio.create_task(loop, name=name))
+
+    def _default_subscriptions(self, stack: AsyncExitStack) -> list[Subscription]:
+        """Все подписки магазина и клиенты, которые им нужны: платёжный провайдер, почта, бот заказов."""
+        s = self._settings
+        http = httpx.AsyncClient(timeout=s.payment_request_timeout_seconds)
+        stack.push_async_callback(http.aclose)
+        orders_bot = create_bot(s, TelegramBot.ORDERS)
+        if orders_bot is not None:
+            stack.push_async_callback(orders_bot.session.close)
+        mailer = SmtpMailer(
+            s.smtp_host,
+            s.smtp_port,
+            s.smtp_timeout_seconds,
+            security=s.smtp_security,
+            username=s.smtp_username,
+            password=s.smtp_password_value,
+        )
+        return build_subscriptions(s, build_gateway(s, http), mailer, orders_bot)
+
+    async def _prepare_queues(
+        self, stack: AsyncExitStack, connection: AbstractRobustConnection
+    ) -> None:
+        """Объявляет очереди с задержкой и удаляет те, у которых больше нет обработчика."""
+        channel = await connection.channel()
+        stack.push_async_callback(channel.close)
+        events, _ = await declare_exchanges(channel)
+        for name in RETIRED_QUEUES:
+            delays = tuple(self._settings.consumer_retry_delays_seconds)
+            await delete_queue_set(channel, QueueSpec(name, (), delays))
+        delay_queues = self._delay_queues
+        if delay_queues is None:
+            delay_queues = build_delay_queues(self._settings)
+        for spec in delay_queues:
+            await declare_delay_queue(channel, spec, events)
+
+    async def _start_background(
+        self, stack: AsyncExitStack, session_factory: async_sessionmaker[AsyncSession]
+    ) -> None:
+        """Периодические задачи. Каждая сама переживает свои ошибки и останавливается по флагу."""
+        s, stop = self._settings, self._stop_background
+        if self._run_sweeper:
+            self._spawn("sweeper", ExpirySweeper(session_factory, s).run(stop))
+        if self._run_retention:
+            self._spawn("retention", RetentionCleaner(session_factory, s).run(stop))
+        if self._run_stats_flush:
+            # Redis сайта: отдельная база со счётчиками просмотров.
+            stats_redis = Redis.from_url(s.stats_redis_url)
+            stack.push_async_callback(stats_redis.aclose)
+            flusher = StatsFlusher(stats_redis, session_factory, s)
+            self._spawn("stats_flush", flusher.run(stop))
+            stats_bot = create_bot(s, TelegramBot.STATS)
+            if stats_bot is not None:
+                stack.push_async_callback(stats_bot.session.close)
+                reports = ReportSender(session_factory, stats_bot, s, flush_views=flusher.run_once)
+                self._spawn("reports", reports.run(stop))
+        if self._run_image_variants:
+            redis = Redis.from_url(s.redis_url, decode_responses=True)
+            stack.push_async_callback(redis.aclose)
+            cache = Cache(redis, s.cache_lock_ttl_seconds)
+            variants = ImageVariantMaker(session_factory, await create_storage(stack, s), cache)
+            self._spawn("image_variants", variants.run(stop))
+        if s.worker_metrics_port is not None:
+            # Воркер не веб-сервис, поэтому метрики отдаёт отдельный маленький HTTP-сервер в своём потоке.
+            server, _thread = start_http_server(s.worker_metrics_port)
+            stack.callback(server.shutdown)
+            self._spawn(
+                "stats", StatsCollector(session_factory, s.metrics_refresh_seconds).run(stop)
+            )
+        if s.worker_heartbeat_path:
+            self._spawn("heartbeat", self._heartbeat(Path(s.worker_heartbeat_path)))
 
     async def stop(self) -> None:
         log.info("worker_stopping")

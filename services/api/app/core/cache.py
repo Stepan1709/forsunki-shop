@@ -16,7 +16,8 @@ Cache stampede
 import asyncio
 import json
 import random
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import structlog
@@ -55,17 +56,13 @@ class Cache:
 
     async def bump_version(self) -> None:
         """Сбрасывает весь кэш каталога: вызывается при любом изменении товаров."""
-        try:
+        with self._redis_optional("bump_version"):
             await self._redis.incr(VERSION_KEY)
-        except RedisError as exc:
-            log.warning("cache_unavailable", op="bump_version", error=type(exc).__name__)
 
     async def delete(self, key: str) -> None:
         """Сбрасывает один ключ (для данных, которые не зависят от версии каталога, например страница «О нас»)."""
-        try:
+        with self._redis_optional("delete"):
             await self._redis.delete(key)
-        except RedisError as exc:
-            log.warning("cache_unavailable", op="delete", error=type(exc).__name__)
 
     async def get_or_load(
         self,
@@ -83,13 +80,9 @@ class Cache:
             lock_key = f"lock:{key}"
             token = str(random.getrandbits(64))
             if await self._redis.set(lock_key, token, nx=True, ex=self._lock_ttl):
-                try:
-                    value = await loader()
-                    await self._redis.set(key, json.dumps(value), ex=self._with_jitter(ttl_seconds))
-                    CACHE_REQUESTS.labels("miss").inc()
-                    return value, False
-                finally:
-                    await self._redis.eval(_UNLOCK_SCRIPT, 1, lock_key, token)
+                value = await self._load_locked(key, ttl_seconds, loader, lock_key, token)
+                CACHE_REQUESTS.labels("miss").inc()
+                return value, False
 
             # Блокировку держит другой запрос: ждём, пока он положит результат в кэш.
             for _ in range(_WAIT_STEPS):
@@ -106,6 +99,33 @@ class Cache:
         # Redis недоступен или чужой запрос не успел: отвечаем напрямую из БД, не кладя результат в кэш.
         CACHE_REQUESTS.labels("bypass").inc()
         return await loader(), False
+
+    async def _load_locked(
+        self,
+        key: str,
+        ttl_seconds: int,
+        loader: Callable[[], Awaitable[Any]],
+        lock_key: str,
+        token: str,
+    ) -> Any:
+        """Считает значение, кладёт в кэш и снимает блокировку. Если Redis за это время пропал, готовое значение всё равно
+        возвращается: считать его второй раз незачем, а блокировка истечёт сама."""
+        try:
+            value = await loader()
+            with self._redis_optional("store"):
+                await self._redis.set(key, json.dumps(value), ex=self._with_jitter(ttl_seconds))
+            return value
+        finally:
+            with self._redis_optional("unlock"):
+                await self._redis.eval(_UNLOCK_SCRIPT, 1, lock_key, token)
+
+    @staticmethod
+    @contextmanager
+    def _redis_optional(op: str) -> Iterator[None]:
+        try:
+            yield
+        except RedisError as exc:
+            log.warning("cache_unavailable", op=op, error=type(exc).__name__)
 
     @staticmethod
     def _with_jitter(ttl_seconds: int) -> int:

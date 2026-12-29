@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import Cache
 from app.core.deps import get_cache, get_session, get_storage
+from app.core.ordering import MoveDirection
 from app.core.storage import ImageStorage
 from app.modules.catalog.admin_service import CatalogAdminService
 from app.modules.catalog.dictionaries import SPECS, DictionaryAdminService, DictionarySpec
@@ -14,7 +15,6 @@ from app.modules.catalog.schemas import (
     InjectorAdminPage,
     InjectorCreate,
     InjectorUpdate,
-    MoveDirection,
     VehicleCategoryAdminOut,
     VehicleCategoryIn,
 )

@@ -12,6 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
+from app.admin_actions import act, move
 from app.api_client import ApiError
 from app.deps import AdminDep, ApiDep
 from app.templating import render
@@ -80,21 +81,6 @@ def _section(key: str) -> dict[str, Any]:
 def _back(key: str, class_slug: str = "") -> Response:
     suffix = f"?class={class_slug}" if class_slug else ""
     return RedirectResponse(f"/admin/extensions/{key}{suffix}", status_code=303)
-
-
-async def _call(
-    request: Request, api: ApiDep, method: str, path: str, ok: str | None, **kwargs: Any
-) -> None:
-    """Вызов API. Ожидаемые отказы (дубль названия, значение используется) показываем сообщением."""
-    session = request.state.session
-    try:
-        await api.request(method, path, auth=True, **kwargs)
-        if ok:
-            session.flash(ok, "success")
-    except ApiError as exc:
-        if exc.status not in (404, 409, 422):
-            raise
-        session.flash(exc.detail, "error")
 
 
 async def _classes(api: ApiDep, wanted: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
@@ -276,7 +262,7 @@ async def create_item(
     body: dict[str, Any] = {"name": name.strip()}
     if section["scoped"] and class_id.isdigit():
         body["class_id"] = int(class_id)
-    await _call(request, api, "POST", section["api"], section["added"], json=body)
+    await act(request, api, "POST", section["api"], section["added"], json=body)
     return _back(key, class_slug)
 
 
@@ -294,7 +280,7 @@ async def rename_item(
     if len(name.strip()) < 2:
         request.state.session.flash("Название не короче 2 символов.", "error")
         return _back(key, class_slug)
-    await _call(
+    await act(
         request,
         api,
         "PATCH",
@@ -315,7 +301,7 @@ async def delete_item(
     class_slug: Annotated[str, Form()] = "",
 ) -> Response:
     section = _section(key)
-    await _call(request, api, "DELETE", f"{section['api']}/{item_id}", section["deleted"])
+    await act(request, api, "DELETE", f"{section['api']}/{item_id}", section["deleted"])
     return _back(key, class_slug)
 
 
@@ -330,18 +316,7 @@ async def move_item(
     class_slug: Annotated[str, Form()] = "",
 ) -> Response:
     section = _section(key)
-    if direction not in ("up", "down"):
-        request.state.session.flash("Неизвестное направление.", "error")
-        return _back(key, class_slug)
-    # Сообщение об успехе не нужно: порядок виден сразу.
-    await _call(
-        request,
-        api,
-        "POST",
-        f"{section['api']}/{item_id}/move",
-        None,
-        params={"direction": direction},
-    )
+    await move(request, api, f"{section['api']}/{item_id}/move", direction)
     return _back(key, class_slug)
 
 
@@ -356,7 +331,7 @@ async def link_manufacturer(
     class_slug: Annotated[str, Form()] = "",
 ) -> Response:
     """Привязывает существующего производителя к классу."""
-    await _call(
+    await act(
         request,
         api,
         "POST",
@@ -376,7 +351,7 @@ async def unlink_manufacturer(
     class_slug: Annotated[str, Form()] = "",
 ) -> Response:
     """Убирает производителя из класса (сам производитель остаётся, у других классов он сохраняется)."""
-    await _call(
+    await act(
         request,
         api,
         "DELETE",

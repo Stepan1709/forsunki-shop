@@ -1,5 +1,6 @@
 """«Мои автомобили»: автомобили пользователя, двигатель из справочника или текстом, подбор товаров по двигателю."""
 
+import asyncio
 from typing import Any
 
 import httpx
@@ -236,3 +237,15 @@ async def test_catalog_filters_products_by_engine(
     ] == []
     everything = (await client.get("/catalog/injectors")).json()["items"]
     assert len(everything) > len(on_om651)  # без фильтра видны все (кэш не путает ключи)
+
+
+async def test_parallel_adding_does_not_exceed_the_limit(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    _, headers = await create_user(app, "racer@example.com")
+    body = {"make": "BMW", "model": "X5"}
+    answers = await asyncio.gather(
+        *(client.post("/garage", json=body, headers=headers) for _ in range(9))
+    )
+    limit = app.state.settings.user_vehicles_max
+    assert sorted(a.status_code for a in answers) == [201] * limit + [409] * (9 - limit)

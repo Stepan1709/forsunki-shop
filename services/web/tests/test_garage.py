@@ -471,3 +471,22 @@ async def test_elements_hidden_by_script_have_no_id(buyer: httpx.AsyncClient) ->
     hidden = re.findall(r'<[a-z]+ [^>]*x-show="open"[^>]*>', page)
     assert len(hidden) == 2  # марка и модель
     assert not [tag for tag in hidden if re.search(r"\bid=", tag)]
+
+
+async def test_shop_asks_for_cars_once(buyer: httpx.AsyncClient, api: FakeApi) -> None:
+    api.garage = [car(1, OM651)]
+    api.calls.clear()
+    assert "C220" in (await buyer.get("/shop")).text
+    assert len(api.called("GET", "/garage")) == 1
+
+
+async def test_public_shop_opens_with_an_expired_login(
+    buyer: httpx.AsyncClient, api: FakeApi
+) -> None:
+    """Вход истёк на сервере: магазин открыт всем и не должен отправлять на страницу входа."""
+    api.garage = [car(1, OM651)]
+    api.expired_access.update(api._tokens)
+    api.refresh_valid = False
+    page = await buyer.get("/shop")
+    assert page.status_code == 200
+    assert 'href="/login"' in page.text
