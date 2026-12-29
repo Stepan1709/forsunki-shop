@@ -20,7 +20,8 @@ from app.config import Settings
 log = structlog.get_logger("tracing")
 
 # Пробы, метрики и статические файлы вызываются постоянно: трассы по ним только засоряли бы Jaeger.
-_EXCLUDED_URLS = "health/live,health/ready,metrics,static"
+# В ссылке восстановления пароля есть ключ, а трасса хранит адрес целиком.
+_EXCLUDED_URLS = "health/live,health/ready,metrics,static,reset-password"
 _provider: TracerProvider | None = None
 
 

@@ -42,6 +42,15 @@ class EmailChangeIn(BaseModel):
     email: NormalizedEmail
 
 
+class PasswordForgotIn(BaseModel):
+    email: NormalizedEmail
+
+
+class PasswordResetIn(BaseModel):
+    token: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=8, max_length=128)  # как при регистрации
+
+
 class LoginRequest(BaseModel):
     email: NormalizedEmail
     # Минимальную длину при входе не проверяем: ответ не должен раскрывать правила пароля.

@@ -85,7 +85,8 @@ async def test_home_hero_is_full_width_without_images(client: httpx.AsyncClient)
     container = page.index("max-w-[1280px] px-4 py-8")
     assert hero_start < container  # блок на всю ширину стоит над контейнером содержимого
     hero = page[hero_start : page.index("</section>", hero_start)]
-    assert "<img" not in hero  # фото мастерской появится позже, места под него пока нет
+    # Только логотипы брендов: фото мастерской появится позже, места под него пока нет.
+    assert hero.count("<img") == hero.count('<img src="/static/brands/')
     assert 'href="/shop"' in hero
     assert 'href="/repair#repair-box"' in hero
     assert "<h1" in hero

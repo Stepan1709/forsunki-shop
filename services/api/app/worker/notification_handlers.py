@@ -38,6 +38,14 @@ def make_email_code_handler(settings: Settings, mailer: Mailer) -> Handler:
     return handler
 
 
+def make_password_reset_handler(settings: Settings, mailer: Mailer) -> Handler:
+    async def handler(ctx: MessageContext) -> None:
+        service = NotificationService(ctx.session, settings, mailer)
+        await service.password_reset(_uuid(ctx, "user_id"), _uuid(ctx, "nonce"))
+
+    return handler
+
+
 def make_order_accepted_handler(
     settings: Settings, mailer: Mailer, *, method: Literal["online", "cash"]
 ) -> Handler:

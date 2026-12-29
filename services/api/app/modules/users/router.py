@@ -5,13 +5,17 @@ from app.modules.users.deps import (
     get_client_ip,
     get_current_user,
     get_email_confirmation,
+    get_password_reset,
 )
 from app.modules.users.email_confirmation import EmailConfirmation
 from app.modules.users.models import User
+from app.modules.users.password_reset import PasswordResetService
 from app.modules.users.schemas import (
     EmailChangeIn,
     EmailCodeIn,
     LoginRequest,
+    PasswordForgotIn,
+    PasswordResetIn,
     RefreshRequest,
     RegisterRequest,
     TokenPair,
@@ -82,6 +86,24 @@ async def change_unconfirmed_email(
 ) -> None:
     """Исправить почту до подтверждения; на новый адрес уходит новый код."""
     await service.change_email(user, body.email)
+
+
+@auth_router.post("/password/forgot", status_code=status.HTTP_204_NO_CONTENT)
+async def forgot_password(
+    body: PasswordForgotIn,
+    service: PasswordResetService = Depends(get_password_reset),
+    client_ip: str = Depends(get_client_ip),
+) -> None:
+    """Письмо со ссылкой. Ответ не говорит, есть ли такой аккаунт."""
+    await service.request(body.email, client_ip)
+
+
+@auth_router.post("/password/reset", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_password(
+    body: PasswordResetIn, service: PasswordResetService = Depends(get_password_reset)
+) -> None:
+    """Новый пароль по ключу из письма. 409: ссылка устарела или уже использована."""
+    await service.reset(body.token, body.password)
 
 
 @users_router.get("/me", response_model=UserOut)

@@ -11,7 +11,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
-from app.assets import static_url
+from app.assets import brand_logo, static_url
 from app.config import Settings
 from app.deps import CurrentUser, current_user
 from app.markup import Crumb, breadcrumbs, business, graph
@@ -119,6 +119,7 @@ templates.env.globals.update(
     rubles_input=rubles_input,
     main_tabs=MAIN_TABS,
     static=static_url,
+    brand_logo=brand_logo,
     product_url=product_url,
     max_image_bytes=MAX_IMAGE_BYTES,  # лимит одной картинки: нужен скрипту загрузки (data-max-bytes)
 )

@@ -296,6 +296,7 @@ class FakeApi:
     email_confirmation: bool = True
     unverified: set[str] = field(default_factory=set)
     code_error: tuple[int, str] | None = None
+    reset_error: tuple[int, str] | None = None  # ответ на запрос ссылки для нового пароля
     refresh_count: int = 0
     # api отвечает «достигнут лимит изображений» на загрузку (проверка сообщения и остановки загрузки)
     image_limit_reached: bool = False
@@ -466,6 +467,14 @@ class FakeApi:
                     "email_verified": me not in self.unverified,
                 },
             )
+        if p == "/auth/password/forgot":
+            return self._problem(*self.reset_error) if self.reset_error else httpx.Response(204)
+        if p == "/auth/password/reset":
+            if len(call.json["password"]) < 8:
+                return self._problem(422, "Ошибка валидации")
+            if call.json["token"] != "good-key":
+                return self._problem(409, "Ссылка устарела или уже использована. Запросите новую.")
+            return httpx.Response(204)
         if p.startswith("/auth/email"):
             return self._email(call)
         if (m, p) == ("GET", "/vehicles/numbers"):
