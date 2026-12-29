@@ -174,7 +174,7 @@ def paid_mails(client: httpx.Client, email: str) -> int:
         [
             m
             for m in found
-            if any(t["Address"] == email for t in m["To"]) and "оплачен" in m["Subject"]
+            if any(t["Address"] == email for t in m["To"]) and "принят" in m["Subject"]
         ]
     )
 
