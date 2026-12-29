@@ -245,7 +245,7 @@ def test_small_links_get_a_44px_touch_area() -> None:
 
 async def test_hero_buttons_stack_on_phone(client: httpx.AsyncClient) -> None:
     page = (await client.get("/")).text
-    assert 'class="mt-10 flex flex-col gap-3 sm:flex-row"' in page
+    assert 'class="mt-10 flex flex-col gap-3 sm:flex-row sm:flex-wrap"' in page
 
 
 def test_field_labels_are_not_smaller_than_12px() -> None:
