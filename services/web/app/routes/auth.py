@@ -6,7 +6,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.api_client import ApiError
-from app.deps import ApiDep, MaybeUserDep, SessionDep
+from app.deps import ApiDep, MaybeUserDep, SessionDep, current_user
 from app.legal import CONSENT_REQUIRED
 from app.metrika import Goal
 from app.templating import render
@@ -110,7 +110,10 @@ async def register(
     session.rotate()
     session.flash("Добро пожаловать! Вы зарегистрированы.", "success")
     session.reach_goal(Goal.REGISTERED)
-    return RedirectResponse("/", status_code=303)
+    user = current_user(session)
+    # Код отключён в настройках api: аккаунт уже подтверждён, просить нечего.
+    target = "/" if user is None or user.email_verified else "/verify-email"
+    return RedirectResponse(target, status_code=303)
 
 
 @router.post("/logout")

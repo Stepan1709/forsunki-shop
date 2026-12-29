@@ -123,8 +123,14 @@ class ApiClient:
     async def login(self, email: str, password: str) -> None:
         tokens = await self.post("/auth/login", json={"email": email, "password": password})
         self._store_tokens(tokens)
+        await self.refresh_user()
+
+    async def refresh_user(self) -> None:
+        """Кто вошёл: сессия хранит копию, чтобы не спрашивать api на каждой странице."""
         me = await self.get("/users/me", auth=True)
-        self._session.set("user", {"id": me["id"], "email": me["email"], "role": me["role"]})
+        user = {k: me[k] for k in ("id", "email", "role")}
+        # get: во время выкатки api может быть ещё прежней версии.
+        self._session.set("user", {**user, "email_verified": me.get("email_verified", True)})
 
     async def logout(self) -> None:
         refresh = self._session.get("refresh")

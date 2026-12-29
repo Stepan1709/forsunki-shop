@@ -10,6 +10,7 @@ from app.core.errors import ForbiddenError, UnauthorizedError
 from app.core.events import EventSink, get_event_sink
 from app.core.ratelimit import RateLimiter
 from app.core.security import TokenError, decode_access_token
+from app.modules.users.email_confirmation import EmailConfirmation
 from app.modules.users.models import User, UserRole
 from app.modules.users.repository import UserRepository
 from app.modules.users.service import AuthService
@@ -54,6 +55,24 @@ async def get_current_user(
     user = await UserRepository(session).get_by_id(claims.user_id)
     if user is None or not user.is_active:
         raise UnauthorizedError("Недействительный или просроченный токен")
+    return user
+
+
+def get_email_confirmation(
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    redis: Redis = Depends(get_redis),
+    events: EventSink = Depends(get_event_sink),
+) -> EmailConfirmation:
+    return EmailConfirmation(session, settings, RateLimiter(redis), events)
+
+
+async def require_verified_email(
+    user: User = Depends(get_current_user), settings: Settings = Depends(get_settings)
+) -> User:
+    """Для оформления заказа: на эту почту приходят письма о нём."""
+    if settings.email_confirmation and not user.email_verified:
+        raise ForbiddenError("Подтвердите почту кодом из письма, чтобы оформить заказ")
     return user
 
 

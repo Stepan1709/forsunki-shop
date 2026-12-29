@@ -27,8 +27,15 @@ def test_message_has_text_and_html_parts() -> None:
         sender="Forsunki <noreply@forsunki.local>",
         to="a@example.com",
         subject="Тема",
-        template="welcome",
-        context={"shop_url": "http://shop", "shop_name": "Дизель-Сервис", "contacts": []},
+        template="order_cancelled",
+        context={
+            "number": "1",
+            "total": "1",
+            "order_id": "1",
+            "shop_url": "http://shop",
+            "shop_name": "Дизель-Сервис",
+            "contacts": [],
+        },
     )
     assert message.is_multipart()
     assert message.get_body(("plain",)) is not None

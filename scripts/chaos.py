@@ -136,6 +136,17 @@ class Buyer:
             f"{API}/auth/login", json={"email": self.email, "password": PASSWORD}
         ).json()
         self.auth = {"Authorization": f"Bearer {tokens['access_token']}"}
+        code = wait_for("письмо с кодом", lambda: self._code_from_mail())
+        client.post(
+            f"{API}/auth/email/verify", json={"code": code}, headers=self.auth
+        ).raise_for_status()
+
+    def _code_from_mail(self) -> str:
+        """Код подтверждения почты из темы письма (без него нельзя оформить заказ)."""
+        for m in self.client.get(f"{MAILPIT}/api/v1/messages").json()["messages"]:
+            if any(t["Address"] == self.email for t in m["To"]) and "код" in m["Subject"]:
+                return str(m["Subject"])[:4]
+        return ""
 
     def place_order(self, item_id: int, quantity: int) -> dict[str, Any]:
         self.client.put(

@@ -23,7 +23,8 @@ VERIFY_TLS = (
 )  # самоподписанный сертификат локального prod
 API = "http://localhost:8001"
 STUB = "http://localhost:8002"
-MAILPIT = "http://localhost:8025"
+# У prod на этой машине свой ящик, чтобы оба стека могли работать рядом.
+MAILPIT = f"http://localhost:{8026 if WEB.startswith('https') else 8025}"
 PASSWORD = "e2e-pass-12345"  # одноразовые пользователи
 SECRETS = Path(__file__).resolve().parent.parent / "deploy" / "secrets" / "dev"
 HTMX = {"HX-Request": "true"}
@@ -44,6 +45,19 @@ def reachable(url: str) -> bool:
         return httpx.get(url, timeout=3).status_code < 500
     except httpx.HTTPError:
         return False
+
+
+def mails_to(email: str, subject: str) -> list[dict[str, Any]]:
+    found = httpx.get(f"{MAILPIT}/api/v1/messages", timeout=15).json()["messages"]
+    return [
+        m for m in found if subject in m["Subject"] and any(t["Address"] == email for t in m["To"])
+    ]
+
+
+def code_from_mail(email: str) -> str:
+    """Код подтверждения почты из темы письма."""
+    [letter] = wait_for("письмо с кодом", lambda: mails_to(email, "код подтверждения"))
+    return str(letter["Subject"])[:4]
 
 
 # ------------------------------------------------------------------------------------ покупатель через api
@@ -82,12 +96,7 @@ class ApiCustomer:
         return wait_for("ссылка на оплату", ready)
 
     def mails(self, subject: str) -> list[dict[str, Any]]:
-        found = httpx.get(f"{MAILPIT}/api/v1/messages", timeout=15).json()["messages"]
-        return [
-            m
-            for m in found
-            if subject in m["Subject"] and any(t["Address"] == self.email for t in m["To"])
-        ]
+        return mails_to(self.email, subject)
 
 
 @pytest.fixture
@@ -102,6 +111,7 @@ def customer() -> Iterator[ApiCustomer]:
         client.headers["Authorization"] = (
             f"Bearer {login.raise_for_status().json()['access_token']}"
         )
+        client.post("/auth/email/verify", json={"code": code_from_mail(email)}).raise_for_status()
         listing = client.get("/catalog/injectors", params={"limit": 50}).json()["items"]
         item = next((i for i in listing if i["stock"] >= 3), None)
         assert item is not None, "в каталоге нет товара с остатком >= 3 (выполните make seed)"
@@ -123,6 +133,7 @@ def csrf(html: str) -> str:
 @dataclass
 class SiteVisitor:
     client: httpx.Client
+    email: str
     registration: httpx.Response
     order_path: str = field(default="")
 
@@ -137,10 +148,11 @@ class SiteVisitor:
 
 def register(client: httpx.Client) -> SiteVisitor:
     """Регистрация на сайте; после неё покупатель сразу вошёл."""
+    email = f"web-{uuid.uuid4().hex[:10]}@example.com"
     response = client.post(
         "/register",
         data={
-            "email": f"web-{uuid.uuid4().hex[:10]}@example.com",
+            "email": email,
             "password": PASSWORD,
             "password2": PASSWORD,
             "consent": "on",  # галочка согласия на обработку персональных данных
@@ -148,7 +160,7 @@ def register(client: httpx.Client) -> SiteVisitor:
         },
     )
     assert response.status_code == 303, f"регистрация не удалась: {response.status_code}"
-    return SiteVisitor(client, response)
+    return SiteVisitor(client, email, response)
 
 
 @pytest.fixture
@@ -184,6 +196,12 @@ def buy(visitor: SiteVisitor) -> None:
         headers={**HTMX, "X-CSRF-Token": token},
     )
     assert "Добавлено в корзину" in added.text
+    assert "Подтвердить почту" in client.get("/cart").text, "заказ доступен без подтверждения почты"
+    confirmed = client.post(
+        "/verify-email",
+        data={"csrf_token": token, "code": code_from_mail(visitor.email), "next": "/cart"},
+    )
+    assert confirmed.headers.get("location") == "/cart", confirmed.text
     key = re.search(r'name="idem" value="([^"]+)"', client.get("/cart").text)
     assert key, "в корзине нет формы оформления"
 

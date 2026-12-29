@@ -292,6 +292,10 @@ class FakeApi:
     # access-токены, которые api «уже не принимает» (истекли)
     expired_access: set[str] = field(default_factory=set)
     refresh_valid: bool = True
+    # Подтверждение почты: кто ещё не подтвердил и ошибка, которой api отвечает на любые действия с кодом.
+    email_confirmation: bool = True
+    unverified: set[str] = field(default_factory=set)
+    code_error: tuple[int, str] | None = None
     refresh_count: int = 0
     # api отвечает «достигнут лимит изображений» на загрузку (проверка сообщения и остановки загрузки)
     image_limit_reached: bool = False
@@ -379,6 +383,26 @@ class FakeApi:
             return None
         return self._tokens.get(token)
 
+    def _email(self, call: Call) -> httpx.Response:
+        """Код подтверждения почты: верный 1234, после `code_error` api отвечает указанной ошибкой."""
+        me = self._user(call)
+        if me is None:
+            return self._problem(401, "Требуется авторизация")
+        if self.code_error is not None:
+            return self._problem(*self.code_error)
+        if call.path.endswith("/verify"):
+            if call.json["code"] != "1234":
+                return self._problem(422, "Неверный код. Осталось попыток: 4")
+            self.unverified.discard(me)
+        elif call.method == "PUT":
+            new = call.json["email"]
+            if new in USERS:
+                return self._problem(409, "Пользователь с таким email уже существует")
+            USERS[new] = USERS.pop(me)
+            self.unverified = {new}
+            self._tokens = {t: new if e == me else e for t, e in self._tokens.items()}
+        return httpx.Response(204)
+
     # ------------------------------------------------------------------------------- обработчик
     def _handle(self, request: httpx.Request) -> httpx.Response:
         if self.down:
@@ -418,6 +442,8 @@ class FakeApi:
                     errors=[{"loc": ["body", "password"], "msg": "слишком короткий", "type": "x"}],
                 )
             USERS[call.json["email"]] = (call.json["password"], "customer")
+            if self.email_confirmation:
+                self.unverified.add(call.json["email"])
             return httpx.Response(201, json={"id": str(uuid.uuid4()), "email": call.json["email"]})
         if (m, p) == ("POST", "/auth/refresh"):
             self.refresh_count += 1
@@ -431,7 +457,17 @@ class FakeApi:
             me = self._user(call)
             if me is None:
                 return self._problem(401, "Требуется авторизация")
-            return httpx.Response(200, json={"id": "u-" + me, "email": me, "role": USERS[me][1]})
+            return httpx.Response(
+                200,
+                json={
+                    "id": "u-" + me,
+                    "email": me,
+                    "role": USERS[me][1],
+                    "email_verified": me not in self.unverified,
+                },
+            )
+        if p.startswith("/auth/email"):
+            return self._email(call)
         if (m, p) == ("GET", "/vehicles/numbers"):
             return httpx.Response(200, json=self.known_numbers)
         if p.startswith("/vehicles/"):
@@ -557,6 +593,8 @@ class FakeApi:
             cart.pop(int(found.group(1)), None)
             return httpx.Response(204)
         if (m, p) == ("POST", "/orders"):
+            if email in self.unverified:
+                return self._problem(403, "Подтвердите почту")
             if not cart:
                 return self._problem(409, "Корзина пуста")
             order_id = str(uuid.uuid5(uuid.NAMESPACE_URL, call.headers["idempotency-key"]))

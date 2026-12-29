@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import hmac
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -80,6 +81,14 @@ def decode_access_token(token: str, settings: Settings) -> AccessClaims:
         return AccessClaims(user_id=uuid.UUID(payload["sub"]), role=str(payload["role"]))
     except (jwt.PyJWTError, ValueError, KeyError) as exc:
         raise TokenError("недействительный токен") from exc
+
+
+def email_code(nonce: uuid.UUID, settings: Settings) -> str:
+    """Код подтверждения почты: 4 цифры, вычисленные из случайного числа и секрета (см. email_confirmation.py)."""
+    key = settings.jwt_secret.get_secret_value().encode()
+    # Префикс отделяет это применение секрета от подписи токенов.
+    digest = hmac.new(key, b"email-code:" + nonce.bytes, hashlib.sha256).digest()
+    return f"{int.from_bytes(digest[:8]) % 10_000:04d}"
 
 
 def new_refresh_token() -> tuple[str, str]:

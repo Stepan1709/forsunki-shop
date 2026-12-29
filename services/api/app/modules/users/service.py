@@ -21,6 +21,7 @@ from app.core.security import (
     password_needs_rehash,
     verify_password,
 )
+from app.modules.users.email_confirmation import new_code
 from app.modules.users.models import RefreshToken, User, UserRole
 from app.modules.users.repository import RefreshTokenRepository, UserRepository
 from app.modules.users.schemas import TokenPair
@@ -48,12 +49,16 @@ class AuthService:
         self._tokens = RefreshTokenRepository(session)
 
     async def create_user(
-        self, email: str, password: str, role: UserRole, *, consent: bool = False
+        self, email: str, password: str, role: UserRole, *, self_registered: bool = False
     ) -> User:
-        """Создаёт пользователя. Дубль email отсекает UNIQUE в БД, а не проверка «сначала SELECT»:
+        """Создаёт пользователя. Кто регистрируется сам, даёт согласие и подтверждает почту кодом; у аккаунта,
+        созданного командой администратора, почта считается подтверждённой. Дубль email отсекает UNIQUE в БД, а не проверка «сначала SELECT»:
         проверка-затем-вставка при двух параллельных запросах пропустила бы оба."""
         user = User(email=email, password_hash=await hash_password(password), role=role)
-        if consent:
+        needs_code = self_registered and self._settings.email_confirmation
+        if not needs_code:
+            user.email_verified_at = datetime.now(UTC)
+        if self_registered:
             user.consent_at, user.consent_version = consent_now()
         try:
             await self._users.add(user)
@@ -61,9 +66,10 @@ class AuthService:
             await self._session.rollback()
             raise ConflictError("Пользователь с таким email уже существует") from None
         # Событие ставится до commit: с outbox оно попадёт в ту же транзакцию.
-        await self._events.publish(
-            "user.registered", {"user_id": str(user.id), "email": user.email}
-        )
+        payload = {"user_id": str(user.id), "email": user.email}
+        if needs_code:
+            payload["nonce"] = str(await new_code(self._session, self._settings, user.id))
+        await self._events.publish("user.registered", payload)
         await self._session.commit()
         return user
 
@@ -72,7 +78,7 @@ class AuthService:
         await self._limiter.check(
             f"register:ip:{client_ip}", s.register_ip_limit, s.register_window_seconds
         )
-        user = await self.create_user(email, password, UserRole.CUSTOMER, consent=True)
+        user = await self.create_user(email, password, UserRole.CUSTOMER, self_registered=True)
         log.info("user_registered", user_id=str(user.id))
         return user
 

@@ -34,6 +34,14 @@ class RegisterRequest(BaseModel):
     _consent_given = field_validator("consent")(require_consent)
 
 
+class EmailCodeIn(BaseModel):
+    code: str = Field(pattern=r"^[0-9]{4}$", description="4 цифры из письма")
+
+
+class EmailChangeIn(BaseModel):
+    email: NormalizedEmail
+
+
 class LoginRequest(BaseModel):
     email: NormalizedEmail
     # Минимальную длину при входе не проверяем: ответ не должен раскрывать правила пароля.
@@ -57,4 +65,5 @@ class UserOut(BaseModel):
     id: uuid.UUID
     email: str
     role: UserRole
+    email_verified: bool
     created_at: datetime

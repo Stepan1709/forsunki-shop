@@ -18,7 +18,7 @@ from app.modules.orders.schemas import (
 )
 from app.modules.orders.service import DEFAULT_LIMIT, MAX_LIMIT, OrderService
 from app.modules.orders.state import OrderStatus, PaymentMethod
-from app.modules.users.deps import get_current_user, require_staff
+from app.modules.users.deps import get_current_user, require_staff, require_verified_email
 from app.modules.users.models import User
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -42,7 +42,7 @@ def _respond(result: IdempotentResult) -> JSONResponse:
 async def create_order(
     payload: CheckoutIn | None = None,
     key: str = Depends(get_idempotency_key),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_verified_email),
     service: OrderService = Depends(get_order_service),
 ) -> JSONResponse:
     """Оформляет заказ из корзины. Заголовок Idempotency-Key обязателен: повтор вернёт тот же заказ.

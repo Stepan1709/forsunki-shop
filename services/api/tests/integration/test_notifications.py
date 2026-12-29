@@ -16,16 +16,18 @@ from app.core.mail import Mailer, SmtpMailer
 from app.core.messaging.consumer import Handler
 from app.core.messaging.errors import PermanentError, TemporaryError
 from app.core.outbox import OutboxMessage
+from app.core.security import email_code
 from app.modules.orders.models import Order
 from app.modules.orders.state import OrderStatus, PaymentMethod
 from app.modules.repair.models import RepairRequest
 from app.modules.repair_clients.models import RepairClient, RepairClientSource, RepairJob
+from app.modules.users.email_confirmation import new_code
 from app.worker.notification_handlers import (
+    make_email_code_handler,
     make_order_accepted_handler,
     make_order_cancelled_handler,
     make_repair_mail_handler,
     make_repair_ready_handler,
-    make_welcome_handler,
 )
 from tests.integration.conftest import Mailbox, create_user
 from tests.integration.test_messaging import Harness, make_spec, send, wait_until
@@ -62,32 +64,48 @@ def repair_headers(key: str | None = None) -> dict[str, str]:
     return {"Idempotency-Key": key or str(uuid.uuid4())}
 
 
-# ------------------------------------------------------------------------------------ приветствие
-async def test_welcome_email_is_sent_once_even_if_event_is_delivered_twice(
+# ------------------------------------------------------------------------------------ код подтверждения почты
+async def code_event(app: FastAPI, email: str) -> dict[str, str]:
+    """Неподтверждённый пользователь с кодом: содержимое события, которое публикует api."""
+    user_id, _ = await create_user(app, email, verified=False)
+    async with app.state.resources.session_factory() as session:
+        nonce = await new_code(session, app.state.settings, user_id)
+        await session.commit()
+    return {"user_id": str(user_id), "nonce": str(nonce)}
+
+
+async def test_code_is_sent_once_even_if_event_is_delivered_twice(
     app: FastAPI, harness: Harness, publisher: Any, infra_settings: Settings, mailbox: Mailbox
 ) -> None:
+    event = await code_event(app, "new@example.com")
     spec = make_spec()
-    handler = make_welcome_handler(infra_settings, smtp(infra_settings))
+    handler = make_email_code_handler(infra_settings, smtp(infra_settings))
     message_id = uuid.uuid4()
     async with harness.running(spec, handler):
         for _ in range(2):  # тот же message_id дважды: брокер доставляет «минимум один раз»
-            await send(publisher, spec, {"email": "new@example.com"}, message_id)
+            await send(publisher, spec, event, message_id)
         await wait_until(lambda: len(harness.calls) >= 1)
         await asyncio.sleep(0.5)  # время на возможную вторую (ошибочную) отправку
-    letters = mailbox.to("new@example.com")
-    assert len(letters) == 1
-    assert letters[0]["Subject"] == "Добро пожаловать в Forsunki"
+    [letter] = mailbox.to("new@example.com")
+    code = email_code(uuid.UUID(event["nonce"]), infra_settings)
+    assert letter["Subject"] == f"{code}: код подтверждения почты"
+    assert code in mailbox.full(letter["ID"])["Text"]
     assert len(harness.calls) == 1  # второй раз обработчик вообще не вызывался (inbox)
 
 
-async def test_welcome_without_email_goes_to_dlq(
-    harness: Harness, publisher: Any, infra_settings: Settings, mailbox: Mailbox
+async def test_outdated_code_and_admin_accounts_get_no_letter(
+    app: FastAPI, harness: Harness, publisher: Any, infra_settings: Settings, mailbox: Mailbox
 ) -> None:
-    handler = make_welcome_handler(infra_settings, smtp(infra_settings))
+    replaced = await code_event(app, "old@example.com")
+    async with app.state.resources.session_factory() as session:
+        await new_code(session, app.state.settings, uuid.UUID(replaced["user_id"]))
+        await session.commit()
     spec = make_spec()
+    handler = make_email_code_handler(infra_settings, smtp(infra_settings))
     async with harness.running(spec, handler):
-        await send(publisher, spec, {"user_id": "x"})
-        await wait_until(lambda: len(harness.calls) >= 1)
+        await send(publisher, spec, replaced)
+        await send(publisher, spec, {"user_id": str(uuid.uuid4()), "email": "admin@example.com"})
+        await wait_until(lambda: len(harness.calls) >= 2)
         await asyncio.sleep(0.3)
     assert mailbox.messages() == []
 
@@ -480,13 +498,13 @@ class FlakyMailer:
 
 
 async def test_temporary_smtp_failure_is_retried_and_one_email_is_sent(
-    harness: Harness, publisher: Any, infra_settings: Settings, mailbox: Mailbox
+    app: FastAPI, harness: Harness, publisher: Any, infra_settings: Settings, mailbox: Mailbox
 ) -> None:
     flaky = FlakyMailer(smtp(infra_settings), failures=2)
-    handler: Handler = make_welcome_handler(infra_settings, flaky)
+    handler: Handler = make_email_code_handler(infra_settings, flaky)
     spec = make_spec(delays=(0.2, 0.2, 0.2))
     async with harness.running(spec, handler):
-        await send(publisher, spec, {"email": "retry@example.com"})
+        await send(publisher, spec, await code_event(app, "retry@example.com"))
         await wait_for_mail(mailbox, "retry@example.com")
         await asyncio.sleep(0.5)
     assert flaky.attempts == 3
@@ -533,11 +551,10 @@ async def test_emails_use_the_shop_name_from_settings(
         headers=admin_headers,
     )
     spec = make_spec()
-    handler = make_welcome_handler(infra_settings, smtp(infra_settings))
+    handler = make_email_code_handler(infra_settings, smtp(infra_settings))
     async with harness.running(spec, handler):
-        await send(publisher, spec, {"email": "named@example.com"})
+        await send(publisher, spec, await code_event(app, "named@example.com"))
         found = await wait_for_mail(mailbox, "named@example.com")
-    assert "Дизель-Сервис" in found[0]["Subject"]
     full = mailbox.full(found[0]["ID"])
     assert "Дизель-Сервис" in full["Text"]
-    assert "Forsunki" not in found[0]["Subject"]
+    assert "Forsunki" not in full["Text"]

@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, func, true
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -33,7 +33,37 @@ class User(Base):
     # администратором (команда create-user) и до появления согласия.
     consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     consent_version: Mapped[str | None] = mapped_column(String(20), default=None)
+    # Когда подтвердили почту кодом. Пусто: заказ оформить нельзя, а через несколько дней аккаунт без заказов удаляется
+    # (worker/retention.py). У созданных администратором заполнено сразу.
+    email_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index(
+            "ix_users_unverified_created",
+            "created_at",
+            postgresql_where="email_verified_at IS NULL",
+        ),
+    )
+
+    @property
+    def email_verified(self) -> bool:
+        return self.email_verified_at is not None
+
+
+class EmailCode(Base):
+    """Текущий код подтверждения почты: у пользователя он один, новый заменяет прежний. Самого кода здесь нет."""
+
+    __tablename__ = "email_codes"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    nonce: Mapped[uuid.UUID] = mapped_column()
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class RefreshToken(Base):

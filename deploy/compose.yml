@@ -27,6 +27,8 @@ x-api-env: &api-env
   RABBITMQ_USER: ${RABBITMQ_USER:-forsunki}
   # Адрес приёма трасс (Jaeger). Пусто: трассировка выключена. make up-full задаёт его вместе с профилем tracing.
   OTEL_ENDPOINT: ${OTEL_ENDPOINT:-}
+  # Подтверждение почты кодом. false: если письма не доходят, новые аккаунты сразу считаются подтверждёнными.
+  EMAIL_CONFIRMATION: ${EMAIL_CONFIRMATION:-true}
 
 # Сети разделены по назначению. `data` внутренняя (internal): из неё нет выхода наружу,
 # а хранилища доступны только приложениям. В dev порты пробрасывает compose.dev.yml.

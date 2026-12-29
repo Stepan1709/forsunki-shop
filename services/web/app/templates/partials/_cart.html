@@ -67,7 +67,12 @@
           </label>
         </fieldset>
         {% endif %}
+        {% if user.email_verified %}
         <button class="btn-primary mt-5 w-full" type="submit" {{ 'disabled' if not cart["can_checkout"] or (not payment.online and not payment.cash) }}>Оформить заказ</button>
+        {% else %}
+        <p class="mt-5 text-sm text-slate-300">Чтобы оформить заказ, подтвердите почту: на неё придут письма о заказе.</p>
+        <a href="/verify-email?next=/cart" class="btn-primary mt-3 w-full">Подтвердить почту</a>
+        {% endif %}
       </form>
     </aside>
   </div>

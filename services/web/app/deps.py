@@ -44,6 +44,7 @@ class CurrentUser:
     id: str
     email: str
     role: str
+    email_verified: bool = True
 
     @property
     def is_admin(self) -> bool:
@@ -59,7 +60,13 @@ def current_user(session: SessionDep) -> CurrentUser | None:
     user: dict[str, Any] | None = session.get("user")
     if not user or not session.is_authenticated:
         return None
-    return CurrentUser(id=user["id"], email=user["email"], role=user["role"])
+    return CurrentUser(
+        id=user["id"],
+        email=user["email"],
+        role=user["role"],
+        # Вошедшие до появления кода: их аккаунты подтверждены, а поля в сессии ещё нет.
+        email_verified=user.get("email_verified", True),
+    )
 
 
 def require_user(user: Annotated[CurrentUser | None, Depends(current_user)]) -> CurrentUser:

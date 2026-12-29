@@ -5,7 +5,7 @@
 """
 
 import uuid
-from datetime import timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid, parseaddr
 from pathlib import Path
@@ -18,12 +18,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.mail import Mailer
 from app.core.messaging.errors import PermanentError
+from app.core.security import email_code
 from app.modules.orders.models import Order
 from app.modules.orders.state import OrderStatus, PaymentMethod
 from app.modules.repair.models import RepairRequest, RequestKind
 from app.modules.repair_clients.models import RepairClient, RepairJob
 from app.modules.site_settings.schemas import ShopProfile
 from app.modules.site_settings.service import SiteSettingsService
+from app.modules.users.models import EmailCode, User
 from app.modules.users.repository import UserRepository
 
 log = structlog.get_logger("notifications")
@@ -108,10 +110,22 @@ class NotificationService:
             },
         )
 
-    async def welcome(self, email: str) -> None:
+    async def email_code(self, user_id: uuid.UUID, nonce: uuid.UUID) -> None:
+        """Код подтверждения почты. Если его уже заменили новым, он истёк или почта подтверждена, писать незачем."""
+        user = await self._session.get(User, user_id)
+        code = await self._session.get(EmailCode, user_id)
+        if user is None or user.email_verified or code is None or code.nonce != nonce:
+            return
+        if code.expires_at <= datetime.now(UTC):
+            return
+        value = email_code(nonce, self._settings)
         await self._mailer.send(
             await self._message(
-                email, f"Добро пожаловать в {(await self._profile()).shop_name}", "welcome"
+                user.email,
+                f"{value}: код подтверждения почты",
+                "email_code",
+                code=value,
+                minutes=self._settings.email_code_ttl_minutes,
             )
         )
 
