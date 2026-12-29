@@ -5,7 +5,9 @@
     <div class="max-w-3xl">
       <h1 class="text-3xl font-medium leading-[1.1] tracking-[-0.02em] sm:text-5xl lg:text-6xl">{{ shop.home_title }}</h1>
       <p class="mt-6 text-lg text-slate-300">{{ shop.home_subtitle }}</p>
-      <div class="mt-10 flex flex-col gap-3 sm:flex-row">
+      <div class="mt-10 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        {# Номер из «Данных сайта»: на телефоне нажатие предлагает позвонить. #}
+        {% if shop.shop_phone %}<a href="tel:{{ shop.shop_phone | tel }}" class="btn-secondary whitespace-nowrap" data-goal-click="phone_click">{{ shop.shop_phone }}</a>{% endif %}
         <a href="/shop" class="btn-primary">Перейти в магазин</a>
         <a href="/repair#repair-box" class="btn-secondary">Заказать ремонт</a>
       </div>

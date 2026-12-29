@@ -233,6 +233,22 @@ async def test_contacts_are_links(client: httpx.AsyncClient) -> None:
     assert re.search(r'href="mailto:[^"]+"[^>]*data-goal-click="email_click"', page)
 
 
+async def test_home_page_starts_with_a_call_button(client: httpx.AsyncClient, api: FakeApi) -> None:
+    api.shop["shop_phone"] = "+7 (812) 000-11-22"
+    hero = (await client.get("/")).text.partition("<h1")[2].partition("</section>")[0]
+    call = re.search(
+        r'<a href="tel:\+78120001122"[^>]*data-goal-click="phone_click">([^<]+)</a>', hero
+    )
+    assert call
+    assert call.group(1) == "+7 (812) 000-11-22"
+    assert call.start() < hero.index("Перейти в магазин") < hero.index("Заказать ремонт")
+
+
+async def test_no_call_button_without_a_number(client: httpx.AsyncClient, api: FakeApi) -> None:
+    api.shop["shop_phone"] = ""
+    assert 'href="tel:' not in (await client.get("/")).text
+
+
 def test_goal_names_match_code_and_readme() -> None:
     known = {g.value for g in Goal}
     used = set()
