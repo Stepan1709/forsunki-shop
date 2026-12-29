@@ -98,6 +98,15 @@ async def declare_queue_set(
     return work
 
 
+async def delete_queue_set(channel: AbstractChannel, spec: QueueSpec) -> None:
+    """Удаляет очередь, у которой больше нет обработчика: durable-очередь иначе вечно копила бы события.
+
+    Повтор безопасен: удаление несуществующей очереди для RabbitMQ не ошибка."""
+    retries = (f"{spec.name}.retry.{n}" for n in range(1, spec.max_retries + 1))
+    for name in (spec.name, *retries, spec.dlq):
+        await channel.queue_delete(name)
+
+
 @dataclass(frozen=True)
 class DelayQueueSpec:
     """Очередь с задержкой без плагинов: у очереди фиксированный TTL, по истечении которого сообщение

@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
+from app.core.events import EventSink
 from app.modules.orders.service import decode_cursor, encode_cursor
 from app.modules.repair.models import RepairRequest, RepairStatus, RequestKind
 from app.modules.repair_clients.models import (
@@ -94,7 +95,8 @@ def _account_item(user: User) -> AccountItem:
 
 
 class RepairClientsService:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, events: EventSink) -> None:
+        self._events = events
         self._session = session
         self._repo = RepairClientsRepository(session)
 
@@ -379,6 +381,9 @@ class RepairClientsService:
                 )
                 .values(status=RepairStatus.DONE)
             )
+        if target is RepairJobStatus.DONE:
+            # В той же транзакции (outbox): письмо «ремонт готов» уйдёт, только если ремонт действительно закрыт.
+            await self._events.publish("repair.completed", {"job_id": str(job_id)})
         await self._session.commit()
         log.info(
             "repair_job_status_changed",

@@ -28,12 +28,12 @@ def test_message_has_text_and_html_parts() -> None:
         to="a@example.com",
         subject="Тема",
         template="welcome",
-        context={"shop_url": "http://shop", "shop_name": "Дизель-Сервис"},
+        context={"shop_url": "http://shop", "shop_name": "Дизель-Сервис", "contacts": []},
     )
     assert message.is_multipart()
     assert message.get_body(("plain",)) is not None
     assert message.get_body(("html",)) is not None
-    assert "http://shop/catalog" in message.get_body(("plain",)).get_content()  # type: ignore[union-attr]
+    assert "http://shop/shop" in message.get_body(("plain",)).get_content()  # type: ignore[union-attr]
     assert "Дизель-Сервис" in message.get_body(("plain",)).get_content()  # type: ignore[union-attr]  # название из настроек
 
 

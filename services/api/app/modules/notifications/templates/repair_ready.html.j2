@@ -1,0 +1,7 @@
+{% extends "_base.html.j2" %}
+{% block content %}
+<p>Здравствуйте, {{ name }}!</p>
+<p><b>Ремонт готов</b> ({{ vehicle }}), можно забирать.</p>
+{% if works %}<p style="white-space:pre-line">Что сделано: {{ works }}</p>{% endif %}
+{% if price %}<p>Стоимость: <b>{{ price }}</b>.</p>{% endif %}
+{% endblock %}

@@ -9,10 +9,10 @@ from app.core.messaging.topology import DelayQueueSpec, QueueSpec
 from app.modules.orders.service import EXPIRE_DELAY_KEY
 from app.modules.payments.gateway import PaymentGateway
 from app.worker.notification_handlers import (
-    make_order_cash_mail_handler,
-    make_order_closed_mail_handler,
-    make_order_mail_handler,
+    make_order_accepted_handler,
+    make_order_cancelled_handler,
     make_repair_mail_handler,
+    make_repair_ready_handler,
     make_welcome_handler,
 )
 from app.worker.payment_handlers import make_create_payment_handler, make_expire_order_handler
@@ -21,6 +21,9 @@ from app.worker.telegram_handlers import (
     make_telegram_fanout_handler,
     make_telegram_notify_handler,
 )
+
+# Очереди писем, которых больше нет: воркер удаляет их при старте.
+RETIRED_QUEUES = ("notifications.order_expired", "notifications.order_payment_failed")
 
 EXPIRE_KEY = "order.expire"  # ключ, под которым сообщение возвращается из очереди с задержкой
 
@@ -46,30 +49,26 @@ def build_subscriptions(
             "user.registered",
             make_welcome_handler(settings, mailer),
         ),
+        # «Заказ принят» приходит один раз: при оплате при получении сразу, при онлайн-оплате после неё.
         notification(
             "notifications.order_paid",
             "order.paid",
-            make_order_mail_handler(settings, mailer, paid=True),
+            make_order_accepted_handler(settings, mailer, method="online"),
         ),
         notification(
             "notifications.order_cash_created",
             "order.created",
-            make_order_cash_mail_handler(settings, mailer),
-        ),
-        notification(
-            "notifications.order_expired",
-            "order.expired",
-            make_order_mail_handler(settings, mailer, paid=False),
-        ),
-        notification(
-            "notifications.order_payment_failed",
-            "order.payment_failed",
-            make_order_closed_mail_handler(settings, mailer, kind="payment_failed"),
+            make_order_accepted_handler(settings, mailer, method="cash"),
         ),
         notification(
             "notifications.order_cancelled",
             "order.cancelled",
-            make_order_closed_mail_handler(settings, mailer, kind="cancelled"),
+            make_order_cancelled_handler(settings, mailer),
+        ),
+        notification(
+            "notifications.repair_ready",
+            "repair.completed",
+            make_repair_ready_handler(settings, mailer),
         ),
         notification(
             "notifications.repair_master",

@@ -29,7 +29,13 @@ from app.core.logging import configure_logging
 from app.core.mail import SmtpMailer
 from app.core.messaging.consumer import Consumer, Subscription
 from app.core.messaging.publisher import Publisher
-from app.core.messaging.topology import DelayQueueSpec, declare_delay_queue, declare_exchanges
+from app.core.messaging.topology import (
+    DelayQueueSpec,
+    QueueSpec,
+    declare_delay_queue,
+    declare_exchanges,
+    delete_queue_set,
+)
 from app.core.tracing import setup_tracing, shutdown_tracing
 from app.modules.payments.factory import build_gateway
 from app.modules.telegram.client import create_bot
@@ -40,7 +46,7 @@ from app.worker.reports import ReportSender
 from app.worker.retention import RetentionCleaner
 from app.worker.stats import StatsCollector
 from app.worker.stats_flush import StatsFlusher
-from app.worker.subscriptions import build_delay_queues, build_subscriptions
+from app.worker.subscriptions import RETIRED_QUEUES, build_delay_queues, build_subscriptions
 from app.worker.sweeper import ExpirySweeper
 
 log = structlog.get_logger("worker")
@@ -125,6 +131,9 @@ class Worker:
             delay_channel = await connection.channel()
             stack.push_async_callback(delay_channel.close)
             events, _ = await declare_exchanges(delay_channel)
+            for name in RETIRED_QUEUES:
+                retired = QueueSpec(name, (), tuple(s.consumer_retry_delays_seconds))
+                await delete_queue_set(delay_channel, retired)
             for spec in delay_queues:
                 await declare_delay_queue(delay_channel, spec, events)
 

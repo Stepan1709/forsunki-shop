@@ -66,6 +66,7 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <input type="hidden" name="client_id" value="{{ client.id }}">
               <button class="btn-primary" type="submit">Завершить</button>
+              {% if client.email %}<p class="mt-1 max-w-xs text-xs text-slate-300">Клиенту уйдёт письмо «Ремонт готов» с описанием работ и суммой.</p>{% endif %}
             </form>
             <details>
               <summary class="btn-danger inline-flex cursor-pointer">Отменить</summary>

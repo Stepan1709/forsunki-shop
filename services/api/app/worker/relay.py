@@ -27,6 +27,11 @@ from app.core.tracing import inject_headers, span
 log = structlog.get_logger("relay")
 
 
+# События без обязательного подписчика: писем о них нет (покупатель видит ошибку оплаты на сайте), но сами события
+# остаются: по ним можно подключить новую реакцию. Для остальных отсутствие получателя это ошибка.
+OPTIONAL_EVENTS = frozenset({"order.expired", "order.payment_failed"})
+
+
 class OutboxRelay:
     def __init__(
         self,
@@ -77,6 +82,7 @@ class OutboxRelay:
                             message_id=row.id,
                             correlation_id=row.correlation_id,
                             headers=inject_headers({}),
+                            mandatory=row.routing_key not in OPTIONAL_EVENTS,
                         )
                 except Unroutable as exc:
                     # У события нет получателя. Это проблема конкретного сообщения, а не брокера: откладываем его

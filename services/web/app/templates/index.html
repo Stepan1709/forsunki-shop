@@ -12,6 +12,18 @@
         <a href="/repair#repair-box" class="btn-secondary">Заказать ремонт</a>
       </div>
     </div>
+    {# Бренды из справочника производителей: новый появится здесь сам. Названия набраны нашим шрифтом, а не логотипами:
+       логотипы это чужие товарные знаки, и с ними сайт выглядел бы официальным дилером. #}
+    {% if brands %}
+    <nav class="mt-8" aria-label="Бренды">
+      <p class="text-sm text-slate-300">Продаём и ремонтируем топливную аппаратуру:</p>
+      <ul class="mt-3 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+        {% for b in brands %}
+        <li><a href="/shop?manufacturer={{ b.slug | urlencode }}" class="flex h-12 items-center justify-center bg-slate-100 px-4 font-bold uppercase tracking-[0.08em] text-slate-900 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:min-w-[7.75rem]">{{ b.name }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    {% endif %}
   </div>
 </section>
 {% endblock %}

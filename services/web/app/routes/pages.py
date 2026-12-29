@@ -50,8 +50,11 @@ async def home(request: Request, api: ApiDep) -> Response:
     # «новая». Раньше брался фильтр condition=new, поэтому бейдж «Новинка» был лишь у части карточек.
     with contextlib.suppress(ApiError, ApiUnavailable):
         featured = (await api.get("/catalog/new"))[:4]
+    brands: list[dict[str, object]] = []
+    with contextlib.suppress(ApiError, ApiUnavailable):
+        brands = await api.get("/catalog/manufacturers")
     schema = [website(shop_of(request), request.app.state.settings)]
-    return render(request, "index.html", {"featured": featured, "schema": schema})
+    return render(request, "index.html", {"featured": featured, "brands": brands, "schema": schema})
 
 
 @router.get("/privacy")

@@ -5,29 +5,36 @@
 """
 
 import uuid
-from datetime import datetime
+from datetime import timedelta, timezone
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid, parseaddr
 from pathlib import Path
 
 import structlog
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.mail import Mailer
 from app.core.messaging.errors import PermanentError
+from app.modules.orders.models import Order
+from app.modules.orders.state import OrderStatus, PaymentMethod
 from app.modules.repair.models import RepairRequest, RequestKind
+from app.modules.repair_clients.models import RepairClient, RepairJob
+from app.modules.site_settings.schemas import ShopProfile
 from app.modules.site_settings.service import SiteSettingsService
 from app.modules.users.repository import UserRepository
 
 log = structlog.get_logger("notifications")
 
+_MSK = timezone(timedelta(hours=3))
 _TEMPLATES = Path(__file__).parent / "templates"
 # StrictUndefined: забытая в шаблоне переменная приводит к ошибке, а не к пустому месту в письме клиента.
 _env = Environment(
     loader=FileSystemLoader(_TEMPLATES),
-    autoescape=True,
+    # Только HTML: в текстовой части «О'Нил» должен остаться собой.
+    autoescape=select_autoescape(("html.j2",)),
     undefined=StrictUndefined,
     trim_blocks=True,
     lstrip_blocks=True,
@@ -51,7 +58,14 @@ def build_message(
     message["From"] = sender
     message["To"] = to
     message["Subject"] = subject
-    message.set_content(_env.get_template(f"{template}.txt.j2").render(**context))
+    # Без даты и своего номера письма почтовые сервисы чаще считают его спамом.
+    message["Date"] = formatdate(localtime=False, usegmt=True)
+    message["Message-ID"] = make_msgid(domain=parseaddr(sender)[1].rpartition("@")[2] or None)
+    message["Auto-Submitted"] = "auto-generated"  # автоответчики на такие письма не отвечают
+    text = "".join(
+        _env.get_template(f"{t}.txt.j2").render(**context) for t in (template, "_footer")
+    )
+    message.set_content(text)
     message.add_alternative(
         _env.get_template(f"{template}.html.j2").render(**context), subtype="html"
     )
@@ -68,18 +82,18 @@ class NotificationService:
         self._session = session
         self._settings = settings
         self._mailer = mailer
-        self._shop_name_value: str | None = None
+        self._shop: ShopProfile | None = None
 
-    async def _shop_name(self) -> str:
-        """Название сайта из настроек (Расширение → Настройки сайта); читается один раз на экземпляр сервиса."""
-        if self._shop_name_value is None:
-            profile = await SiteSettingsService(self._session).shop_profile()
-            self._shop_name_value = profile.shop_name
-        return self._shop_name_value
+    async def _profile(self) -> ShopProfile:
+        """Данные сайта из настроек (Расширение → Настройки сайта); читаются один раз на экземпляр сервиса."""
+        if self._shop is None:
+            self._shop = await SiteSettingsService(self._session).shop_profile()
+        return self._shop
 
     async def _message(
         self, to: str, subject: str, template: str, **context: object
     ) -> EmailMessage:
+        shop = await self._profile()
         return build_message(
             sender=self._settings.mail_from,
             to=to,
@@ -87,83 +101,89 @@ class NotificationService:
             template=template,
             context={
                 "shop_url": self._settings.shop_base_url.rstrip("/"),
-                "shop_name": await self._shop_name(),
+                "shop_name": shop.shop_name,
+                # На письмо ответить нельзя, поэтому в подвале всегда есть, куда обратиться.
+                "contacts": [c for c in (shop.shop_phone, shop.shop_address, shop.shop_hours) if c],
                 **context,
             },
         )
 
     async def welcome(self, email: str) -> None:
         await self._mailer.send(
-            await self._message(email, f"Добро пожаловать в {await self._shop_name()}", "welcome")
+            await self._message(
+                email, f"Добро пожаловать в {(await self._profile()).shop_name}", "welcome"
+            )
         )
 
-    async def order_paid(self, user_id: uuid.UUID, order_id: uuid.UUID, total_kopecks: int) -> None:
+    # ----------------------------------------------------------------------------------- заказы
+    async def order_accepted(self, order_id: uuid.UUID) -> None:
+        order, email = await self._order(order_id)
+        if email is None or order.status in (OrderStatus.CANCELLED, OrderStatus.EXPIRED):
+            return  # письмо задержалось, а заказ уже закрыт: «принят» только запутает
+        cash = order.payment_method is PaymentMethod.CASH
         await self._order_mail(
-            user_id, order_id, total_kopecks, "order_paid", "Заказ № {number} оплачен"
-        )
-
-    async def order_cash_accepted(
-        self, user_id: uuid.UUID, order_id: uuid.UUID, total_kopecks: int, expires_at: datetime
-    ) -> None:
-        """Заказ с оплатой при получении принят: менеджер свяжется с клиентом, заказ действует до даты."""
-        await self._order_mail(
-            user_id,
-            order_id,
-            total_kopecks,
-            "order_cash_accepted",
+            order,
+            email,
+            "order_accepted",
             "Заказ № {number} принят",
-            deadline=expires_at.strftime("%d.%m.%Y"),
+            cash=cash,
+            deadline=order.expires_at.astimezone(_MSK).strftime("%d.%m.%Y"),
+            items=[
+                {
+                    "title": i.title,
+                    "quantity": i.quantity,
+                    "total": format_money(i.unit_price_kopecks * i.quantity),
+                }
+                for i in order.items
+            ],
         )
 
-    async def order_expired(
-        self, user_id: uuid.UUID, order_id: uuid.UUID, total_kopecks: int
-    ) -> None:
-        await self._order_mail(
-            user_id, order_id, total_kopecks, "order_expired", "Заказ № {number} закрыт: не оплачен"
-        )
+    async def order_cancelled(self, order_id: uuid.UUID) -> None:
+        order, email = await self._order(order_id)
+        if email is not None:
+            await self._order_mail(order, email, "order_cancelled", "Заказ № {number} отменён")
 
-    async def order_payment_failed(
-        self, user_id: uuid.UUID, order_id: uuid.UUID, total_kopecks: int
-    ) -> None:
-        await self._order_mail(
-            user_id,
-            order_id,
-            total_kopecks,
-            "order_payment_failed",
-            "Заказ № {number}: оплата не прошла",
-        )
-
-    async def order_cancelled(
-        self, user_id: uuid.UUID, order_id: uuid.UUID, total_kopecks: int
-    ) -> None:
-        await self._order_mail(
-            user_id, order_id, total_kopecks, "order_cancelled", "Заказ № {number} отменён"
-        )
+    async def _order(self, order_id: uuid.UUID) -> tuple[Order, str | None]:
+        order = await self._session.get(Order, order_id)
+        if order is None:
+            raise PermanentError(f"Заказ {order_id} не найден")
+        user = await UserRepository(self._session).get_by_id(order.user_id)
+        return order, user.email if user else None
 
     async def _order_mail(
-        self,
-        user_id: uuid.UUID,
-        order_id: uuid.UUID,
-        total_kopecks: int,
-        template: str,
-        subject: str,
-        **extra: object,
+        self, order: Order, email: str, template: str, subject: str, **extra: object
     ) -> None:
-        user = await UserRepository(self._session).get_by_id(user_id)
-        if user is None:
-            # Пользователя удалили, пока событие лежало в очереди: писать некому, повтор не поможет.
-            log.warning("notification_user_missing", user_id=str(user_id))
-            return
-        number = short_number(order_id)
+        number = short_number(order.id)
         await self._mailer.send(
             await self._message(
-                user.email,
+                email,
                 subject.format(number=number),
                 template,
                 number=number,
-                order_id=str(order_id),
-                total=format_money(total_kopecks),
+                order_id=str(order.id),
+                total=format_money(order.total_kopecks),
                 **extra,
+            )
+        )
+
+    # ----------------------------------------------------------------------------------- ремонт и заявки
+    async def repair_ready(self, job_id: uuid.UUID) -> None:
+        """Ремонт завершён: можно забирать. Клиенту без почты позвонит мастер."""
+        job = await self._session.get(RepairJob, job_id)
+        client = await self._session.get(RepairClient, job.client_id) if job else None
+        if job is None or client is None:
+            raise PermanentError(f"Ремонт {job_id} не найден")
+        if not client.email:
+            return
+        await self._mailer.send(
+            await self._message(
+                client.email,
+                "Ремонт готов",
+                "repair_ready",
+                name=client.name,
+                vehicle=job.vehicle,
+                works=job.works_description,
+                price=format_money(job.price_kopecks) if job.price_kopecks else None,
             )
         )
 

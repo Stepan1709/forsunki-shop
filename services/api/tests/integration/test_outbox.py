@@ -5,7 +5,9 @@ import uuid
 from typing import Any
 
 import httpx
+import pytest
 from aio_pika.abc import AbstractChannel
+from aiormq.exceptions import ChannelNotFoundEntity
 from fastapi import FastAPI
 from sqlalchemy import func, select, text
 
@@ -14,7 +16,12 @@ from app.core.inbox import ProcessedMessage
 from app.core.messaging.consumer import MessageContext, Subscription
 from app.core.messaging.errors import PublishFailed
 from app.core.messaging.publisher import Publisher
-from app.core.messaging.topology import QueueSpec, declare_exchanges, declare_queue_set
+from app.core.messaging.topology import (
+    QueueSpec,
+    declare_exchanges,
+    declare_queue_set,
+    delete_queue_set,
+)
 from app.core.outbox import OutboxEventSink, OutboxMessage
 from app.modules.catalog.models import Manufacturer
 from app.worker.relay import OutboxRelay
@@ -271,3 +278,27 @@ async def test_deferred_event_is_delivered_once_a_subscriber_appears(
 
     assert await relay.run_once() == 1
     assert len(await drain(channel, spec.name, 1)) == 1
+
+
+# ------------------------------------------------------------------------------------ очереди и события без писем
+async def test_event_without_letters_is_sent_even_without_subscribers(
+    app: FastAPI, publisher: Any
+) -> None:
+    """order.expired сейчас никто не слушает: relay не должен откладывать его бесконечно."""
+    await add_events(app, "order.expired", 1)
+    relay = make_relay(app, publisher)
+    assert await relay.run_once() == 1
+
+
+async def test_retired_queues_are_deleted_and_it_is_safe_to_repeat(app: FastAPI) -> None:
+    channel = await app.state.resources.amqp.channel()
+    events, dlx = await declare_exchanges(channel)
+    spec = QueueSpec(f"retired-{uuid.uuid4().hex}", ("retired.event",), (1.0,))
+    await declare_queue_set(channel, spec, events, dlx)
+    for _ in range(2):
+        await delete_queue_set(channel, spec)
+    for name in (spec.name, spec.retry_queue(1), spec.dlq):
+        probe = await app.state.resources.amqp.channel()
+        with pytest.raises(ChannelNotFoundEntity):
+            await probe.declare_queue(name, passive=True)
+    await channel.close()
