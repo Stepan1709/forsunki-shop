@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_session
+from app.core.events import EventSink, get_event_sink
 from app.modules.repair.models import RepairStatus, RequestKind
 from app.modules.repair_clients.schemas import (
     AcceptIn,
@@ -35,8 +36,10 @@ admin_router = APIRouter(
 )
 
 
-def get_service(session: AsyncSession = Depends(get_session)) -> RepairClientsService:
-    return RepairClientsService(session)
+def get_service(
+    session: AsyncSession = Depends(get_session), events: EventSink = Depends(get_event_sink)
+) -> RepairClientsService:
+    return RepairClientsService(session, events)
 
 
 # ----------------------------------------------------------------------------------- staff

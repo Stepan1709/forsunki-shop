@@ -1,0 +1,16 @@
+{% extends "_base.html.j2" %}
+{% block content %}
+<p>Здравствуйте!</p>
+<p>Ваш заказ <b>№ {{ number }}</b> принят{{ "" if cash else " и оплачен" }}.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;line-height:1.55">
+  {% for item in items %}
+  <tr><td style="padding:6px 0;border-bottom:1px solid #CDD2D5">{{ item.title }}, {{ item.quantity }} шт.</td><td align="right" style="padding:6px 0 6px 12px;border-bottom:1px solid #CDD2D5;white-space:nowrap">{{ item.total }}</td></tr>
+  {% endfor %}
+  <tr><td style="padding:6px 0"><b>Итого</b></td><td align="right" style="padding:6px 0 6px 12px;white-space:nowrap"><b>{{ total }}</b></td></tr>
+</table>
+{% if cash %}
+<p>Оплата при получении, наличными или переводом. Товар зарезервирован до <b>{{ deadline }}</b>.</p>
+{% endif %}
+<p>Мы свяжемся с вами, чтобы договориться о месте и времени передачи.</p>
+<p><a href="{{ shop_url }}/orders/{{ order_id }}" style="color:#DC2C00">Посмотреть заказ</a></p>
+{% endblock %}

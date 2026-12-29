@@ -10,7 +10,6 @@
 """
 
 import uuid
-from datetime import datetime
 from typing import Literal
 
 from app.core.config import Settings
@@ -37,53 +36,34 @@ def make_welcome_handler(settings: Settings, mailer: Mailer) -> Handler:
     return handler
 
 
-def make_order_mail_handler(settings: Settings, mailer: Mailer, *, paid: bool) -> Handler:
-    async def handler(ctx: MessageContext) -> None:
-        service = NotificationService(ctx.session, settings, mailer)
-        args = (_uuid(ctx, "user_id"), _uuid(ctx, "order_id"), int(ctx.data["total_kopecks"]))
-        if paid:
-            await service.order_paid(*args)
-        else:
-            await service.order_expired(*args)
-
-    return handler
-
-
-def make_order_cash_mail_handler(settings: Settings, mailer: Mailer) -> Handler:
-    """order.created -> письмо «заказ принят, оплата при получении». Для онлайн-заказов ничего не делает:
-    у них своя цепочка (платёж и письмо об оплате)."""
-
-    async def handler(ctx: MessageContext) -> None:
-        if ctx.data.get("payment_method") != "cash":
-            return
-        try:
-            expires_at = datetime.fromisoformat(str(ctx.data["expires_at"]))
-        except (KeyError, ValueError) as exc:
-            raise PermanentError("В событии order.created нет корректного поля expires_at") from exc
-        service = NotificationService(ctx.session, settings, mailer)
-        await service.order_cash_accepted(
-            _uuid(ctx, "user_id"),
-            _uuid(ctx, "order_id"),
-            int(ctx.data["total_kopecks"]),
-            expires_at,
-        )
-
-    return handler
-
-
-def make_order_closed_mail_handler(
-    settings: Settings, mailer: Mailer, *, kind: Literal["payment_failed", "cancelled"]
+def make_order_accepted_handler(
+    settings: Settings, mailer: Mailer, *, method: Literal["online", "cash"]
 ) -> Handler:
-    """Письмо о закрытии заказа не по оплате: отказ платежа или отмена. Раньше у этих событий не было
-    подписчика, и relay бесконечно откладывал их повторную отправку."""
+    """Письмо «заказ принят». Подписчиков два, и каждый отвечает за свой способ оплаты: order.created для оплаты при
+    получении, order.paid для онлайн-оплаты. Чужой способ пропускается, поэтому второго письма не бывает
+    (подтверждение денег администратором тоже публикует order.paid)."""
 
     async def handler(ctx: MessageContext) -> None:
+        if ctx.data.get("payment_method") != method:
+            return
         service = NotificationService(ctx.session, settings, mailer)
-        args = (_uuid(ctx, "user_id"), _uuid(ctx, "order_id"), int(ctx.data["total_kopecks"]))
-        if kind == "payment_failed":
-            await service.order_payment_failed(*args)
-        else:
-            await service.order_cancelled(*args)
+        await service.order_accepted(_uuid(ctx, "order_id"))
+
+    return handler
+
+
+def make_order_cancelled_handler(settings: Settings, mailer: Mailer) -> Handler:
+    async def handler(ctx: MessageContext) -> None:
+        service = NotificationService(ctx.session, settings, mailer)
+        await service.order_cancelled(_uuid(ctx, "order_id"))
+
+    return handler
+
+
+def make_repair_ready_handler(settings: Settings, mailer: Mailer) -> Handler:
+    async def handler(ctx: MessageContext) -> None:
+        service = NotificationService(ctx.session, settings, mailer)
+        await service.repair_ready(_uuid(ctx, "job_id"))
 
     return handler
 

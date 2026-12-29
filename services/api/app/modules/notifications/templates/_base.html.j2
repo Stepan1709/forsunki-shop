@@ -7,6 +7,9 @@
       {% block content %}{% endblock %}
     </td></tr>
     <tr><td style="padding:16px 28px;font-size:12px;color:#52646D;border-top:1px solid #CDD2D5">
+      {% for contact in contacts %}
+      {{ contact }}<br>
+      {% endfor %}
       Это автоматическое письмо, отвечать на него не нужно.
     </td></tr>
   </table>

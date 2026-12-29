@@ -54,7 +54,9 @@ class Publisher:
         message_id: uuid.UUID,
         correlation_id: str | None,
         headers: dict[str, Any] | None = None,
+        mandatory: bool = True,
     ) -> None:
+        """`mandatory=False`: событие, которое сейчас никто не слушает, не считается ошибкой."""
         message = build_message(
             routing_key,
             data,
@@ -62,17 +64,22 @@ class Publisher:
             correlation_id=correlation_id,
             headers=headers,
         )
-        await self._publish(self._events, routing_key, message)
+        await self._publish(self._events, routing_key, message, mandatory=mandatory)
 
     async def publish_to_dlx(self, routing_key: str, message: Message) -> None:
         """Отправка в повтор или DLQ: сообщение уже собрано (сохраняет message_id и заголовки)."""
         await self._publish(self._dlx, routing_key, message)
 
     async def _publish(
-        self, exchange: AbstractExchange, routing_key: str, message: Message
+        self,
+        exchange: AbstractExchange,
+        routing_key: str,
+        message: Message,
+        *,
+        mandatory: bool = True,
     ) -> None:
         try:
-            await exchange.publish(message, routing_key=routing_key, mandatory=True)
+            await exchange.publish(message, routing_key=routing_key, mandatory=mandatory)
         except PublishError as exc:
             log.error("publish_unroutable", routing_key=routing_key)
             raise Unroutable(f"у события {routing_key} нет получателя") from exc

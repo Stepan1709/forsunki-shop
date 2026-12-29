@@ -2,25 +2,29 @@
 
 import asyncio
 import uuid
+from datetime import UTC, datetime
 from email.message import EmailMessage
 from typing import Any, Literal
 
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.core.config import Settings
 from app.core.mail import Mailer, SmtpMailer
 from app.core.messaging.consumer import Handler
 from app.core.messaging.errors import PermanentError, TemporaryError
 from app.core.outbox import OutboxMessage
+from app.modules.orders.models import Order
+from app.modules.orders.state import OrderStatus, PaymentMethod
 from app.modules.repair.models import RepairRequest
+from app.modules.repair_clients.models import RepairClient, RepairClientSource, RepairJob
 from app.worker.notification_handlers import (
-    make_order_cash_mail_handler,
-    make_order_closed_mail_handler,
-    make_order_mail_handler,
+    make_order_accepted_handler,
+    make_order_cancelled_handler,
     make_repair_mail_handler,
+    make_repair_ready_handler,
     make_welcome_handler,
 )
 from tests.integration.conftest import Mailbox, create_user
@@ -89,8 +93,14 @@ async def test_welcome_without_email_goes_to_dlq(
 
 
 # ------------------------------------------------------------------------------------ заказы
-@pytest.mark.parametrize(("paid", "needle"), [(True, "оплачен"), (False, "не был оплачен")])
-async def test_order_mail_contains_number_and_total(
+async def set_order(app: FastAPI, order_id: str, **values: Any) -> None:
+    async with app.state.resources.session_factory() as session:
+        await session.execute(update(Order).where(Order.id == uuid.UUID(order_id)).values(**values))
+        await session.commit()
+
+
+@pytest.mark.parametrize("method", ["online", "cash"])
+async def test_accepted_mail_has_items_total_and_contacts(
     app: FastAPI,
     client: httpx.AsyncClient,
     catalog: dict[str, int],
@@ -98,86 +108,154 @@ async def test_order_mail_contains_number_and_total(
     publisher: Any,
     infra_settings: Settings,
     mailbox: Mailbox,
-    paid: bool,
-    needle: str,
+    method: Literal["online", "cash"],
 ) -> None:
-    user_id, headers = await create_user(app, f"buyer-{paid}@example.com")
+    email = f"buyer-{method}@example.com"
+    _, headers = await create_user(app, email)
     order = await make_order(app, client, headers, catalog["bosch_new"], 2)
+    await set_order(
+        app,
+        order["id"],
+        payment_method=PaymentMethod(method),
+        expires_at=datetime(2026, 12, 5, 10, tzinfo=UTC),
+    )
     spec = make_spec()
-    handler = make_order_mail_handler(infra_settings, smtp(infra_settings), paid=paid)
+    handler = make_order_accepted_handler(infra_settings, smtp(infra_settings), method=method)
     async with harness.running(spec, handler):
-        await send(
-            publisher,
-            spec,
-            {
-                "order_id": order["id"],
-                "user_id": str(user_id),
-                "total_kopecks": order["total_kopecks"],
-            },
-        )
-        letters = await wait_for_mail(mailbox, f"buyer-{paid}@example.com")
-    body = mailbox.full(letters[0]["ID"])
-    number = order["id"].replace("-", "")[:8].upper()
-    assert number in letters[0]["Subject"]
-    assert needle in body["Text"]
-    assert "90 000,00 ₽" in body["Text"]  # 2 x 45 000
-    assert "<html" in body["HTML"]  # есть и HTML-версия
-
-
-@pytest.mark.parametrize(
-    ("kind", "needle"),
-    [("payment_failed", "не прошла"), ("cancelled", "отменён")],
-)
-async def test_closed_order_mail_for_payment_failed_and_cancelled(
-    app: FastAPI,
-    client: httpx.AsyncClient,
-    catalog: dict[str, int],
-    harness: Harness,
-    publisher: Any,
-    infra_settings: Settings,
-    mailbox: Mailbox,
-    kind: Literal["payment_failed", "cancelled"],
-    needle: str,
-) -> None:
-    email = f"closed-{kind}@example.com"
-    user_id, headers = await create_user(app, email)
-    order = await make_order(app, client, headers, catalog["bosch_new"], 1)
-    spec = make_spec()
-    handler = make_order_closed_mail_handler(infra_settings, smtp(infra_settings), kind=kind)
-    async with harness.running(spec, handler):
-        await send(
-            publisher,
-            spec,
-            {
-                "order_id": order["id"],
-                "user_id": str(user_id),
-                "total_kopecks": order["total_kopecks"],
-            },
-        )
+        await send(publisher, spec, {"order_id": order["id"], "payment_method": method})
         letters = await wait_for_mail(mailbox, email)
     body = mailbox.full(letters[0]["ID"])
-    assert needle in body["Text"]
-    assert "<html" in body["HTML"]
+    number = order["id"].replace("-", "")[:8].upper()
+    assert letters[0]["Subject"] == f"Заказ № {number} принят"
+    for part in (body["Text"], body["HTML"]):
+        assert "2 шт." in part
+        assert "90 000,00 ₽" in part.replace("\xa0", " ")  # 2 x 45 000
+        assert "+7 000 000-00-00" in part  # куда обратиться: на письмо ответить нельзя
+    assert ("и оплачен" in body["Text"]) == (method == "online")
+    assert ("05.12.2026" in body["Text"]) == (method == "cash")  # срок резерва
+    assert body["MessageID"]
+    assert body["Date"]
 
 
-async def test_order_mail_for_deleted_user_is_skipped(
+@pytest.mark.parametrize(("method", "other"), [("online", "cash"), ("cash", "online")])
+async def test_each_payment_method_gets_one_letter(
     app: FastAPI,
+    client: httpx.AsyncClient,
+    catalog: dict[str, int],
     harness: Harness,
     publisher: Any,
     infra_settings: Settings,
     mailbox: Mailbox,
+    method: Literal["online", "cash"],
+    other: str,
 ) -> None:
+    """Подтверждение наличных тоже публикует order.paid, а онлайн-заказ order.created: второго письма нет."""
+    _, headers = await create_user(app, "one@example.com")
+    order = await make_order(app, client, headers, catalog["bosch_new"], 1)
     spec = make_spec()
-    handler = make_order_mail_handler(infra_settings, smtp(infra_settings), paid=True)
+    handler = make_order_accepted_handler(infra_settings, smtp(infra_settings), method=method)
     async with harness.running(spec, handler):
-        await send(
-            publisher,
-            spec,
-            {"order_id": str(uuid.uuid4()), "user_id": str(uuid.uuid4()), "total_kopecks": 100},
-        )
+        await send(publisher, spec, {"order_id": order["id"], "payment_method": other})
         await wait_until(lambda: len(harness.calls) >= 1)
         await asyncio.sleep(0.3)
     assert mailbox.messages() == []
+
+
+async def test_late_accepted_mail_is_not_sent_for_a_cancelled_order(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    catalog: dict[str, int],
+    harness: Harness,
+    publisher: Any,
+    infra_settings: Settings,
+    mailbox: Mailbox,
+) -> None:
+    _, headers = await create_user(app, "late@example.com")
+    order = await make_order(app, client, headers, catalog["bosch_new"], 1)
+    await set_order(app, order["id"], status=OrderStatus.CANCELLED)
+    spec = make_spec()
+    handler = make_order_accepted_handler(infra_settings, smtp(infra_settings), method="cash")
+    async with harness.running(spec, handler):
+        await send(publisher, spec, {"order_id": order["id"], "payment_method": "cash"})
+        await wait_until(lambda: len(harness.calls) >= 1)
+        await asyncio.sleep(0.3)
+    assert mailbox.messages() == []
+
+
+async def test_cancelled_order_mail(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    catalog: dict[str, int],
+    harness: Harness,
+    publisher: Any,
+    infra_settings: Settings,
+    mailbox: Mailbox,
+) -> None:
+    _, headers = await create_user(app, "closed@example.com")
+    order = await make_order(app, client, headers, catalog["bosch_new"], 1)
+    spec = make_spec()
+    handler = make_order_cancelled_handler(infra_settings, smtp(infra_settings))
+    async with harness.running(spec, handler):
+        await send(publisher, spec, {"order_id": order["id"]})
+        letters = await wait_for_mail(mailbox, "closed@example.com")
+    body = mailbox.full(letters[0]["ID"])
+    assert "отменён" in body["Text"]
+    assert "/shop" in body["Text"]
+
+
+# ------------------------------------------------------------------------------------ ремонт готов
+@pytest.mark.parametrize("email", ["ready@example.com", None])
+async def test_repair_ready_mail(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    admin_headers: dict[str, str],
+    harness: Harness,
+    publisher: Any,
+    infra_settings: Settings,
+    mailbox: Mailbox,
+    email: str | None,
+) -> None:
+    async with app.state.resources.session_factory() as session:
+        person = RepairClient(
+            name="О'Нил",
+            phone="+7 900 111-22-33",
+            phone_normalized="79001112233",
+            email=email,
+            source=RepairClientSource.MANUAL,
+        )
+        session.add(person)
+        await session.flush()
+        job = RepairJob(
+            client_id=person.id, vehicle="BMW X5", problem="Троит", price_kopecks=600_000
+        )
+        session.add(job)
+        await session.commit()
+        job_id = str(job.id)
+    url = f"/admin/repair/jobs/{job_id}/complete"
+    for _ in range(2):  # повторное нажатие второго события не создаёт
+        assert (await client.post(url, headers=admin_headers)).status_code == 200
+    async with app.state.resources.session_factory() as session:
+        events = (
+            await session.scalars(
+                select(OutboxMessage).where(OutboxMessage.routing_key == "repair.completed")
+            )
+        ).all()
+    assert [e.payload for e in events] == [{"job_id": job_id}]
+
+    spec = make_spec()
+    handler = make_repair_ready_handler(infra_settings, smtp(infra_settings))
+    async with harness.running(spec, handler):
+        await send(publisher, spec, {"job_id": job_id})
+        if email is None:
+            await wait_until(lambda: len(harness.calls) >= 1)
+            await asyncio.sleep(0.3)
+            assert mailbox.messages() == []
+            return
+        letters = await wait_for_mail(mailbox, email)
+    text = mailbox.full(letters[0]["ID"])["Text"]
+    assert "О'Нил" in text  # в текстовой части нет HTML-кодов
+    assert "BMW X5" in text
+    assert "6 000,00 ₽" in text.replace("\xa0", " ")
 
 
 # ------------------------------------------------------------------------------------ заявки: API
@@ -438,68 +516,6 @@ async def test_message_without_event_fields_is_permanent_error(infra_settings: S
     handler = make_repair_mail_handler(infra_settings, smtp(infra_settings), to_master=True)
     with pytest.raises(PermanentError):
         await handler(ctx)
-
-
-# ------------------------------------------------------------------------------------ оплата при получении
-async def test_cash_order_created_sends_accepted_mail_with_deadline(
-    app: FastAPI,
-    client: httpx.AsyncClient,
-    catalog: dict[str, int],
-    harness: Harness,
-    publisher: Any,
-    infra_settings: Settings,
-    mailbox: Mailbox,
-) -> None:
-    user_id, headers = await create_user(app, "cash-buyer@example.com")
-    order = await make_order(app, client, headers, catalog["bosch_new"], 1)
-    spec = make_spec()
-    handler = make_order_cash_mail_handler(infra_settings, smtp(infra_settings))
-    async with harness.running(spec, handler):
-        await send(
-            publisher,
-            spec,
-            {
-                "order_id": order["id"],
-                "user_id": str(user_id),
-                "total_kopecks": order["total_kopecks"],
-                "payment_method": "cash",
-                "expires_at": "2026-12-05T10:00:00+00:00",
-            },
-        )
-        letters = await wait_for_mail(mailbox, "cash-buyer@example.com")
-    body = mailbox.full(letters[0]["ID"])
-    assert "принят" in letters[0]["Subject"]
-    assert "при получении" in body["Text"]
-    assert "05.12.2026" in body["Text"]  # срок резерва
-
-
-async def test_online_order_created_sends_no_cash_mail(
-    app: FastAPI,
-    client: httpx.AsyncClient,
-    catalog: dict[str, int],
-    harness: Harness,
-    publisher: Any,
-    infra_settings: Settings,
-    mailbox: Mailbox,
-) -> None:
-    user_id, headers = await create_user(app, "online-buyer@example.com")
-    order = await make_order(app, client, headers, catalog["bosch_new"], 1)
-    spec = make_spec()
-    handler = make_order_cash_mail_handler(infra_settings, smtp(infra_settings))
-    async with harness.running(spec, handler):
-        await send(
-            publisher,
-            spec,
-            {
-                "order_id": order["id"],
-                "user_id": str(user_id),
-                "total_kopecks": order["total_kopecks"],
-                "payment_method": "online",
-                "expires_at": "2026-12-05T10:00:00+00:00",
-            },
-        )
-        await asyncio.sleep(1.5)
-    assert mailbox.to("online-buyer@example.com") == []  # у онлайн-заказа свои письма
 
 
 async def test_emails_use_the_shop_name_from_settings(

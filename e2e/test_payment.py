@@ -25,11 +25,11 @@ def test_successful_payment_is_counted_once(customer: ApiCustomer, stub_api_key:
         timeout=15,
     )
     assert resend.json()["delivered"]
-    wait_for("письмо об оплате", lambda: customer.mails("оплачен"))
+    wait_for("письмо о заказе", lambda: customer.mails("принят"))
     time.sleep(1)  # лишнее письмо или повторное списание успели бы появиться
     assert customer.status(order["id"]) == "PAID"
     assert customer.stock() == before - 2
-    assert len(customer.mails("оплачен")) == 1
+    assert len(customer.mails("принят")) == 1
 
 
 def test_declined_payment_returns_stock(customer: ApiCustomer) -> None:
@@ -39,4 +39,4 @@ def test_declined_payment_returns_stock(customer: ApiCustomer) -> None:
     httpx.post(f"{customer.pay_url(order['id'])}/decline", follow_redirects=True, timeout=15)
     wait_for("статус PAYMENT_FAILED", lambda: customer.status(order["id"]) == "PAYMENT_FAILED")
     assert customer.stock() == before, "товар не вернулся на склад"
-    wait_for("письмо об отказе платежа", lambda: customer.mails("оплата не прошла"))
+    assert not customer.mails("Заказ"), "об отказе платежа сообщает сайт, а не письмо"
