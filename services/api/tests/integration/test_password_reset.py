@@ -52,8 +52,6 @@ async def test_new_password_works_and_every_device_is_signed_out(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
     tokens = await register(client)
-    # Вход был раньше: время в токене хранится с точностью до секунды.
-    await asyncio.sleep(1.1)
     assert await forgot(client) == 204
     assert await reset(client, await link_token(app)) == 204
 

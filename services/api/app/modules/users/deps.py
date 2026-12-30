@@ -9,7 +9,7 @@ from app.core.deps import get_redis, get_session, get_settings
 from app.core.errors import ForbiddenError, UnauthorizedError
 from app.core.events import EventSink, get_event_sink
 from app.core.ratelimit import RateLimiter
-from app.core.security import AccessClaims, TokenError, decode_access_token
+from app.core.security import AccessClaims, TokenError, decode_access_token, password_stamp
 from app.modules.users.email_confirmation import EmailConfirmation
 from app.modules.users.models import User, UserRole
 from app.modules.users.password_reset import PasswordResetService
@@ -42,7 +42,7 @@ def get_auth_service(
 
 def _issued_before_reset(user: User, claims: AccessClaims) -> bool:
     """Токен выдан до восстановления пароля: вход на всех устройствах закрывается сразу, а не через 15 минут."""
-    return user.password_changed_at is not None and claims.issued_at < user.password_changed_at
+    return claims.password_stamp != password_stamp(user.password_changed_at)
 
 
 def get_password_reset(

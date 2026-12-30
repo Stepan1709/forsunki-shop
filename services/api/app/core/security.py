@@ -51,11 +51,22 @@ class TokenError(Exception):
 class AccessClaims:
     user_id: uuid.UUID
     role: str
-    issued_at: datetime
+    password_stamp: int
+
+
+def password_stamp(changed_at: datetime | None) -> int:
+    """Отметка о действующем пароле для access-токена: после восстановления пароля она другая. Точнее времени выпуска
+    токена: то хранится в целых секундах, и вход в ту же секунду пережил бы смену пароля."""
+    return int(changed_at.timestamp() * 1_000_000) if changed_at else 0
 
 
 def create_access_token(
-    user_id: uuid.UUID, role: str, settings: Settings, now: datetime | None = None
+    user_id: uuid.UUID,
+    role: str,
+    settings: Settings,
+    now: datetime | None = None,
+    *,
+    password_changed_at: datetime | None = None,
 ) -> str:
     issued_at = now or datetime.now(UTC)
     payload = {
@@ -65,6 +76,7 @@ def create_access_token(
         "iat": issued_at,
         "exp": issued_at + timedelta(minutes=settings.access_token_ttl_minutes),
         "jti": uuid.uuid4().hex,
+        "pwd": password_stamp(password_changed_at),
     }
     return jwt.encode(payload, settings.jwt_secret.get_secret_value(), algorithm=JWT_ALGORITHM)
 
@@ -83,7 +95,7 @@ def decode_access_token(token: str, settings: Settings) -> AccessClaims:
         return AccessClaims(
             user_id=uuid.UUID(payload["sub"]),
             role=str(payload["role"]),
-            issued_at=datetime.fromtimestamp(int(payload["iat"]), UTC),
+            password_stamp=int(payload.get("pwd", 0)),
         )
     except (jwt.PyJWTError, ValueError, KeyError) as exc:
         raise TokenError("недействительный токен") from exc
