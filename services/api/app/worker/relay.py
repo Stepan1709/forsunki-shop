@@ -11,7 +11,6 @@
 """
 
 import asyncio
-import contextlib
 from datetime import UTC, datetime, timedelta
 
 import structlog
@@ -19,6 +18,7 @@ from opentelemetry.trace import SpanKind
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background import pause
 from app.core.messaging.errors import PublishFailed, Unroutable
 from app.core.messaging.publisher import Publisher
 from app.core.outbox import OutboxMessage
@@ -119,5 +119,4 @@ class OutboxRelay:
                 log.exception("relay_iteration_failed")
                 sent = 0
             if sent < self._batch_size:  # очередь разобрана: ждём новых событий
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(stop.wait(), self._poll_interval)
+                await pause(stop, self._poll_interval)

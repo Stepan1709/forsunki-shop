@@ -345,3 +345,21 @@ async def test_class_endpoints_require_admin(
         assert (
             await client.delete(f"{ADMIN}/classes/1/manufacturers/1", headers=headers)
         ).status_code in (401, 403)
+
+
+async def test_same_type_name_in_two_classes_does_not_break_the_shop(
+    client: httpx.AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    """Slug типа уникален только внутри класса: фильтр по нему без класса давал ошибку 500."""
+    slugs = []
+    for name in ("Насосы", "Турбины"):
+        body = {"name": name}
+        created = await client.post("/admin/catalog/classes", json=body, headers=admin_headers)
+        for kind in ("types", "actuators"):
+            item = {"name": "Роторный", "class_id": created.json()["id"]}
+            made = await client.post(f"/admin/catalog/{kind}", json=item, headers=admin_headers)
+            slugs.append(made.json()["slug"])
+    assert len(set(slugs)) == 1
+    for param in ("type", "actuator"):
+        response = await client.get("/catalog/injectors", params={param: slugs[0]})
+        assert response.status_code == 200, param

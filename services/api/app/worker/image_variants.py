@@ -6,7 +6,6 @@
 """
 
 import asyncio
-import contextlib
 from io import BytesIO
 
 import structlog
@@ -15,6 +14,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background import pause
 from app.core.cache import Cache
 from app.core.images import VARIANT_WIDTHS, variant_key
 from app.core.storage import ImageStorage
@@ -132,5 +132,4 @@ class ImageVariantMaker:
                 log.exception("image_variants_iteration_failed")
             if done:
                 continue  # есть ещё: не ждём
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), _IDLE_SECONDS)
+            await pause(stop, _IDLE_SECONDS)

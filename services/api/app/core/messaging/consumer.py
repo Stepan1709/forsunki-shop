@@ -32,7 +32,8 @@ from aio_pika.abc import (
     AbstractRobustConnection,
 )
 from opentelemetry.trace import SpanKind
-from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import inbox
@@ -46,7 +47,23 @@ from app.core.tracing import span
 log = structlog.get_logger("consumer")
 
 # Сбои инфраструктуры, которые проходят сами: повторяем, а не отправляем сразу в DLQ.
-TRANSIENT_ERRORS = (TemporaryError, OperationalError, InterfaceError, ConnectionError, TimeoutError)
+TRANSIENT_ERRORS = (
+    TemporaryError,
+    OperationalError,
+    InterfaceError,
+    PoolTimeoutError,  # все соединения с БД заняты; встроенный TimeoutError её не включает
+    ConnectionError,
+    TimeoutError,
+)
+
+
+def _is_transient(exc: Exception) -> bool:
+    if isinstance(exc, TRANSIENT_ERRORS):
+        return True
+    # Класс 40: взаимная блокировка или конфликт транзакций. Postgres откатил нашу, повтор обычно проходит.
+    sqlstate = getattr(exc.orig, "sqlstate", None) if isinstance(exc, DBAPIError) else None
+    return str(sqlstate or "").startswith("40")
+
 
 _MAX_REASON_LENGTH = 500
 
@@ -61,6 +78,15 @@ class MessageContext:
     correlation_id: str | None
     data: dict[str, Any]
     retry_count: int
+
+    def uuid(self, field: str) -> uuid.UUID:
+        """Идентификатор из тела события. Повреждённое событие повторять бессмысленно."""
+        try:
+            return uuid.UUID(str(self.data[field]))
+        except (KeyError, ValueError) as exc:
+            raise PermanentError(
+                f"В событии {self.event_type} нет корректного поля {field}"
+            ) from exc
 
 
 Handler = Callable[[MessageContext], Awaitable[None]]
@@ -188,14 +214,14 @@ class Consumer:
                 outcome = await self._process(parsed)
                 await message.ack()
                 CONSUMER_MESSAGES.labels(self.name, outcome).inc()
-            except TRANSIENT_ERRORS as exc:
-                await self._retry_or_dead_letter(message, exc)
-            except PermanentError as exc:
-                await self._dead_letter(message, exc)
             except Exception as exc:
-                # Неизвестное исключение считаем постоянным: скорее всего это баг, и повторы его не вылечат.
-                log.exception("unexpected_error")
-                await self._dead_letter(message, exc)
+                if _is_transient(exc):
+                    await self._retry_or_dead_letter(message, exc)
+                else:
+                    if not isinstance(exc, PermanentError):
+                        # Неизвестное исключение считаем постоянным: скорее всего это баг, и повторы его не вылечат.
+                        log.exception("unexpected_error")
+                    await self._dead_letter(message, exc)
             finally:
                 CONSUMER_DURATION.labels(self.name).observe(time.perf_counter() - started)
 

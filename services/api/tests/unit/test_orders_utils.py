@@ -7,7 +7,7 @@ from hypothesis import strategies as st
 
 from app.core.errors import AppError
 from app.core.idempotency import fingerprint, get_idempotency_key
-from app.modules.orders.service import decode_cursor, encode_cursor
+from app.core.pagination import decode_cursor, encode_cursor
 
 
 @given(

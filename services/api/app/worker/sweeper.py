@@ -6,11 +6,11 @@
 """
 
 import asyncio
-import contextlib
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background import pause
 from app.core.config import Settings
 from app.core.outbox import OutboxEventSink
 from app.modules.orders.service import OrderService
@@ -53,5 +53,4 @@ class ExpirySweeper:
                 await self.run_once()
             except Exception:
                 log.exception("sweeper_iteration_failed")
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), interval)
+            await pause(stop, interval)

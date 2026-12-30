@@ -21,6 +21,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.cache import Cache
 from app.core.errors import AppError, ConflictError, NotFoundError
+from app.core.ordering import MoveDirection, swap_with_neighbour
 from app.modules.catalog.models import (
     Injector,
     InjectorActuator,
@@ -29,58 +30,59 @@ from app.modules.catalog.models import (
     ProductClass,
     class_manufacturers,
 )
-from app.modules.catalog.schemas import DictionaryAdminOut, MoveDirection
+from app.modules.catalog.schemas import DictionaryAdminOut
 
 log = structlog.get_logger("catalog")
 
 # Транслитерация для slug: названия могут быть кириллическими («Электромагнитная»), а адрес и фильтр латиницей.
-_TRANSLIT = dict(
-    zip(
-        "абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
-        [
-            "a",
-            "b",
-            "v",
-            "g",
-            "d",
-            "e",
-            "e",
-            "zh",
-            "z",
-            "i",
-            "y",
-            "k",
-            "l",
-            "m",
-            "n",
-            "o",
-            "p",
-            "r",
-            "s",
-            "t",
-            "u",
-            "f",
-            "h",
-            "ts",
-            "ch",
-            "sh",
-            "sch",
-            "",
-            "y",
-            "",
-            "e",
-            "yu",
-            "ya",
-        ],
-        strict=True,
+_TRANSLIT = str.maketrans(
+    dict(
+        zip(
+            "абвгдеёжзийклмнопрстуфхцчшщыэюя",
+            [
+                "a",
+                "b",
+                "v",
+                "g",
+                "d",
+                "e",
+                "e",
+                "zh",
+                "z",
+                "i",
+                "y",
+                "k",
+                "l",
+                "m",
+                "n",
+                "o",
+                "p",
+                "r",
+                "s",
+                "t",
+                "u",
+                "f",
+                "h",
+                "ts",
+                "ch",
+                "sh",
+                "sch",
+                "y",
+                "e",
+                "yu",
+                "ya",
+            ],
+            strict=True,
+        )
     )
+    | {"ъ": "", "ь": ""}
 )
 _NOT_SLUG = re.compile(r"[^a-z0-9]+")
 
 
 def slugify(name: str) -> str:
     """'Common Rail' -> 'common-rail', 'Электромагнитная' -> 'elektromagnitnaya'."""
-    lowered = "".join(_TRANSLIT.get(ch, ch) for ch in name.strip().lower())
+    lowered = name.strip().lower().translate(_TRANSLIT)
     return _NOT_SLUG.sub("-", lowered).strip("-") or "item"
 
 
@@ -304,15 +306,8 @@ class DictionaryAdminService:
         if self._spec.scoped:  # порядок считается внутри класса
             stmt = stmt.where(model.class_id == item.class_id)
         rows = list((await self._session.execute(stmt)).scalars())
-        index = next(n for n, r in enumerate(rows) if r.id == item_id)
-        other = index - 1 if direction == "up" else index + 1
-        if not 0 <= other < len(rows):
-            return
-        a, b = rows[index], rows[other]
-        a.position, b.position = b.position, a.position
-        if a.position == b.position:  # позиции совпали из-за ручной правки: разводим
-            b.position = a.position + (1 if direction == "up" else -1)
-        await self._changed()
+        if swap_with_neighbour(rows, item_id, direction):
+            await self._changed()
 
     # ------------------------------------------------------------------------------------ производители и классы
     async def _is_linked(self, class_id: int, manufacturer_id: int) -> bool:

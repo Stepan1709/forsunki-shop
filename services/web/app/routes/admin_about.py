@@ -4,12 +4,12 @@
 отправлять заведомо неверный запрос. Роль проверяется и тут (не показывать лишнюю страницу), и в api.
 """
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 
-from app.api_client import ApiError
+from app.admin_actions import act, move
 from app.deps import AdminDep, ApiDep
 from app.templating import render
 from app.uploads import forward_images, upload_response
@@ -27,34 +27,6 @@ def _back() -> Response:
 
 def _photos() -> Response:
     return RedirectResponse(f"{BACK}#photos", status_code=303)
-
-
-async def _move(request: Request, api: ApiDep, path: str, direction: str) -> None:
-    """Сдвиг вверх или вниз. Сообщение об успехе не нужно: порядок виден сразу."""
-    session = request.state.session
-    if direction not in ("up", "down"):
-        session.flash("Неизвестное направление.", "error")
-        return
-    try:
-        await api.request("POST", path, auth=True, params={"direction": direction})
-    except ApiError as exc:
-        if exc.status not in (404, 422):
-            raise
-        session.flash(exc.detail, "error")
-
-
-async def _call(
-    request: Request, api: ApiDep, method: str, path: str, ok: str, **kwargs: Any
-) -> None:
-    """Вызов админского API. Ожидаемые отказы (нет такого вопроса, неверные данные) показываем сообщением."""
-    session = request.state.session
-    try:
-        await api.request(method, path, auth=True, **kwargs)
-        session.flash(ok, "success")
-    except ApiError as exc:
-        if exc.status not in (404, 422):
-            raise
-        session.flash(exc.detail, "error")
 
 
 @router.get("")
@@ -80,7 +52,7 @@ async def save_page(
     if len(title.strip()) < 2 or not body:
         request.state.session.flash("Заполните заголовок и текст блока.", "error")
         return _back()
-    await _call(
+    await act(
         request,
         api,
         "PUT",
@@ -104,7 +76,7 @@ async def create_faq(
     if len(question.strip()) < 3 or not answer:
         request.state.session.flash("Заполните вопрос и ответ.", "error")
         return _back()
-    await _call(
+    await act(
         request,
         api,
         "POST",
@@ -129,7 +101,7 @@ async def update_faq(
     if len(question.strip()) < 3 or not answer:
         request.state.session.flash("Заполните вопрос и ответ.", "error")
         return _back()
-    await _call(
+    await act(
         request,
         api,
         "PATCH",
@@ -142,7 +114,7 @@ async def update_faq(
 
 @router.post("/faq/{faq_id}/delete")
 async def delete_faq(request: Request, api: ApiDep, _admin: AdminDep, faq_id: int) -> Response:
-    await _call(request, api, "DELETE", f"{_API}/faq/{faq_id}", "Вопрос удалён.")
+    await act(request, api, "DELETE", f"{_API}/faq/{faq_id}", "Вопрос удалён.")
     return _back()
 
 
@@ -154,7 +126,7 @@ async def move_faq(
     faq_id: int,
     direction: Annotated[str, Form()],
 ) -> Response:
-    await _move(request, api, f"{_API}/faq/{faq_id}/move", direction)
+    await move(request, api, f"{_API}/faq/{faq_id}/move", direction)
     return _back()
 
 
@@ -179,7 +151,7 @@ async def update_photo(
     photo_id: int,
     caption: Annotated[str, Form()] = "",
 ) -> Response:
-    await _call(
+    await act(
         request,
         api,
         "PATCH",
@@ -192,7 +164,7 @@ async def update_photo(
 
 @router.post("/photos/{photo_id}/delete")
 async def delete_photo(request: Request, api: ApiDep, _admin: AdminDep, photo_id: int) -> Response:
-    await _call(request, api, "DELETE", f"{_API}/photos/{photo_id}", "Фото удалено.")
+    await act(request, api, "DELETE", f"{_API}/photos/{photo_id}", "Фото удалено.")
     return _photos()
 
 
@@ -204,5 +176,5 @@ async def move_photo(
     photo_id: int,
     direction: Annotated[str, Form()],
 ) -> Response:
-    await _move(request, api, f"{_API}/photos/{photo_id}/move", direction)
+    await move(request, api, f"{_API}/photos/{photo_id}/move", direction)
     return _photos()

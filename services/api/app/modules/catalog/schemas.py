@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -29,9 +28,6 @@ class EngineOut(BaseModel):
 
     id: int
     name: str
-
-
-MoveDirection = Literal["up", "down"]
 
 
 class VehicleCategoryOut(BaseModel):

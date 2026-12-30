@@ -1,7 +1,5 @@
 """Обработчики событий заказов и платежей для воркера."""
 
-import uuid
-
 import structlog
 
 from app.core.config import Settings
@@ -23,7 +21,7 @@ def make_create_payment_handler(settings: Settings, gateway: PaymentGateway) -> 
 
     async def handler(ctx: MessageContext) -> None:
         service = PaymentService(ctx.session, settings, gateway, OutboxEventSink(ctx.session))
-        await service.create_for_order(uuid.UUID(ctx.data["order_id"]), ctx.correlation_id)
+        await service.create_for_order(ctx.uuid("order_id"), ctx.correlation_id)
 
     return handler
 
@@ -33,6 +31,6 @@ def make_expire_order_handler(settings: Settings) -> Handler:
 
     async def handler(ctx: MessageContext) -> None:
         service = OrderService(ctx.session, settings, OutboxEventSink(ctx.session))
-        await service.expire_if_pending(uuid.UUID(ctx.data["order_id"]))
+        await service.expire_if_pending(ctx.uuid("order_id"))
 
     return handler

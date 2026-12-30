@@ -8,9 +8,10 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from app.cli import create_admin
+from app.cli import create_user
 from app.core.config import Settings
 from app.core.consent import CONSENT_REQUIRED, CONSENT_VERSION
+from app.modules.users.models import UserRole
 from tests.integration.test_notifications import REPAIR_BODY, repair_headers
 from tests.integration.test_part_requests import PART_BODY
 
@@ -55,7 +56,7 @@ async def test_registration_records_consent_date_and_version(
 async def test_account_created_by_admin_command_has_no_consent(
     app: FastAPI, infra_settings: Settings
 ) -> None:
-    await create_admin(infra_settings, "staff@example.com", "admin-pass-123")
+    await create_user(infra_settings, "staff@example.com", "admin-pass-123", UserRole.ADMIN)
     saved = await row(
         app, "SELECT consent_at, consent_version FROM users WHERE email = :e", e="staff@example.com"
     )

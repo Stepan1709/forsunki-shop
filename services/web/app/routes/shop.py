@@ -1,5 +1,6 @@
 """Магазин: список с фильтрами и поиском, карточка товара."""
 
+import asyncio
 import re
 from typing import Annotated, Any
 from urllib.parse import urlencode
@@ -7,12 +8,12 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.api_client import ApiError, ApiUnavailable
+from app.api_client import ApiError
 from app.deps import ApiDep
 from app.errors import is_htmx
 from app.markup import HOME, SHOP, Crumb, product
 from app.product_url import product_id, product_url
-from app.routes.garage import list_vehicles, selected_vehicle
+from app.routes.garage import SESSION_KEY, own_vehicles, selected_of, selected_vehicle
 from app.shop_profile import shop_of
 from app.stats import record_product_view
 from app.templating import CONDITION_LABELS, money, render
@@ -23,40 +24,23 @@ PAGE_SIZE = 12
 MIN_QUERY = 3  # так же, как в api: триграммный поиск работает с 3 символов
 
 
-async def _vehicle_categories(api: ApiDep) -> list[dict[str, Any]]:
-    """Типы техники для фильтра. Без них фильтр просто не показывается: магазин от этого не ломается."""
+async def _find(api: ApiDep, params: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """Страница товаров и подсказка. Повреждённый курсор или фильтр из ручной правки адреса даёт пустой результат."""
     try:
-        items: list[dict[str, Any]] = await api.get("/catalog/vehicle-categories")
-    except (ApiError, ApiUnavailable):
-        return []
-    return items
-
-
-async def _classes(api: ApiDep) -> list[dict[str, Any]]:
-    """Классы товаров (форсунки, ТНВД...). Если api не ответил, магазин работает без вкладок классов."""
-    try:
-        items: list[dict[str, Any]] = await api.get("/catalog/classes")
-    except (ApiError, ApiUnavailable):
-        return []
-    return items
-
-
-async def _new_items(api: ApiDep, product_class: str) -> list[dict[str, Any]]:
-    try:
-        params = {"class": product_class} if product_class else {}
-        items: list[dict[str, Any]] = await api.get("/catalog/new", params=params)
-    except (ApiError, ApiUnavailable):
-        return []
-    return items
+        return await api.get("/catalog/injectors", params=params), None
+    except ApiError as exc:
+        if exc.status != 422:
+            raise
+        return {"items": [], "next_cursor": None}, "Проверьте параметры поиска."
 
 
 async def _known_numbers(api: ApiDep, q: str) -> list[dict[str, Any]]:
-    """Детали базы знаний с таким номером: товара нет, но мы знаем, что это. Сбой не мешает показать пустой результат."""
-    try:
-        found: list[dict[str, Any]] = await api.get("/vehicles/numbers", params={"q": q[:64]})
-    except (ApiError, ApiUnavailable):
-        return []
-    return found[:3]
+    """Детали базы знаний с таким номером: товара нет, но мы знаем, что это."""
+    return (await api.get_optional("/vehicles/numbers", params={"q": q[:64]}))[:3]
+
+
+async def _nothing() -> list[Any]:
+    return []
 
 
 @router.get("")
@@ -78,7 +62,13 @@ async def shop_list(
     notice: str | None = None
     # Класс товаров: из адреса, а если его нет или он неизвестен, первый по порядку. Типы, приводы и производители
     # показываются только выбранного класса, поэтому фильтры и результаты всегда относятся к одному классу.
-    classes = await _classes(api)
+    # Запросы, не зависящие друг от друга, уходят в api одновременно. Токен обновляет только запрос автомобилей.
+    session = request.state.session
+    partial = is_htmx(request)
+    classes, garage = await asyncio.gather(
+        api.get_optional("/catalog/classes"),  # без ответа api магазин работает без вкладок классов
+        own_vehicles(api, session) if not partial or session.get(SESSION_KEY) else _nothing(),
+    )
     slugs = [c["slug"] for c in classes]
     product_class = class_ if class_ in slugs else (slugs[0] if slugs else "")
     params: dict[str, Any] = {"limit": PAGE_SIZE}
@@ -103,20 +93,30 @@ async def shop_list(
     if cursor:
         params["cursor"] = cursor
     # «Подходит к моему авто»: берём двигатель выбранного автомобиля (только из справочника) и фильтруем по нему.
-    car = await selected_vehicle(api, request.state.session)
+    car = selected_of(garage, session)
     car_engine = car["engine"]["id"] if car and car.get("engine") else None
     fit_on = bool(fit) and car_engine is not None
     if fit_on:
         params["engine_id"] = car_engine
 
-    try:
-        page = await api.get("/catalog/injectors", params=params)
-    except ApiError as exc:
-        if exc.status != 422:
-            raise
-        # Повреждённый курсор или значение фильтра из ручной правки адреса: показываем пустой результат.
-        page = {"items": [], "next_cursor": None}
-        notice = "Проверьте параметры поиска."
+    # Блок «Новинки» только на «чистой» странице: без поиска, фильтров и курсора. Иначе он мешал бы результатам и
+    # дублировал бы карточки.
+    clean = not (q or cursor or vehicle or fit_on or any(filters.values()))
+    scope = {"class": product_class} if product_class else {}
+    new_items = api.get_optional("/catalog/new", params=scope) if clean else _nothing()
+    lists: list[list[dict[str, Any]]] = []
+    if partial:
+        (page, bad_params), new = await asyncio.gather(_find(api, params), new_items)
+    else:
+        (page, bad_params), new, *lists = await asyncio.gather(
+            _find(api, params),
+            new_items,
+            api.get("/catalog/manufacturers", params=scope),
+            api.get("/catalog/types", params=scope),
+            api.get("/catalog/actuators", params=scope),
+            api.get_optional("/catalog/vehicle-categories"),
+        )
+    notice = bad_params or notice
 
     # Строка запроса для «Показать ещё»: те же фильтры плюс курсор следующей страницы.
     keep: dict[str, Any] = {
@@ -145,35 +145,31 @@ async def shop_list(
         "search_query": urlencode({**keep, "q": q} if q else keep, doseq=True),
         "known_numbers": await _known_numbers(api, q) if q and not page["items"] else [],
     }
-    # Блок «Новинки» только на «чистой» странице: без поиска, фильтров и курсора. Иначе он мешал бы результатам и
-    # дублировал бы карточки; сбой этого блока не должен ломать магазин, поэтому ошибки api глотаются.
-    clean = not (q or cursor or vehicle or fit_on or any(filters.values()))
-
-    if is_htmx(request):
+    if partial:
         # «Показать ещё» присылает только следующие карточки. Смена фильтра заменяет блок результатов и, через
         # hx-swap-oob, блок новинок: он исчезает, как только начат поиск или фильтр, и возвращается, когда они очищены.
         if cursor:
             return render(request, "shop/_page.html", context)
-        context["new_items"] = await _new_items(api, product_class) if clean else []
+        context["new_items"] = new
         context["new_block_oob"] = True
         return render(request, "shop/_results.html", context)
 
-    scope = {"class": product_class} if product_class else {}
+    manufacturers, types, actuators, vehicle_categories = lists
     context.update(
         classes=classes,
         shop_classes=slugs,  # для основного адреса страницы (seo.py)
         current_class=product_class,
-        manufacturers=await api.get("/catalog/manufacturers", params=scope),
-        types=await api.get("/catalog/types", params=scope),
-        actuators=await api.get("/catalog/actuators", params=scope),
-        vehicle_categories=await _vehicle_categories(api),
+        manufacturers=manufacturers,
+        types=types,
+        actuators=actuators,
+        vehicle_categories=vehicle_categories,
+        new_items=new,
         values={**filters, "q": q, "vehicle": vehicle, "fit": fit_on},
         car=car,
-        garage=await list_vehicles(api) if request.state.session.is_authenticated else [],
+        garage=garage,
         current_url=request.url.path + ("?" + request.url.query if request.url.query else ""),
     )
-    context["new_items"] = await _new_items(api, product_class) if clean else []
-    context.update(_list_texts(classes, product_class, context["manufacturers"]))
+    context.update(_list_texts(classes, product_class, manufacturers))
     return render(request, "shop/list.html", context)
 
 
@@ -260,7 +256,9 @@ async def shop_card(request: Request, api: ApiDep, address: str) -> Response:
     await record_product_view(
         request, injector_id
     )  # только после успешного ответа api: 404 не считается
-    car = await selected_vehicle(api, request.state.session)
+    car, classes = await asyncio.gather(
+        selected_vehicle(api, request.state.session), api.get_optional("/catalog/classes")
+    )
     # Совместимость с выбранным автомобилем: известна, только если у автомобиля двигатель из справочника.
     fits = bool(
         car
@@ -275,7 +273,7 @@ async def shop_card(request: Request, api: ApiDep, address: str) -> Response:
             "car": car,
             "fits": fits,
             "schema": [product(card, request.app.state.settings)],
-            **_card_texts(card, await _classes(api)),
+            **_card_texts(card, classes),
             **_card_preview(request, card),
         },
     )

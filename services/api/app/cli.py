@@ -12,6 +12,8 @@ import argparse
 import asyncio
 import getpass
 import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -19,7 +21,7 @@ from aiogram.exceptions import TelegramAPIError
 from redis.asyncio import Redis
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.cache import Cache
 from app.core.config import Settings
@@ -40,40 +42,36 @@ from app.seed import reset_catalog, seed_catalog
 from app.worker.reports import ReportSender
 
 
-async def create_admin(settings: Settings, email: str, password: str) -> None:
-    await create_user(settings, email, password, UserRole.ADMIN)
-
-
-async def create_user(settings: Settings, email: str, password: str, role: UserRole) -> None:
+@asynccontextmanager
+async def _resources(settings: Settings) -> AsyncIterator[tuple[AsyncSession, Redis]]:
+    """Сессия БД и Redis на время одной команды."""
     configure_logging(settings)  # те же JSON-логи, что у остальных процессов
     engine = create_async_engine(settings.database_url)
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
     try:
-        async with async_sessionmaker(engine)() as session:
-            service = AuthService(session, settings, RateLimiter(redis), OutboxEventSink(session))
-            await service.create_user(email.strip().lower(), password, role)
+        async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+            yield session, redis
     finally:
         await redis.aclose()
         await engine.dispose()
+
+
+async def create_user(settings: Settings, email: str, password: str, role: UserRole) -> None:
+    async with _resources(settings) as (session, redis):
+        service = AuthService(session, settings, RateLimiter(redis), OutboxEventSink(session))
+        await service.create_user(email.strip().lower(), password, role)
 
 
 async def seed(settings: Settings, count: int, reset: bool) -> int:
-    configure_logging(settings)
-    engine = create_async_engine(settings.database_url)
-    redis = Redis.from_url(settings.redis_url, decode_responses=True)
-    try:
-        async with async_sessionmaker(engine, expire_on_commit=False)() as session:
-            if reset:
-                await reset_catalog(session)
-            elif (await session.execute(select(func.count(Injector.id)))).scalar_one() > 0:
-                raise SystemExit("Каталог не пуст. Добавьте --reset, чтобы пересоздать данные.")
-            created = await seed_catalog(session, count)
+    async with _resources(settings) as (session, redis):
+        if reset:
+            await reset_catalog(session)
+        elif (await session.execute(select(func.count(Injector.id)))).scalar_one() > 0:
+            raise SystemExit("Каталог не пуст. Добавьте --reset, чтобы пересоздать данные.")
+        created = await seed_catalog(session, count)
         # Каталог изменился вне API: сбрасываем кэш, иначе он ещё минуты показывал бы старые данные.
         await Cache(redis).bump_version()
         return created
-    finally:
-        await redis.aclose()
-        await engine.dispose()
 
 
 async def set_setting(settings: Settings, key: str, value: bool) -> None:
@@ -81,18 +79,15 @@ async def set_setting(settings: Settings, key: str, value: bool) -> None:
     на свежей базе выключена) и для первоначальной настройки сервера."""
     if key not in SETTINGS:
         raise SystemExit(f"Неизвестная настройка: {key}. Доступные: {', '.join(SETTINGS)}")
-    configure_logging(settings)
-    engine = create_async_engine(settings.database_url)
-    try:
-        async with async_sessionmaker(engine)() as session:
-            await session.execute(
-                insert(SiteSetting)
-                .values(key=key, value=value)
-                .on_conflict_do_update(index_elements=["key"], set_={"value": value})
+    async with _resources(settings) as (session, _redis):
+        await session.execute(
+            insert(SiteSetting)
+            .values(key=key, value=value)
+            .on_conflict_do_update(
+                index_elements=["key"], set_={"value": value, "updated_at": func.now()}
             )
-            await session.commit()
-    finally:
-        await engine.dispose()
+        )
+        await session.commit()
 
 
 async def import_vehicles(
@@ -100,25 +95,15 @@ async def import_vehicles(
 ) -> dict[str, TableReport]:
     """Загружает базу знаний по технике. Пробный прогон делает всё то же и откатывает транзакцию."""
     data = parse_archive(content)
-    configure_logging(settings)
-    engine = create_async_engine(settings.database_url)
-    try:
-        async with async_sessionmaker(engine)() as session:
-            report = await apply(session, data)
-            if dry_run:
-                await session.rollback()
-            else:
-                await session.commit()
-        if not dry_run:
-            # Применимость товаров показывается из кэша каталога: сбрасываем его, как после правки товара.
-            redis = Redis.from_url(settings.redis_url, decode_responses=True)
-            try:
-                await Cache(redis).bump_version()
-            finally:
-                await redis.aclose()
+    async with _resources(settings) as (session, redis):
+        report = await apply(session, data)
+        if dry_run:
+            await session.rollback()
+            return report
+        await session.commit()
+        # Применимость товаров показывается из кэша каталога: сбрасываем его, как после правки товара.
+        await Cache(redis).bump_version()
         return report
-    finally:
-        await engine.dispose()
 
 
 def _print_import(report: dict[str, TableReport], *, dry_run: bool) -> None:
@@ -177,7 +162,7 @@ def main() -> None:
         password = getpass.getpass("Пароль администратора: ")
         if len(password) < 8:
             sys.exit("Пароль должен быть не короче 8 символов")
-        asyncio.run(create_admin(Settings(), args.email, password))  # type: ignore[call-arg]
+        asyncio.run(create_user(Settings(), args.email, password, UserRole.ADMIN))  # type: ignore[call-arg]
         print("Администратор создан")
     elif args.command == "create-user":
         password = getpass.getpass(f"Пароль ({args.role}): ")

@@ -81,19 +81,17 @@ class ApiClient:
         path: str,
         *,
         auth: bool = False,
-        json: Any = None,
-        data: dict[str, Any] | None = None,
-        files: dict[str, Any] | None = None,
-        params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        **kwargs: Any,
     ) -> httpx.Response:
+        """`kwargs` уходят в httpx как есть: json, files, params."""
         if auth:
             await self._ensure_fresh_token()
-        response = await self._send(method, path, auth, json, data, files, params, headers)
+        response = await self._send(method, path, auth, headers, **kwargs)
         if response.status_code == 401 and auth and self._session.get("refresh"):
             # Токен мог истечь или быть отозван: одна попытка обновления и один повтор запроса.
             await self._refresh(force=True)
-            response = await self._send(method, path, auth, json, data, files, params, headers)
+            response = await self._send(method, path, auth, headers, **kwargs)
         if response.status_code == 401 and auth:
             self._drop_tokens()
             raise AuthRequired
@@ -104,16 +102,25 @@ class ApiClient:
     async def get(self, path: str, **kwargs: Any) -> Any:
         return (await self.request("GET", path, **kwargs)).json()
 
+    async def get_optional(self, path: str, **kwargs: Any) -> list[Any]:
+        """Список для необязательной части страницы: при сбое пустой, а страница открывается без неё."""
+        try:
+            found: list[Any] = await self.get(path, **kwargs)
+        except (ApiError, ApiUnavailable):
+            return []
+        return found
+
     async def post(self, path: str, **kwargs: Any) -> Any:
-        response = await self.request("POST", path, **kwargs)
-        return response.json() if response.content else None
+        return self._body(await self.request("POST", path, **kwargs))
 
     async def put(self, path: str, **kwargs: Any) -> Any:
-        response = await self.request("PUT", path, **kwargs)
-        return response.json() if response.content else None
+        return self._body(await self.request("PUT", path, **kwargs))
 
     async def patch(self, path: str, **kwargs: Any) -> Any:
-        response = await self.request("PATCH", path, **kwargs)
+        return self._body(await self.request("PATCH", path, **kwargs))
+
+    @staticmethod
+    def _body(response: httpx.Response) -> Any:
         return response.json() if response.content else None
 
     async def delete(self, path: str, **kwargs: Any) -> None:
@@ -142,15 +149,7 @@ class ApiClient:
 
     # ------------------------------------------------------------------------------- внутреннее
     async def _send(
-        self,
-        method: str,
-        path: str,
-        auth: bool,
-        json: Any,
-        data: dict[str, Any] | None,
-        files: dict[str, Any] | None,
-        params: dict[str, Any] | None,
-        headers: dict[str, str] | None,
+        self, method: str, path: str, auth: bool, headers: dict[str, str] | None, **kwargs: Any
     ) -> httpx.Response:
         merged = dict(headers or {})
         correlation_id = current_correlation_id()
@@ -163,9 +162,7 @@ class ApiClient:
         if auth and self._session.get("access"):
             merged["Authorization"] = f"Bearer {self._session.get('access')}"
         try:
-            return await self._http.request(
-                method, path, json=json, data=data, files=files, params=params, headers=merged
-            )
+            return await self._http.request(method, path, headers=merged, **kwargs)
         except httpx.HTTPError as exc:
             log.warning("api_unreachable", path=path, error=type(exc).__name__)
             raise ApiUnavailable from exc

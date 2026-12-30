@@ -156,7 +156,9 @@ class AuthService:
             )
         )
         return TokenPair(
-            access_token=create_access_token(user.id, user.role.value, s),
+            access_token=create_access_token(
+                user.id, user.role.value, s, password_changed_at=user.password_changed_at
+            ),
             refresh_token=raw,
             expires_in=s.access_token_ttl_minutes * 60,
         )

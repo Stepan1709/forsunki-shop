@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.api_client import ApiError
+from app.admin_actions import act, move
 from app.deps import AdminDep, ApiDep
 from app.templating import render
 
@@ -20,21 +20,6 @@ _API = "/admin/repair-services"
 
 def _back() -> Response:
     return RedirectResponse(BACK, status_code=303)
-
-
-async def _call(
-    request: Request, api: ApiDep, method: str, path: str, ok: str | None = None, **kwargs: Any
-) -> None:
-    """Вызов админского API. Ожидаемые отказы (нет такой услуги, неверные данные) показываем сообщением."""
-    session = request.state.session
-    try:
-        await api.request(method, path, auth=True, **kwargs)
-        if ok:
-            session.flash(ok, "success")
-    except ApiError as exc:
-        if exc.status not in (404, 422):
-            raise
-        session.flash(exc.detail, "error")
 
 
 @router.get("")
@@ -51,7 +36,7 @@ async def service_add(
     title: Annotated[str, Form()] = "",
     price: Annotated[str, Form()] = "",
 ) -> Response:
-    await _call(
+    await act(
         request,
         api,
         "POST",
@@ -71,7 +56,7 @@ async def service_update(
     title: Annotated[str, Form()] = "",
     price: Annotated[str, Form()] = "",
 ) -> Response:
-    await _call(
+    await act(
         request,
         api,
         "PATCH",
@@ -86,7 +71,7 @@ async def service_update(
 async def service_delete(
     request: Request, api: ApiDep, _admin: AdminDep, service_id: int
 ) -> Response:
-    await _call(request, api, "DELETE", f"{_API}/{service_id}", "Услуга удалена.")
+    await act(request, api, "DELETE", f"{_API}/{service_id}", "Услуга удалена.")
     return _back()
 
 
@@ -98,8 +83,5 @@ async def service_move(
     service_id: int,
     direction: Annotated[str, Form()] = "",
 ) -> Response:
-    if direction in ("up", "down"):
-        await _call(
-            request, api, "POST", f"{_API}/{service_id}/move", params={"direction": direction}
-        )
+    await move(request, api, f"{_API}/{service_id}/move", direction)
     return _back()

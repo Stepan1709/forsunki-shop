@@ -4,15 +4,16 @@
 и в api на каждый запрос (настоящая защита). Сайт ничего не решает сам, он только передаёт токен пользователя.
 """
 
+import asyncio
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 
 from app.api_client import ApiError
 from app.deps import AdminDep, ApiDep
 from app.errors import is_htmx
-from app.templating import parse_rubles, render
+from app.templating import parse_rubles, render, rubles_input
 from app.uploads import forward_images, upload_response
 
 router = APIRouter(prefix="/admin")
@@ -53,13 +54,19 @@ async def _form_context(
         classes[0] if classes else None,
     )
     scope = {"class": current["slug"]} if current else {}
+    types, actuators, manufacturers, vehicle_categories = await asyncio.gather(
+        api.get("/catalog/types", params=scope),
+        api.get("/catalog/actuators", params=scope),
+        api.get("/catalog/manufacturers", params=scope),
+        api.get("/catalog/vehicle-categories"),
+    )
     return {
         "classes": classes,
         "current_class": current,
-        "types": await api.get("/catalog/types", params=scope),
-        "actuators": await api.get("/catalog/actuators", params=scope),
-        "manufacturers": await api.get("/catalog/manufacturers", params=scope),
-        "vehicle_categories": await api.get("/catalog/vehicle-categories"),
+        "types": types,
+        "actuators": actuators,
+        "manufacturers": manufacturers,
+        "vehicle_categories": vehicle_categories,
         "form_errors": {},
         **extra,
     }
@@ -111,9 +118,9 @@ async def product_edit(
         "type_id": str(item["type"]["id"]),
         "condition": item["condition"],
         "actuator_id": str(item["actuator"]["id"]) if item.get("actuator") else "",
-        "price": f"{item['price_kopecks'] / 100:.2f}",
+        "price": rubles_input(item["price_kopecks"]),
         "cash_price": (
-            f"{item['cash_price_kopecks'] / 100:.2f}"
+            rubles_input(item["cash_price_kopecks"])
             if item.get("cash_price_kopecks") is not None
             else ""
         ),
@@ -234,37 +241,37 @@ async def _save(
         else:
             request.state.session.flash("Товар сохранён.", "success")
             return RedirectResponse(f"/admin/products/{saved['id']}", status_code=303)
-    values = {**form, "price": form["price"], "engines": form["engines"]}
     class_id_raw = str(form["class_id"])
     context = await _form_context(
         api,
         item["product_class"]["slug"] if item else "",
         int(class_id_raw) if item is None and class_id_raw.isdigit() else None,
         item=item,
-        values=values,
+        values=form,
         form_errors=errors,
     )
     return render(request, "admin/form.html", context, 422)
 
 
-def _form(
-    oem_number: str,
-    title: str,
-    description: str,
-    manufacturer_id: str,
-    type_id: str,
-    condition: str,
-    actuator_id: str,
-    price: str,
-    cash_price: str,
-    stock: str,
-    is_active: str | None,
-    is_new: str | None,
-    is_analog: str | None,
-    vehicle_category_ids: list[str],
-    engines: str,
-    class_id: str,
+def product_form(
+    oem_number: Annotated[str, Form()],
+    title: Annotated[str, Form()],
+    manufacturer_id: Annotated[str, Form()],
+    type_id: Annotated[str, Form()],
+    condition: Annotated[str, Form()],
+    price: Annotated[str, Form()],
+    stock: Annotated[str, Form()],
+    cash_price: Annotated[str, Form()] = "",
+    actuator_id: Annotated[str, Form()] = "",
+    description: Annotated[str, Form()] = "",
+    is_active: Annotated[str | None, Form()] = None,
+    is_new: Annotated[str | None, Form()] = None,
+    is_analog: Annotated[str | None, Form()] = None,
+    vehicle: Annotated[list[str], Form()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
+    engines: Annotated[str, Form()] = "",
+    class_id: Annotated[str, Form()] = "",
 ) -> dict[str, Any]:
+    """Поля формы товара, как их ввёл администратор: одинаковы при создании и правке."""
     return {
         "oem_number": oem_number,
         "title": title,
@@ -279,96 +286,26 @@ def _form(
         "is_active": is_active is not None,
         "is_new": is_new is not None,
         "is_analog": is_analog is not None,
-        "vehicle_category_ids": vehicle_category_ids,
+        "vehicle_category_ids": vehicle,
         "engines": engines,
         "class_id": class_id,
     }
 
 
+ProductForm = Annotated[dict[str, Any], Depends(product_form)]
+
+
 @router.post("/products")
 async def product_create(
-    request: Request,
-    api: ApiDep,
-    _admin: AdminDep,
-    oem_number: Annotated[str, Form()],
-    title: Annotated[str, Form()],
-    manufacturer_id: Annotated[str, Form()],
-    type_id: Annotated[str, Form()],
-    condition: Annotated[str, Form()],
-    price: Annotated[str, Form()],
-    stock: Annotated[str, Form()],
-    cash_price: Annotated[str, Form()] = "",
-    actuator_id: Annotated[str, Form()] = "",
-    description: Annotated[str, Form()] = "",
-    is_active: Annotated[str | None, Form()] = None,
-    is_new: Annotated[str | None, Form()] = None,
-    is_analog: Annotated[str | None, Form()] = None,
-    vehicle: Annotated[list[str], Form()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
-    engines: Annotated[str, Form()] = "",
-    class_id: Annotated[str, Form()] = "",
+    request: Request, api: ApiDep, _admin: AdminDep, form: ProductForm
 ) -> Response:
-    form = _form(
-        oem_number,
-        title,
-        description,
-        manufacturer_id,
-        type_id,
-        condition,
-        actuator_id,
-        price,
-        cash_price,
-        stock,
-        is_active,
-        is_new,
-        is_analog,
-        vehicle,
-        engines,
-        class_id,
-    )
     return await _save(request, api, None, form)
 
 
 @router.post("/products/{injector_id}")
 async def product_update(
-    request: Request,
-    api: ApiDep,
-    _admin: AdminDep,
-    injector_id: int,
-    oem_number: Annotated[str, Form()],
-    title: Annotated[str, Form()],
-    manufacturer_id: Annotated[str, Form()],
-    type_id: Annotated[str, Form()],
-    condition: Annotated[str, Form()],
-    price: Annotated[str, Form()],
-    stock: Annotated[str, Form()],
-    cash_price: Annotated[str, Form()] = "",
-    actuator_id: Annotated[str, Form()] = "",
-    description: Annotated[str, Form()] = "",
-    is_active: Annotated[str | None, Form()] = None,
-    is_new: Annotated[str | None, Form()] = None,
-    is_analog: Annotated[str | None, Form()] = None,
-    vehicle: Annotated[list[str], Form()] = [],  # noqa: B006  (FastAPI копирует значение по умолчанию)
-    engines: Annotated[str, Form()] = "",
-    class_id: Annotated[str, Form()] = "",
+    request: Request, api: ApiDep, _admin: AdminDep, injector_id: int, form: ProductForm
 ) -> Response:
-    form = _form(
-        oem_number,
-        title,
-        description,
-        manufacturer_id,
-        type_id,
-        condition,
-        actuator_id,
-        price,
-        cash_price,
-        stock,
-        is_active,
-        is_new,
-        is_analog,
-        vehicle,
-        engines,
-        class_id,
-    )
     return await _save(request, api, injector_id, form)
 
 

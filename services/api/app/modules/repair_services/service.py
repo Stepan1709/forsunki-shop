@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import Cache
 from app.core.errors import NotFoundError
+from app.core.ordering import MoveDirection, swap_with_neighbour
 from app.modules.repair_services.models import RepairService
 from app.modules.repair_services.schemas import (
-    MoveDirection,
     ServiceAdminOut,
     ServiceIn,
     ServiceOut,
@@ -76,16 +76,10 @@ class RepairServicesService:
     async def move(self, service_id: int, direction: MoveDirection) -> None:
         """Меняет услугу местами с соседней. На краю списка ничего не происходит (не ошибка)."""
         items = await self._all()
-        index = next((n for n, i in enumerate(items) if i.id == service_id), None)
-        if index is None:
+        if not any(i.id == service_id for i in items):
             raise NotFoundError("Услуга не найдена")
-        other = index - 1 if direction == "up" else index + 1
-        if not 0 <= other < len(items):
+        if not swap_with_neighbour(items, service_id, direction):
             return
-        a, b = items[index], items[other]
-        a.position, b.position = b.position, a.position
-        if a.position == b.position:  # позиции совпали из-за ручной правки: соседей различает id
-            b.position = a.position + (1 if direction == "up" else -1)
         await self._commit()
         log.info("repair_service_moved", service_id=service_id, direction=direction)
 

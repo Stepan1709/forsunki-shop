@@ -3,8 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import Cache
 from app.core.deps import get_cache, get_session
+from app.core.ordering import MoveDirection
 from app.modules.repair_services.schemas import (
-    MoveDirection,
     ServiceAdminOut,
     ServiceIn,
     ServiceOut,

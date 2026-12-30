@@ -3,27 +3,23 @@
 Все числа считает api (`GET /admin/stats`); здесь выбор периода, группировка и рисование графиков (SVG, см. charts.py).
 """
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response
 
+from app import clock
 from app.charts import bar_chart
 from app.deps import AdminDep, ApiDep
 from app.templating import render
 
 router = APIRouter(prefix="/admin/stats")
 
-_MSK = timezone(timedelta(hours=3))
 PRESETS = {"7": "7 дней", "30": "30 дней", "90": "90 дней", "365": "Год"}
 GROUPS = {"day": "По дням", "week": "По неделям", "month": "По месяцам"}
 MAX_DAYS = 366  # столько же хранится и принимается api
 _MONTHS = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
-
-
-def _today() -> date:
-    return datetime.now(_MSK).date()
 
 
 def _parse_date(value: str) -> date | None:
@@ -35,7 +31,7 @@ def _parse_date(value: str) -> date | None:
 
 def resolve_period(period: str, raw_from: str, raw_to: str) -> tuple[date, date, str, str | None]:
     """Период по выбору пользователя: (с, по, выбранный пресет или custom, сообщение об ошибке ввода)."""
-    today = _today()
+    today = clock.today()
     if period in PRESETS:
         days = int(period)
         return today - timedelta(days=days - 1), today, period, None

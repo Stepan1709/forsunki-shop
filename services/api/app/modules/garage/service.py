@@ -12,6 +12,7 @@ from app.core.errors import ConflictError, NotFoundError
 from app.modules.catalog.models import Engine
 from app.modules.garage.models import UserVehicle
 from app.modules.garage.schemas import VehicleIn
+from app.modules.users.models import User
 from app.modules.vehicles.models import VehicleModel
 from app.modules.vehicles.schemas import EnginePartsOut
 from app.modules.vehicles.service import VehicleService, model_title
@@ -60,6 +61,8 @@ class GarageService:
         return None, data.engine_text
 
     async def add(self, user_id: uuid.UUID, data: VehicleIn) -> UserVehicle:
+        # Строка пользователя блокируется до конца транзакции: параллельные добавления не обойдут лимит.
+        await self._session.execute(select(User.id).where(User.id == user_id).with_for_update())
         count = (
             await self._session.execute(
                 select(func.count(UserVehicle.id)).where(UserVehicle.user_id == user_id)

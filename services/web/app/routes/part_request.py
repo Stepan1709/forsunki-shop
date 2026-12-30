@@ -12,7 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import Response
 
-from app.api_client import ApiError, ApiUnavailable
+from app.api_client import ApiError
 from app.deps import ApiDep
 from app.errors import is_htmx
 from app.legal import CONSENT_REQUIRED
@@ -45,11 +45,8 @@ async def _names(
     """Названия выбранных значений фильтра. Неизвестные пропускаются; без справочника заявку заполнят руками."""
     if not any(wanted):
         return []
-    try:
-        params = {"class": product_class} if product_class else {}
-        items: list[dict[str, Any]] = await api.get(path, params=params)
-    except (ApiError, ApiUnavailable):
-        return []
+    params = {"class": product_class} if product_class else {}
+    items = await api.get_optional(path, params=params)
     return [str(i["name"]) for i in items if str(i[key]) in wanted]
 
 

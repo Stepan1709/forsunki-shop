@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.api_client import ApiError, ApiUnavailable, AuthRequired
+from app.api_client import ApiError, AuthRequired
 from app.deps import ApiDep, UserDep
 from app.sessions import Session
 from app.templating import PART_KINDS, render
@@ -23,25 +23,26 @@ SESSION_KEY = "car_id"
 OWN = "own"  # пункт списка «Нет в списке, впишу сам»
 
 
-async def selected_vehicle(api: ApiDep, session: Session) -> dict[str, Any] | None:
-    """Выбранный автомобиль пользователя или None (гость, ничего не выбрано, api недоступен).
-
-    Магазин и карточка товара от этого не должны ломаться, поэтому любые сбои api превращаются в «автомобиля нет»."""
-    car_id = session.get(SESSION_KEY)
-    if not car_id:
-        return None
-    return next((v for v in await _own_vehicles(api, session) if v["id"] == car_id), None)
-
-
-async def _own_vehicles(api: ApiDep, session: Session) -> list[dict[str, Any]]:
-    """Автомобили пользователя для страниц, открытых всем. Гостю, при сбое и с истёкшим входом список пуст."""
+async def own_vehicles(api: ApiDep, session: Session) -> list[dict[str, Any]]:
+    """Автомобили пользователя для страниц, открытых всем. Гостю, при сбое и с истёкшим входом список пуст: магазин и
+    карточка товара от этого не должны ломаться."""
     if not session.is_authenticated:
         return []
     try:
-        vehicles: list[dict[str, Any]] = await api.get("/garage", auth=True)
-    except (ApiError, ApiUnavailable, AuthRequired):
+        return await api.get_optional("/garage", auth=True)
+    except AuthRequired:
         return []
-    return vehicles
+
+
+def selected_of(vehicles: list[dict[str, Any]], session: Session) -> dict[str, Any] | None:
+    """Автомобиль, выбранный для подбора."""
+    return next((v for v in vehicles if v["id"] == session.get(SESSION_KEY)), None)
+
+
+async def selected_vehicle(api: ApiDep, session: Session) -> dict[str, Any] | None:
+    if not session.get(SESSION_KEY):
+        return None  # ничего не выбрано: в api не ходим
+    return selected_of(await own_vehicles(api, session), session)
 
 
 def car_text(car: dict[str, Any]) -> str:
@@ -53,19 +54,16 @@ def car_text(car: dict[str, Any]) -> str:
 
 async def cars_for_request(api: ApiDep, session: Session) -> tuple[list[str], str]:
     """Для форм заявок: автомобили из профиля и тот, который подставить сразу (выбранный или единственный)."""
-    vehicles = await _own_vehicles(api, session)
-    chosen = next((v for v in vehicles if v["id"] == session.get(SESSION_KEY)), None)
+    vehicles = await own_vehicles(api, session)
+    chosen = selected_of(vehicles, session)
     if chosen is None and len(vehicles) == 1:
         chosen = vehicles[0]
     return [car_text(v) for v in vehicles], car_text(chosen) if chosen else ""
 
 
 async def list_vehicles(api: ApiDep) -> list[dict[str, Any]]:
-    try:
-        vehicles: list[dict[str, Any]] = await api.get("/garage", auth=True)
-    except (ApiError, ApiUnavailable):
-        return []
-    return vehicles
+    """Автомобили для страниц, закрытых входом."""
+    return await api.get_optional("/garage", auth=True)
 
 
 def _safe_next(target: str) -> str:
@@ -83,21 +81,14 @@ async def engine_options(
     """Подсказки двигателей (HTMX): список option для datalist. Для гостя и короткого запроса список пуст."""
     names: list[str] = []
     if len(engine.strip()) >= 2 and request.state.session.is_authenticated:
-        try:
-            found = await api.get("/catalog/engines", params={"q": engine.strip()})
-            names = [e["name"] for e in found]
-        except (ApiError, ApiUnavailable):
-            names = []
+        found = await api.get_optional("/catalog/engines", params={"q": engine.strip()})
+        names = [e["name"] for e in found]
     return render(request, "partials/_engine_options.html", {"names": names})
 
 
 async def _directory(api: ApiDep, path: str, **params: str) -> list[Any]:
-    """Список справочника. Сбой или пустой справочник: пустой список, тогда покупатель вписывает данные сам."""
-    try:
-        found: list[Any] = await api.get(path, auth=True, params=params)
-    except (ApiError, ApiUnavailable):
-        return []
-    return found
+    """Список справочника. Пустой (в том числе при сбое): покупатель вписывает данные сам."""
+    return await api.get_optional(path, auth=True, params=params)
 
 
 @router.get("/picker")
@@ -199,11 +190,7 @@ async def add_vehicle(
 async def _engine_fields(api: ApiDep, typed: str) -> dict[str, Any]:
     """Точное совпадение с двигателем справочника (без учёта регистра) даёт engine_id, иначе двигатель сохраняется текстом."""
     if len(typed) >= 2:
-        try:
-            found = await api.get("/catalog/engines", params={"q": typed})
-        except (ApiError, ApiUnavailable):
-            found = []
-        for engine in found:
+        for engine in await api.get_optional("/catalog/engines", params={"q": typed}):
             if engine["name"].casefold() == typed.casefold():
                 return {"engine_id": engine["id"]}
     return {"engine_text": typed}

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.events import EventSink
-from app.modules.orders.service import decode_cursor, encode_cursor
+from app.core.pagination import parse_cursor, split_page
 from app.modules.repair.models import RepairRequest, RepairStatus, RequestKind
 from app.modules.repair_clients.models import (
     RepairClient,
@@ -133,11 +133,8 @@ class RepairClientsService:
 
     async def list_clients(self, q: str | None, cursor: str | None, limit: int) -> ClientPage:
         query = self._query_or_none(q)
-        rows = await self._repo.list_clients(
-            query, decode_cursor(cursor) if cursor else None, limit + 1
-        )
-        page = rows[:limit]
-        next_cursor = encode_cursor(page[-1].created_at, page[-1].id) if len(rows) > limit else None
+        rows = await self._repo.list_clients(query, parse_cursor(cursor), limit + 1)
+        page, next_cursor = split_page(rows, limit, lambda row: row)
         return ClientPage(items=await self._client_items(page), next_cursor=next_cursor)
 
     @staticmethod
@@ -175,13 +172,8 @@ class RepairClientsService:
         cursor: str | None,
         limit: int,
     ) -> RequestPage:
-        rows = await self._repo.list_requests(
-            status, kind, decode_cursor(cursor) if cursor else None, limit + 1
-        )
-        page = rows[:limit]
-        next_cursor = (
-            encode_cursor(page[-1][0].created_at, page[-1][0].id) if len(rows) > limit else None
-        )
+        rows = await self._repo.list_requests(status, kind, parse_cursor(cursor), limit + 1)
+        page, next_cursor = split_page(rows, limit, lambda row: row[0])
         return RequestPage(items=[_request_item(*r) for r in page], next_cursor=next_cursor)
 
     async def list_accounts(self, q: str | None, cursor: str | None, limit: int) -> AccountPage:
@@ -190,10 +182,9 @@ class RepairClientsService:
                 f"Для поиска введите не менее {MIN_QUERY_LENGTH} символов", status_code=422
             )
         rows = await self._repo.list_accounts(
-            q.strip() if q else None, decode_cursor(cursor) if cursor else None, limit + 1
+            q.strip() if q else None, parse_cursor(cursor), limit + 1
         )
-        page = rows[:limit]
-        next_cursor = encode_cursor(page[-1].created_at, page[-1].id) if len(rows) > limit else None
+        page, next_cursor = split_page(rows, limit, lambda row: row)
         return AccountPage(items=[_account_item(u) for u in page], next_cursor=next_cursor)
 
     async def search(self, q: str) -> SearchOut:

@@ -77,8 +77,7 @@ class PasswordResetService:
             .where(User.id == user_id)
             .values(
                 password_hash=password_hash,
-                # До целой секунды: в access-токене время выпуска тоже в секундах (см. get_current_user).
-                password_changed_at=now.replace(microsecond=0),
+                password_changed_at=now,
                 # Ссылка пришла на эту почту, значит, она принадлежит пользователю.
                 email_verified_at=func.coalesce(User.email_verified_at, now),
             )

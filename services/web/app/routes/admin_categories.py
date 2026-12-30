@@ -4,12 +4,12 @@
 здесь проверяются только очевидные ошибки формы.
 """
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.api_client import ApiError
+from app.admin_actions import act, move
 from app.deps import AdminDep, ApiDep
 from app.templating import render
 
@@ -21,21 +21,6 @@ BACK = "/admin/categories"
 
 def _back() -> Response:
     return RedirectResponse(BACK, status_code=303)
-
-
-async def _call(
-    request: Request, api: ApiDep, method: str, path: str, ok: str | None, **kwargs: Any
-) -> None:
-    """Вызов API. Ожидаемые отказы (дубль названия, тип уже удалён) показываем сообщением."""
-    session = request.state.session
-    try:
-        await api.request(method, path, auth=True, **kwargs)
-        if ok:
-            session.flash(ok, "success")
-    except ApiError as exc:
-        if exc.status not in (404, 409, 422):
-            raise
-        session.flash(exc.detail, "error")
 
 
 @router.get("")
@@ -51,7 +36,7 @@ async def create_category(
     if len(name.strip()) < 2:
         request.state.session.flash("Название не короче 2 символов.", "error")
         return _back()
-    await _call(request, api, "POST", _API, "Тип техники добавлен.", json={"name": name.strip()})
+    await act(request, api, "POST", _API, "Тип техники добавлен.", json={"name": name.strip()})
     return _back()
 
 
@@ -66,7 +51,7 @@ async def rename_category(
     if len(name.strip()) < 2:
         request.state.session.flash("Название не короче 2 символов.", "error")
         return _back()
-    await _call(
+    await act(
         request,
         api,
         "PATCH",
@@ -81,7 +66,7 @@ async def rename_category(
 async def delete_category(
     request: Request, api: ApiDep, _admin: AdminDep, category_id: int
 ) -> Response:
-    await _call(request, api, "DELETE", f"{_API}/{category_id}", "Тип техники удалён.")
+    await act(request, api, "DELETE", f"{_API}/{category_id}", "Тип техники удалён.")
     return _back()
 
 
@@ -93,11 +78,5 @@ async def move_category(
     category_id: int,
     direction: Annotated[str, Form()],
 ) -> Response:
-    if direction not in ("up", "down"):
-        request.state.session.flash("Неизвестное направление.", "error")
-        return _back()
-    # Сообщение об успехе не нужно: порядок виден сразу.
-    await _call(
-        request, api, "POST", f"{_API}/{category_id}/move", None, params={"direction": direction}
-    )
+    await move(request, api, f"{_API}/{category_id}/move", direction)
     return _back()

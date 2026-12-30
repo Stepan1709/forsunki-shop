@@ -72,9 +72,8 @@ class StatsService:
     ) -> StatsReport:
         start, end = validate_range(date_from, date_to)
 
-        # Границы по московскому времени без часового пояса: сравниваем с «локальным» временем строк.
-        lower = datetime.combine(start, time.min)
-        upper = datetime.combine(end + timedelta(days=1), time.min)
+        lower = datetime.combine(start, time.min, tzinfo=MSK)
+        upper = datetime.combine(end + timedelta(days=1), time.min, tzinfo=MSK)
 
         views = await self._page_views(start, end, group)
         product_views = await self._product_views(start, end, group)
@@ -165,7 +164,7 @@ class StatsService:
         bucket = cast(func.date_trunc(group, local), Date)
         rows = await self._session.execute(
             select(bucket, func.count())
-            .where(local >= lower, local < upper, *where)
+            .where(moment >= lower, moment < upper, *where)
             .group_by(bucket)
         )
         return {row[0]: int(row[1]) for row in rows}
@@ -178,7 +177,7 @@ class StatsService:
         bucket = cast(func.date_trunc(group, local), Date)
         rows = await self._session.execute(
             select(bucket, func.count(), func.coalesce(func.sum(Order.total_kopecks), 0))
-            .where(Order.status == OrderStatus.PAID, local >= lower, local < upper)
+            .where(Order.status == OrderStatus.PAID, Order.paid_at >= lower, Order.paid_at < upper)
             .group_by(bucket)
         )
         return {row[0]: (int(row[1]), int(row[2])) for row in rows}
@@ -213,7 +212,6 @@ class StatsService:
         self, lower: datetime, upper: datetime, top: int
     ) -> list[TopPurchased]:
         """Покупки считаются по строкам оплаченных заказов; название и артикул берём из снимка в заказе."""
-        local = func.timezone(MSK_NAME, Order.paid_at)
         quantity = func.sum(OrderItem.quantity).label("quantity")
         revenue = func.sum(OrderItem.quantity * OrderItem.unit_price_kopecks)
         rows = await self._session.execute(
@@ -225,7 +223,7 @@ class StatsService:
                 revenue,
             )
             .join(Order, Order.id == OrderItem.order_id)
-            .where(Order.status == OrderStatus.PAID, local >= lower, local < upper)
+            .where(Order.status == OrderStatus.PAID, Order.paid_at >= lower, Order.paid_at < upper)
             .group_by(OrderItem.injector_id)
             .order_by(quantity.desc(), OrderItem.injector_id)
             .limit(top)

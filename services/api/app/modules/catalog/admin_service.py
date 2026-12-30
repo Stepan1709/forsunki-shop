@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import Cache
 from app.core.errors import AppError, ConflictError, NotFoundError
+from app.core.ordering import MoveDirection, swap_with_neighbour
 from app.core.storage import ImageStorage
 from app.modules.catalog.models import (
     Engine,
@@ -31,10 +32,9 @@ from app.modules.catalog.schemas import (
     InjectorCreate,
     InjectorUpdate,
     ManufacturerOut,
-    MoveDirection,
     VehicleCategoryAdminOut,
 )
-from app.modules.catalog.service import decode_cursor, encode_cursor
+from app.modules.catalog.service import decode_cursor, encode_cursor, injector_to_dict
 
 log = structlog.get_logger("catalog_admin")
 
@@ -50,56 +50,15 @@ class CatalogAdminService:
         self._repo = CatalogRepository(session)
 
     async def _to_dict(self, injector: Injector, *, details: bool) -> dict[str, Any]:
-        # Главное изображение это первое по порядку; остальные только в карточке.
-        main = injector.images[0].image_key if injector.images else None
-        url = await self._storage.image_url(main) if main else None
-        data: dict[str, Any] = {
-            "id": injector.id,
-            "oem_number": injector.oem_number,
-            "title": injector.title,
-            "product_class": {
-                "id": injector.product_class.id,
-                "name": injector.product_class.name,
-                "slug": injector.product_class.slug,
-            },
-            "manufacturer": {
-                "id": injector.manufacturer.id,
-                "name": injector.manufacturer.name,
-                "slug": injector.manufacturer.slug,
-            },
-            "type": {
-                "id": injector.type.id,
-                "name": injector.type.name,
-                "slug": injector.type.slug,
-            },
-            "condition": injector.condition,
-            "actuator": (
-                {
-                    "id": injector.actuator.id,
-                    "name": injector.actuator.name,
-                    "slug": injector.actuator.slug,
-                }
-                if injector.actuator
-                else None
-            ),
-            "price_kopecks": injector.price_kopecks,
-            "cash_price_kopecks": injector.cash_price_kopecks,
-            "stock": injector.stock,
-            "is_new": injector.new_at is not None,
-            "is_analog": injector.is_analog,
-            "analogs_count": injector.analogs_count,
-            "vehicle_categories": [
-                {"id": c.id, "name": c.name} for c in injector.vehicle_categories
-            ],
-            "image_url": url,
-            "is_active": injector.is_active,
-        }
+        # Те же поля, что в магазине, но ссылка на исходную картинку и признак «в продаже».
+        data = injector_to_dict(injector, details=details)
+        key = data.pop("image_key")
+        data["image_url"] = await self._storage.image_url(key) if key else None
+        data["is_active"] = injector.is_active
         if details:
-            data["description"] = injector.description
-            data["engines"] = [{"id": e.id, "name": e.name} for e in injector.engines]
             data["images"] = [
-                {"id": i.id, "url": await self._storage.image_url(i.image_key)}
-                for i in injector.images
+                {"id": i["id"], "url": await self._storage.image_url(i["key"])}
+                for i in data["images"]
             ]
         return data
 
@@ -126,8 +85,6 @@ class CatalogAdminService:
     async def create(self, data: InjectorCreate) -> InjectorAdminCard:
         if await self._session.get(ProductClass, data.class_id) is None:
             raise NotFoundError("Класс товара не найден")
-        if await self._session.get(Manufacturer, data.manufacturer_id) is None:
-            raise NotFoundError("Производитель не найден")
         await self._check_refs(data.class_id, data.manufacturer_id, data.type_id, data.actuator_id)
         injector = Injector(
             oem_number=data.oem_number.strip(),
@@ -166,18 +123,12 @@ class CatalogAdminService:
         # is_new не колонка: он превращается в new_at. Вынимаем ДО цикла setattr, иначе тот попытался бы записать
         # несуществующий атрибут. Повторное «True» время не меняет: новинка не «подскакивает» наверх блока.
         is_new = changes.pop("is_new", None)
-        manufacturer_id = changes.get("manufacturer_id")
         await self._check_refs(
             injector.class_id,
             changes.get("manufacturer_id"),
             changes.get("type_id"),
             changes.get("actuator_id"),
         )
-        if (
-            manufacturer_id is not None
-            and await self._session.get(Manufacturer, manufacturer_id) is None
-        ):
-            raise NotFoundError("Производитель не найден")
         for field, value in changes.items():
             # null означает «не менять»: обязательные поля нельзя обнулить. Исключение: привод
             # необязателен, поэтому присланный null его очищает (поле присутствует в запросе явно).
@@ -282,16 +233,11 @@ class CatalogAdminService:
         log.info("analog_unlinked", injector_id=injector_id, other_id=other_id)
 
     async def _engines(self, names: list[str]) -> list[Engine]:
-        result: list[Engine] = []
-        for name in dict.fromkeys(n.strip() for n in names if n.strip()):
-            engine = (
-                await self._session.execute(select(Engine).where(Engine.name == name))
-            ).scalar_one_or_none()
-            if engine is None:
-                engine = Engine(name=name)
-                self._session.add(engine)
-            result.append(engine)
-        return result
+        """Двигатели справочника по названиям; незнакомые добавляются в справочник."""
+        wanted = list(dict.fromkeys(n.strip() for n in names if n.strip()))
+        found = await self._session.scalars(select(Engine).where(Engine.name.in_(wanted)))
+        known = {engine.name: engine for engine in found}
+        return [known.get(name) or Engine(name=name) for name in wanted]
 
     async def _commit_unique(self) -> None:
         try:
@@ -401,16 +347,7 @@ class CatalogAdminService:
                 )
             ).scalars()
         )
-        index = next((n for n, c in enumerate(rows) if c.id == category_id), None)
-        if index is None:
+        if not any(c.id == category_id for c in rows):
             raise NotFoundError("Тип техники не найден")
-        other = index - 1 if direction == "up" else index + 1
-        if not 0 <= other < len(rows):
-            return
-        a, b = rows[index], rows[other]
-        a.position, b.position = b.position, a.position
-        if (
-            a.position == b.position
-        ):  # позиции совпали из-за ручной правки: разводим, чтобы порядок изменился
-            b.position = a.position + (1 if direction == "up" else -1)
-        await self._categories_changed()
+        if swap_with_neighbour(rows, category_id, direction):
+            await self._categories_changed()

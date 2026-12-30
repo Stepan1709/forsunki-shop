@@ -1,5 +1,4 @@
 import uuid
-from collections.abc import Sequence
 from typing import Any
 
 import structlog
@@ -9,6 +8,7 @@ from app.core.cache import Cache
 from app.core.config import Settings
 from app.core.errors import ConflictError, NotFoundError
 from app.core.images import image_extension
+from app.core.ordering import MoveDirection, swap_with_neighbour
 from app.core.storage import ImageStorage
 from app.modules.content.models import (
     PAGE_REPAIR,
@@ -26,7 +26,6 @@ from app.modules.content.schemas import (
     FaqCreate,
     FaqOut,
     FaqUpdate,
-    MoveDirection,
     PageOut,
     PageUpdate,
     PhotoOut,
@@ -166,7 +165,7 @@ class ContentService:
         items = await self._repo.list_faq(only_active=False)
         if not any(i.id == faq_id for i in items):
             raise NotFoundError("Вопрос не найден")
-        if _swap_with_neighbour(items, faq_id, direction):
+        if swap_with_neighbour(items, faq_id, direction):
             await self._commit()
             log.info("faq_moved", faq_id=faq_id, direction=direction)
 
@@ -214,7 +213,7 @@ class ContentService:
         photos = await self._repo.list_photos()
         if not any(p.id == photo_id for p in photos):
             raise NotFoundError("Фото не найдено")
-        if _swap_with_neighbour(photos, photo_id, direction):
+        if swap_with_neighbour(photos, photo_id, direction):
             await self._commit()
             log.info("about_photo_moved", photo_id=photo_id, direction=direction)
 
@@ -239,23 +238,6 @@ class ContentService:
         await self._session.commit()
         # Кэш сбрасывается после commit: иначе параллельный запрос мог бы снова положить в него старое.
         await self._cache.delete(ABOUT_CACHE_KEY)
-
-
-def _swap_with_neighbour(
-    items: Sequence[FaqItem | AboutPhoto], item_id: int, direction: MoveDirection
-) -> bool:
-    """Меняет местами позиции элемента и соседа. На краю списка возвращает False: менять нечего."""
-    index = next(n for n, i in enumerate(items) if i.id == item_id)
-    other = index - 1 if direction == "up" else index + 1
-    if not 0 <= other < len(items):
-        return False
-    # Позиции обмениваются: порядок остальных не меняется. Если из-за ручной правки у двух элементов
-    # позиции совпали, соседей всё равно различает id (см. сортировку в репозитории).
-    a, b = items[index], items[other]
-    a.position, b.position = b.position, a.position
-    if a.position == b.position:
-        b.position = a.position + (1 if direction == "up" else -1)
-    return True
 
 
 def _faq_admin(item: FaqItem) -> FaqAdminOut:

@@ -25,12 +25,6 @@ class PaymentRepository:
         )
         return result.scalar_one_or_none()
 
-    async def count_for_order(self, order_id: uuid.UUID) -> int:
-        result = await self._session.execute(
-            select(func.count()).select_from(Payment).where(Payment.order_id == order_id)
-        )
-        return int(result.scalar_one())
-
     async def get_by_provider_id(self, provider: str, provider_payment_id: str) -> Payment | None:
         result = await self._session.execute(
             select(Payment)

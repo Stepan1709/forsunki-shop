@@ -9,21 +9,12 @@
 мастер не получит свою копию второй раз.
 """
 
-import uuid
 from typing import Literal
 
 from app.core.config import Settings
 from app.core.mail import Mailer
 from app.core.messaging.consumer import Handler, MessageContext
-from app.core.messaging.errors import PermanentError
 from app.modules.notifications.service import NotificationService
-
-
-def _uuid(ctx: MessageContext, field: str) -> uuid.UUID:
-    try:
-        return uuid.UUID(str(ctx.data[field]))
-    except (KeyError, ValueError) as exc:
-        raise PermanentError(f"В событии {ctx.event_type} нет корректного поля {field}") from exc
 
 
 def make_email_code_handler(settings: Settings, mailer: Mailer) -> Handler:
@@ -33,7 +24,7 @@ def make_email_code_handler(settings: Settings, mailer: Mailer) -> Handler:
         if "nonce" not in ctx.data:
             return  # аккаунт создан администратором, подтверждать нечего
         service = NotificationService(ctx.session, settings, mailer)
-        await service.email_code(_uuid(ctx, "user_id"), _uuid(ctx, "nonce"))
+        await service.email_code(ctx.uuid("user_id"), ctx.uuid("nonce"))
 
     return handler
 
@@ -41,7 +32,7 @@ def make_email_code_handler(settings: Settings, mailer: Mailer) -> Handler:
 def make_password_reset_handler(settings: Settings, mailer: Mailer) -> Handler:
     async def handler(ctx: MessageContext) -> None:
         service = NotificationService(ctx.session, settings, mailer)
-        await service.password_reset(_uuid(ctx, "user_id"), _uuid(ctx, "nonce"))
+        await service.password_reset(ctx.uuid("user_id"), ctx.uuid("nonce"))
 
     return handler
 
@@ -57,7 +48,7 @@ def make_order_accepted_handler(
         if ctx.data.get("payment_method") != method:
             return
         service = NotificationService(ctx.session, settings, mailer)
-        await service.order_accepted(_uuid(ctx, "order_id"))
+        await service.order_accepted(ctx.uuid("order_id"))
 
     return handler
 
@@ -65,7 +56,7 @@ def make_order_accepted_handler(
 def make_order_cancelled_handler(settings: Settings, mailer: Mailer) -> Handler:
     async def handler(ctx: MessageContext) -> None:
         service = NotificationService(ctx.session, settings, mailer)
-        await service.order_cancelled(_uuid(ctx, "order_id"))
+        await service.order_cancelled(ctx.uuid("order_id"))
 
     return handler
 
@@ -73,7 +64,7 @@ def make_order_cancelled_handler(settings: Settings, mailer: Mailer) -> Handler:
 def make_repair_ready_handler(settings: Settings, mailer: Mailer) -> Handler:
     async def handler(ctx: MessageContext) -> None:
         service = NotificationService(ctx.session, settings, mailer)
-        await service.repair_ready(_uuid(ctx, "job_id"))
+        await service.repair_ready(ctx.uuid("job_id"))
 
     return handler
 
@@ -81,7 +72,7 @@ def make_repair_ready_handler(settings: Settings, mailer: Mailer) -> Handler:
 def make_repair_mail_handler(settings: Settings, mailer: Mailer, *, to_master: bool) -> Handler:
     async def handler(ctx: MessageContext) -> None:
         service = NotificationService(ctx.session, settings, mailer)
-        request_id = _uuid(ctx, "request_id")
+        request_id = ctx.uuid("request_id")
         if to_master:
             await service.repair_to_master(request_id)
         else:
