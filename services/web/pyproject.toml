@@ -28,7 +28,7 @@ dev = [
     "pytest-cov>=6.0",
     "mypy>=1.13",
     "ruff>=0.8",
-    "testcontainers[redis]>=4.15.0",
+    "testcontainers[redis]>=4.16.0",
 ]
 
 [tool.pytest.ini_options]
