@@ -9,6 +9,8 @@
 # (текущий и предыдущий). Миграции идут одноразовым контейнером перед запуском api: откат кода НЕ откатывает схему БД, поэтому
 # миграции пишутся обратно совместимыми (старый код работает на новой схеме), см. docs/adr.
 #
+# После удачной выкатки образы магазина старше предыдущего тега удаляются с сервера, чтобы не занимали диск.
+#
 # Настройки сервера лежат в файле .env рядом со скриптом (образец: env.prod.example); выкатка его не затирает:
 #   STACK=standard|full     standard это вариант A (ядро, Prometheus и Grafana, логи только в S3), full это вариант B
 #                           (то же и Elasticsearch с Kibana); по умолчанию standard
@@ -89,6 +91,19 @@ apply() {
   "${COMPOSE[@]}" ${EXTRA[@]+"${EXTRA[@]}"} up -d --build --remove-orphans --wait --wait-timeout "$TIMEOUT"
 }
 
+# Удаляет образы магазина, кроме перечисленных тегов. Чужие образы не трогает; образ работающего контейнера docker удалить не
+# даст (без -f). Ошибка уборки не должна считаться ошибкой выкатки.
+remove_old_images() {
+  local image keep removed=0
+  [ -z "${SKIP_PULL:-}" ] || return 0 # локальная проверка: образы собраны на этой машине, скачать их заново неоткуда
+  while read -r image; do
+    [[ "$image" =~ ^ghcr\.io/[^/]+/forsunki-(api|web|payment-stub):(.+)$ ]] || continue
+    for keep in "$@"; do [ "${BASH_REMATCH[2]}" != "$keep" ] || continue 2; done
+    if docker image rm "$image" >/dev/null 2>&1; then removed=$((removed + 1)); fi
+  done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' || true)
+  if [ "$removed" -gt 0 ]; then echo "==> удалено старых образов: $removed"; fi
+}
+
 case "${1:-}" in
   up)
     tag="${2:?укажите тег: ./deploy.sh up v0.1.0}"
@@ -98,6 +113,7 @@ case "${1:-}" in
     if apply "$tag"; then
       printf '%s\n%s\n' "$tag" "$old" >"$STATE"
       echo "==> готово: $tag (предыдущий: ${old:-нет})"
+      remove_old_images "$tag" "$old" || true
       if [ "${SITE_INDEXING:-false}" != true ]; then echo "сайт закрыт от поисковиков (SITE_INDEXING в .env)"; fi
     else
       echo "!! выкатка $tag не удалась" >&2
