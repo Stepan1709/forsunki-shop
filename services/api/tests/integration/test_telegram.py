@@ -315,6 +315,18 @@ async def test_new_request_reaches_every_employee_without_personal_data(
         commands = [row.payload for row in rows]
     assert len(commands) == 2
 
+    # Заявку записал сам мастер: ему о ней не сообщаем, администратору сообщаем.
+    master = (await client.get("/users/me", headers=master_headers)).json()["id"]
+    async with factory() as session:
+        data = {"request_id": created.json()["id"], "created_by": master}
+        await fanout(context(session, data))
+        await session.flush()
+        rows = await session.scalars(
+            select(OutboxMessage).where(OutboxMessage.routing_key == "telegram.notify")
+        )
+        assert sum(row.payload["user_id"] == master for row in rows) == 1  # только прежняя
+        await session.rollback()
+
     notify = make_telegram_notify_handler(owner_settings, bot)
     telegram.failures[ADMIN] = 1
     failed = 0

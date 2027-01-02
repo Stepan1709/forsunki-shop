@@ -27,7 +27,7 @@
   </section>
 
   <section class="mt-6">
-    <h2 class="text-lg font-medium">Заявки с сайта без ремонта ({{ results.requests | length }})</h2>
+    <h2 class="text-lg font-medium">Заявки без ремонта ({{ results.requests | length }})</h2>
     {% if results.requests %}
       <div class="card mt-2 divide-y divide-slate-200 dark:divide-slate-700">
         {% for r in results.requests %}
@@ -46,10 +46,10 @@
     {% if results.accounts %}
       <div class="card mt-2 divide-y divide-slate-200 dark:divide-slate-700">
         {% for a in results.accounts %}
-          <div class="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span class="font-medium">{{ a.email }}</span><span class="text-xs text-slate-500 dark:text-slate-300">с {{ a.created_at | dt }}</span></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span class="font-medium">{{ a.email }}{% if a.name or a.phone %} <span class="font-normal text-slate-300">{{ a.name or "" }} {{ a.phone or "" }}</span>{% endif %}</span><span class="text-xs text-slate-500 dark:text-slate-300">с {{ a.created_at | dt }}</span></div>
         {% endfor %}
       </div>
-    {% else %}<p class="mt-2 text-sm text-slate-500 dark:text-slate-300">Аккаунтов не найдено (у аккаунтов нет телефона и имени, они ищутся только по почте).</p>{% endif %}
+    {% else %}<p class="mt-2 text-sm text-slate-500 dark:text-slate-300">Аккаунтов не найдено. Имя и телефон есть только у тех, кто указал их в профиле.</p>{% endif %}
   </section>
 {% endif %}
 {% endblock %}

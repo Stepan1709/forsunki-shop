@@ -12,7 +12,7 @@ async def test_check_shows_existing_clients_and_unaccepted_requests(
     assert api.called("GET", "/admin/repair/search")[-1].params == {"q": "916 123"}
     assert "Уже есть такие клиенты" in page
     assert f'href="/admin/repair/clients/{CLIENT_ID}"' in page
-    assert "Есть заявки с сайта без ремонта" in page
+    assert "Есть заявки без ремонта" in page
 
 
 async def test_check_without_matches_says_so(admin: httpx.AsyncClient, api: FakeApi) -> None:

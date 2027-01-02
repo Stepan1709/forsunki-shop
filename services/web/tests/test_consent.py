@@ -57,7 +57,7 @@ def part_data(token: str, **extra: str) -> dict[str, str]:
 # ------------------------------------------------------------------------------------ страницы
 @pytest.mark.parametrize(
     ("path", "edition"),
-    [("/privacy", "29 декабря 2026 года"), ("/consent", "12 декабря 2026 года")],
+    [("/privacy", "2 января 2027 года"), ("/consent", "12 декабря 2026 года")],
 )
 async def test_legal_pages_are_public_and_dated(
     client: httpx.AsyncClient, path: str, edition: str

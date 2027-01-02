@@ -25,7 +25,10 @@ def make_telegram_fanout_handler(kind: str, id_field: str) -> Handler:
     async def handler(ctx: MessageContext) -> None:
         subject_id = ctx.uuid(id_field)
         events = OutboxEventSink(ctx.session)
+        author = ctx.data.get("created_by")  # сотрудник, который сам записал заявку
         for link in await TelegramLinks(ctx.session).active(TelegramBot.ORDERS):
+            if str(link.user_id) == author:
+                continue
             await events.publish(
                 NOTIFY_KEY,
                 {"kind": kind, "subject_id": str(subject_id), "user_id": str(link.user_id)},

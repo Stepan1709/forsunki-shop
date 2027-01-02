@@ -1,4 +1,3 @@
-import re
 import uuid
 from typing import Self
 
@@ -12,40 +11,20 @@ from pydantic import (
 )
 
 from app.core.consent import require_consent
+from app.core.phone import check_phone
 
-_PHONE = re.compile(r"[0-9+()\- ]{6,32}")
+
+def _blank_to_none(value: object) -> object:
+    return (value.strip() or None) if isinstance(value, str) else value
 
 
-class RepairRequestIn(BaseModel):
+class _Contacts(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     phone: str | None = Field(default=None, max_length=32)
     email: EmailStr | None = None
-    vehicle: str = Field(min_length=2, max_length=200, description="Марка, модель, двигатель")
-    injector: str | None = Field(
-        default=None, max_length=200, description="Артикул или производитель форсунки"
-    )
-    description: str = Field(min_length=10, max_length=2000)
-    # Поле-ловушка для ботов: в форме оно скрыто от людей, а бот заполняет все поля подряд.
-    website: str = Field(default="", max_length=200)
-    # Явное согласие на обработку персональных данных (без него заявка не принимается).
-    consent: StrictBool  # обязательное поле: только настоящее true (не строка и не число)
 
-    _consent_given = field_validator("consent")(require_consent)
-
-    @field_validator("name", "vehicle", "description", "injector", "phone", mode="before")
-    @classmethod
-    def _strip(cls, value: object) -> object:
-        if isinstance(value, str):
-            value = value.strip()
-            return value or None
-        return value
-
-    @field_validator("phone")
-    @classmethod
-    def _phone_format(cls, value: str | None) -> str | None:
-        if value is not None and not _PHONE.fullmatch(value):
-            raise ValueError("Телефон: цифры, пробелы, +, -, скобки; от 6 символов")
-        return value
+    _strip_contacts = field_validator("name", "phone", mode="before")(_blank_to_none)
+    _phone_format = field_validator("phone")(check_phone)
 
     @model_validator(mode="after")
     def _has_contact(self) -> Self:
@@ -54,17 +33,23 @@ class RepairRequestIn(BaseModel):
         return self
 
 
-class RepairRequestOut(BaseModel):
-    id: uuid.UUID
-    status: str
+class RepairData(_Contacts):
+    """Заявка на ремонт. В таком виде её записывает сотрудник со слов клиента."""
+
+    vehicle: str = Field(min_length=2, max_length=200, description="Марка, модель, двигатель")
+    injector: str | None = Field(
+        default=None, max_length=200, description="Артикул или производитель форсунки"
+    )
+    description: str = Field(min_length=3, max_length=2000)
+
+    _strip_repair = field_validator("vehicle", "description", "injector", mode="before")(
+        _blank_to_none
+    )
 
 
-class PartRequestIn(BaseModel):
+class PartData(_Contacts):
     """Заявка на товар, которого нет в наличии (или который нужно дозаказать)."""
 
-    name: str = Field(min_length=2, max_length=100)
-    phone: str | None = Field(default=None, max_length=32)
-    email: EmailStr | None = None
     injector_id: int | None = Field(
         default=None, ge=1, description="Товар, с карточки которого оставили заявку"
     )
@@ -76,39 +61,37 @@ class PartRequestIn(BaseModel):
         default=None, max_length=200, description="Марка, модель, двигатель"
     )
     comment: str | None = Field(default=None, max_length=2000)
-    website: str = Field(default="", max_length=200)  # поле-ловушка для ботов
+
+    _strip_part = field_validator(
+        "part_article", "part_manufacturer", "part_name", "vehicle", "comment", mode="before"
+    )(_blank_to_none)
+
+    @model_validator(mode="after")
+    def _has_part(self) -> Self:
+        if not (self.part_article or self.part_manufacturer or self.part_name):
+            raise ValueError("Укажите артикул, производителя или название товара")
+        return self
+
+
+class _FromSite(BaseModel):
+    """Что требуется только от посетителя сайта."""
+
+    # Поле-ловушка для ботов: в форме оно скрыто от людей, а бот заполняет все поля подряд.
+    website: str = Field(default="", max_length=200)
+    # Явное согласие на обработку персональных данных (без него заявка не принимается).
     consent: StrictBool  # обязательное поле: только настоящее true (не строка и не число)
 
     _consent_given = field_validator("consent")(require_consent)
 
-    @field_validator(
-        "name",
-        "phone",
-        "part_article",
-        "part_manufacturer",
-        "part_name",
-        "vehicle",
-        "comment",
-        mode="before",
-    )
-    @classmethod
-    def _strip(cls, value: object) -> object:
-        if isinstance(value, str):
-            value = value.strip()
-            return value or None
-        return value
 
-    @field_validator("phone")
-    @classmethod
-    def _phone_format(cls, value: str | None) -> str | None:
-        if value is not None and not _PHONE.fullmatch(value):
-            raise ValueError("Телефон: цифры, пробелы, +, -, скобки; от 6 символов")
-        return value
+class RepairRequestIn(RepairData, _FromSite):
+    description: str = Field(min_length=10, max_length=2000)
 
-    @model_validator(mode="after")
-    def _complete(self) -> Self:
-        if not self.phone and not self.email:
-            raise ValueError("Укажите телефон или email, чтобы мы могли связаться с вами")
-        if not (self.part_article or self.part_manufacturer or self.part_name):
-            raise ValueError("Укажите артикул, производителя или название товара")
-        return self
+
+class PartRequestIn(PartData, _FromSite):
+    pass
+
+
+class RepairRequestOut(BaseModel):
+    id: uuid.UUID
+    status: str

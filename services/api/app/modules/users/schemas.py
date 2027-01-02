@@ -13,6 +13,7 @@ from pydantic import (
 )
 
 from app.core.consent import require_consent
+from app.core.phone import check_phone
 from app.modules.users.models import UserRole
 
 
@@ -68,6 +69,20 @@ class TokenPair(BaseModel):
     expires_in: int  # срок жизни access-токена, секунды
 
 
+class ProfileIn(BaseModel):
+    """Меняются только присланные поля; пустое значение очищает поле."""
+
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    phone: str | None = Field(default=None, max_length=32)
+
+    @field_validator("name", "phone", mode="before")
+    @classmethod
+    def _strip(cls, value: object) -> object:
+        return (value.strip() or None) if isinstance(value, str) else value
+
+    _phone_format = field_validator("phone")(check_phone)
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -75,4 +90,6 @@ class UserOut(BaseModel):
     email: str
     role: UserRole
     email_verified: bool
+    name: str | None
+    phone: str | None
     created_at: datetime

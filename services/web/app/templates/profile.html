@@ -8,6 +8,17 @@
   <div class="mt-3"><a href="/forgot-password" class="tap text-brand-300 hover:underline">Сменить пароль</a></div>
 </div>
 
+<section id="contacts" class="mt-8 scroll-mt-24">
+  <h2 class="text-xl font-medium">Контакты</h2>
+  <p class="mt-1 text-sm text-slate-300">Необязательно. Имя и телефон подставятся в заявку на ремонт или на товар.</p>
+  <form method="post" action="/profile/contacts" class="card mt-3 grid gap-4 p-4 sm:grid-cols-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div><label class="label" for="contact-name">Имя</label><input id="contact-name" name="name" class="input ym-disable-keys" minlength="2" maxlength="100" autocomplete="name" value="{{ me.name or '' }}"></div>
+    <div><label class="label" for="contact-phone">Телефон</label><input id="contact-phone" name="phone" type="tel" class="input ym-disable-keys" maxlength="32" autocomplete="tel" placeholder="+7 900 000-00-00" value="{{ me.phone or '' }}"></div>
+    <div class="sm:col-span-2"><button class="btn-primary" type="submit">Сохранить</button></div>
+  </form>
+</section>
+
 {% if telegram_bots %}
 <section id="telegram" class="mt-8 scroll-mt-24">
   <h2 class="text-xl font-medium">Telegram</h2>

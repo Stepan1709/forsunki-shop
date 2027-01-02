@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Новая заявка: {{ shop.shop_name }}{% endblock %}
+{% macro problem(name) %}{% if field_errors and field_errors[name] %}<p class="field-error">{{ field_errors[name] }}</p>{% endif %}{% endmacro %}
+{% block content %}
+<h1 class="text-2xl font-medium tracking-tight">Новая заявка</h1>
+<div class="mt-3">{% set active = "requests" %}{% include "admin/clients/_nav.html" %}</div>
+
+{# Смена типа сохраняет найденного человека. #}
+<nav class="mb-4 flex flex-wrap gap-2" aria-label="Тип заявки">
+  {% for key, label in kinds.items() %}
+    <a href="/admin/repair/requests/new?{{ dict(kind=key, q=q, pick=chosen.id if chosen else '') | urlencode }}" class="{{ 'btn-primary' if kind == key else 'btn-secondary' }}"{% if kind == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+<form method="get" action="/admin/repair/requests/new" class="flex max-w-2xl gap-3">
+  <input type="hidden" name="kind" value="{{ kind }}">
+  <label class="sr-only" for="q">Телефон, почта или имя клиента</label>
+  <input id="q" name="q" type="search" value="{{ q }}" class="input" maxlength="100" placeholder="Телефон, почта или имя клиента">
+  <button class="btn-secondary" type="submit">Найти</button>
+</form>
+<p class="mt-1 max-w-2xl text-xs text-slate-300">Если клиент уже обращался или зарегистрирован, его данные подставятся в форму.</p>
+{% if notice %}<p class="mt-2 text-sm text-brand-300" role="status">{{ notice }}</p>{% endif %}
+{% if chosen %}
+  <p class="mt-2 text-sm" role="status">Подставлены данные: <span class="font-medium">{{ chosen.name or chosen.email or chosen.phone }}</span>{% if chosen.has_account %} (есть аккаунт на сайте){% endif %}. <a href="/admin/repair/requests/new?kind={{ kind }}" class="tap text-brand-300 hover:underline">Очистить</a></p>
+{% endif %}
+{% if found | length > 1 %}
+  <div class="card mt-3 max-w-2xl divide-y divide-slate-700 text-sm">
+    {% for p in found %}
+      <a href="/admin/repair/requests/new?{{ dict(kind=kind, q=q, pick=p.id) | urlencode }}" class="block p-3 hover:bg-slate-700/40">
+        <span class="font-medium">{{ p.name or "Без имени" }}</span> <span class="text-slate-300">{{ [p.phone, p.email] | select | join(" · ") }}{% if p.has_account %} · есть аккаунт{% endif %}</span>
+      </a>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<form method="post" action="/admin/repair/requests/new" class="card mt-4 max-w-2xl space-y-4 p-5">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="idem" value="{{ idem }}">
+  <input type="hidden" name="kind" value="{{ kind }}">
+  {% if error %}<div class="border border-brand-800 bg-brand-950 px-4 py-2 text-sm text-brand-200" role="alert">{{ error }}</div>{% endif %}
+  <div class="grid gap-4 sm:grid-cols-2">
+    <div class="sm:col-span-2"><label class="label" for="name">Имя *</label><input id="name" name="name" class="input" required minlength="2" maxlength="100" value="{{ form.name or '' }}">{{ problem("name") }}</div>
+    <div><label class="label" for="phone">Телефон</label><input id="phone" name="phone" type="tel" class="input" maxlength="32" placeholder="+7 900 000-00-00" value="{{ form.phone or '' }}">{{ problem("phone") }}</div>
+    <div><label class="label" for="email">Почта</label><input id="email" name="email" type="email" class="input" maxlength="254" value="{{ form.email or '' }}">{{ problem("email") }}</div>
+    <p class="text-xs text-slate-300 sm:col-span-2">Нужен телефон или почта. Если указана почта, клиенту уйдёт письмо, что заявка принята.</p>
+    {% if kind == "part" %}
+    <div><label class="label" for="part_article">Артикул</label><input id="part_article" name="part_article" class="input" maxlength="100" placeholder="0 445 110 183" value="{{ form.part_article or '' }}">{{ problem("part_article") }}</div>
+    <div><label class="label" for="part_manufacturer">Производитель</label><input id="part_manufacturer" name="part_manufacturer" class="input" maxlength="100" placeholder="Bosch" value="{{ form.part_manufacturer or '' }}">{{ problem("part_manufacturer") }}</div>
+    <div><label class="label" for="part_name">Название товара</label><input id="part_name" name="part_name" class="input" maxlength="200" placeholder="Форсунка Common Rail" value="{{ form.part_name or '' }}">{{ problem("part_name") }}</div>
+    <div><label class="label" for="quantity">Количество, шт. *</label><input id="quantity" name="quantity" type="number" class="input" min="1" max="999" required value="{{ form.quantity or '' }}">{{ problem("quantity") }}</div>
+    {% endif %}
+    <div x-data class="sm:col-span-2">
+      <label class="label" for="vehicle">Автомобиль и двигатель{% if kind == "repair" %} *{% endif %}</label>
+      <input id="vehicle" x-ref="vehicle" name="vehicle" class="input" maxlength="200"{% if kind == "repair" %} required{% endif %} placeholder="Mercedes Sprinter 2.1 CDI, OM651" value="{{ form.vehicle or '' }}">
+      {% with cars_label = "Автомобили клиента" %}{% include "partials/_my_cars.html" %}{% endwith %}
+      {{ problem("vehicle") }}
+    </div>
+    {% if kind == "repair" %}
+    <div class="sm:col-span-2"><label class="label" for="injector">Форсунка или узел</label><input id="injector" name="injector" class="input" maxlength="200" placeholder="Bosch 0 445 110 183" value="{{ form.injector or '' }}">{{ problem("injector") }}</div>
+    {% endif %}
+    <div class="sm:col-span-2">
+      <label class="label" for="description">{{ "Что случилось *" if kind == "repair" else "Комментарий" }}</label>
+      <textarea id="description" name="description" rows="4" class="input" maxlength="2000"{% if kind == "repair" %} required minlength="3"{% endif %}>{{ form.description or form.comment or '' }}</textarea>
+      {{ problem("description") }}{{ problem("comment") }}
+    </div>
+  </div>
+  <button class="btn-primary" type="submit">Создать заявку</button>
+</form>
+{% endblock %}

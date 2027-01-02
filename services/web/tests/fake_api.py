@@ -345,6 +345,8 @@ class FakeApi:
             {"id": 2, "name": "VW CBAB 2.0 TDI CR"},
         ]
     )
+    profile: dict[str, str | None] = field(default_factory=lambda: {"name": None, "phone": None})
+    contacts: list[dict[str, Any]] = field(default_factory=list)  # подсказка для новой заявки
     down: bool = False
     telegram_broken: bool = False
     orders_bot: str | None = "shop_orders_bot"
@@ -465,8 +467,15 @@ class FakeApi:
                     "email": me,
                     "role": USERS[me][1],
                     "email_verified": me not in self.unverified,
+                    **self.profile,
                 },
             )
+        if (m, p) == ("PATCH", "/users/me"):
+            if call.json["phone"] == "плохой":
+                error = {"loc": ["body", "phone"], "msg": "Телефон", "type": "x"}
+                return self._problem(422, "Ошибка валидации", errors=[error])
+            self.profile.update(call.json)
+            return httpx.Response(200, json={})
         if p == "/auth/password/forgot":
             return self._problem(*self.reset_error) if self.reset_error else httpx.Response(204)
         if p == "/auth/password/reset":
@@ -886,11 +895,19 @@ class FakeApi:
         role = USERS[email][1]
         # Мастеру кроме чтения доступны описание работ, завершение и отмена ремонта; остальное только администратору.
         master_may = (
-            m == "GET" or (m == "PATCH" and "/jobs/" in p) or p.endswith(("/complete", "/cancel"))
+            m == "GET"
+            or (m == "PATCH" and "/jobs/" in p)
+            or p.endswith(("/complete", "/cancel", "/repair", "/part"))
         )
         if role not in ("admin", "master") or (not master_may and role != "admin"):
             return self._problem(403, "Недостаточно прав")
         base = "/admin/repair"
+        if (m, p) == ("GET", f"{base}/contacts"):
+            if len(call.params["q"]) < 3:
+                return self._problem(422, "Слишком короткий запрос")
+            return httpx.Response(200, json=self.contacts)
+        if m == "POST" and p in (f"{base}/requests/repair", f"{base}/requests/part"):
+            return httpx.Response(201, json={"id": REQUEST_NEW, "status": "NEW"})
         if (m, p) == ("GET", f"{base}/search"):
             if len(call.params.get("q", "")) < 3:
                 return self._problem(422, "Слишком короткий запрос")
@@ -903,6 +920,8 @@ class FakeApi:
                         {
                             "id": "u1",
                             "email": "ivan@example.com",
+                            "name": None,
+                            "phone": None,
                             "created_at": "2026-10-01T10:00:00+00:00",
                             "is_active": True,
                         }
@@ -956,6 +975,8 @@ class FakeApi:
             account = {
                 "id": "u1",
                 "email": "ivan@example.com",
+                "name": None,
+                "phone": None,
                 "created_at": "2026-10-01T10:00:00+00:00",
                 "is_active": True,
             }
