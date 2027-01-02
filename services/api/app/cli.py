@@ -6,6 +6,7 @@ python -m app.cli seed --count 5000 [--reset]
 python -m app.cli set-setting online_payment_enabled on
 python -m app.cli import-vehicles --dry-run - < forsunki-data.zip
 python -m app.cli send-report week
+python -m app.cli check-mail --to you@example.com
 """
 
 import argparse
@@ -26,9 +27,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.cache import Cache
 from app.core.config import Settings
 from app.core.logging import configure_logging
+from app.core.mail import build_mailer
+from app.core.messaging.errors import PermanentError, TemporaryError
 from app.core.outbox import OutboxEventSink
 from app.core.ratelimit import RateLimiter
 from app.modules.catalog.models import Injector
+from app.modules.notifications.service import NotificationService
 from app.modules.site_settings.models import SiteSetting
 from app.modules.site_settings.registry import SETTINGS
 from app.modules.stats.service import MSK
@@ -132,6 +136,15 @@ async def send_report(settings: Settings, kind: ReportKind) -> None:
         await engine.dispose()
 
 
+async def check_mail(settings: Settings, to: str) -> None:
+    """Пробное письмо с текущими настройками SMTP (его отправляет deploy/mail-setup.sh до сохранения настроек)."""
+    async with _resources(settings) as (session, _redis):
+        try:
+            await NotificationService(session, settings, build_mailer(settings)).check(to)
+        except (PermanentError, TemporaryError) as exc:
+            sys.exit(f"Письмо не отправлено. {exc}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -155,6 +168,8 @@ def main() -> None:
         "send-report", help="прислать отчёт в Telegram сейчас (проверка)"
     )
     report_parser.add_argument("kind", choices=[k.value for k in ReportKind])
+    mail = sub.add_parser("check-mail", help="отправить пробное письмо")
+    mail.add_argument("--to", required=True)
     args = parser.parse_args()
 
     if args.command == "create-admin":
@@ -176,6 +191,9 @@ def main() -> None:
     elif args.command == "set-setting":
         asyncio.run(set_setting(Settings(), args.key, args.value == "on"))  # type: ignore[call-arg]
         print(f"{args.key}: {args.value}")
+    elif args.command == "check-mail":
+        asyncio.run(check_mail(Settings(), args.to))  # type: ignore[call-arg]
+        print(f"Почтовый сервер принял письмо для {args.to}")
     elif args.command == "send-report":
         asyncio.run(send_report(Settings(), ReportKind(args.kind)))  # type: ignore[call-arg]
         print("Отчёт отправлен")

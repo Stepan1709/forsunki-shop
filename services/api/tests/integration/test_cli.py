@@ -3,9 +3,10 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from app.cli import create_user, set_setting
+from app.cli import check_mail, create_user, set_setting
 from app.core.config import Settings
 from app.modules.users.models import UserRole
+from tests.integration.conftest import Mailbox
 
 
 async def test_create_admin_makes_user_who_can_log_in(
@@ -35,3 +36,18 @@ async def test_set_setting_switches_online_payment_without_admin_login(
 async def test_set_setting_rejects_unknown_key(infra_settings: Settings, app: FastAPI) -> None:
     with pytest.raises(SystemExit, match="Неизвестная настройка"):
         await set_setting(infra_settings, "no_such_setting", True)
+
+
+async def test_check_mail_sends_a_letter_from_the_shop(
+    app: FastAPI, infra_settings: Settings, mailbox: Mailbox
+) -> None:
+    settings = infra_settings.model_copy(update={"mail_from": "no-reply@example.com"})
+    await check_mail(settings, "owner@example.com")
+    [letter] = mailbox.to("owner@example.com")
+    assert letter["From"] == {"Name": "Forsunki", "Address": "no-reply@example.com"}
+
+
+async def test_check_mail_explains_the_failure(app: FastAPI, infra_settings: Settings) -> None:
+    settings = infra_settings.model_copy(update={"smtp_host": "127.0.0.1", "smtp_port": 1})
+    with pytest.raises(SystemExit, match="Письмо не отправлено"):
+        await check_mail(settings, "owner@example.com")

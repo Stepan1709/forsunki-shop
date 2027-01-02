@@ -1,3 +1,5 @@
+import asyncio
+import time
 import uuid
 from email.message import EmailMessage
 from typing import Any
@@ -6,7 +8,7 @@ import aiosmtplib
 import pytest
 
 from app.core.mail import SmtpMailer
-from app.core.messaging.errors import PermanentError
+from app.core.messaging.errors import PermanentError, TemporaryError
 from app.modules.notifications.service import build_message, format_money, short_number
 
 
@@ -87,3 +89,64 @@ async def test_wrong_smtp_password_is_a_permanent_error(monkeypatch: pytest.Monk
     monkeypatch.setattr(aiosmtplib, "send", fake_send)
     with pytest.raises(PermanentError):
         await SmtpMailer("smtp.example.com", 587, 5, security="starttls").send(EmailMessage())
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        # Ответы Yandex Cloud Postbox (api-ref/smtp-errors).
+        (aiosmtplib.SMTPDataError(454, "Maximum sending rate exceeded"), TemporaryError),
+        (aiosmtplib.SMTPAuthenticationError(454, "Temporary failure"), TemporaryError),
+        (aiosmtplib.SMTPDataError(550, "5.4.5 Daily sending quota exceeded."), PermanentError),
+        (
+            aiosmtplib.SMTPSenderRefused(550, "5.4.1 identity not verified", "a@b.ru"),
+            PermanentError,
+        ),
+    ],
+)
+async def test_postbox_answers(
+    monkeypatch: pytest.MonkeyPatch, answer: Exception, expected: type[Exception]
+) -> None:
+    async def fake_send(message: EmailMessage, **kwargs: Any) -> None:
+        raise answer
+
+    monkeypatch.setattr(aiosmtplib, "send", fake_send)
+    with pytest.raises(expected) as caught:
+        await SmtpMailer("smtp", 587, 5).send(EmailMessage())
+    assert str(answer.message) in str(caught.value)  # type: ignore[attr-defined]  # причина видна в DLQ
+
+
+async def test_reason_hides_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake_send(message: EmailMessage, **kwargs: Any) -> None:
+        raise aiosmtplib.SMTPRecipientsRefused(
+            [
+                aiosmtplib.SMTPRecipientRefused(
+                    550, "no such user <ivan@example.com>", "ivan@example.com"
+                )
+            ]
+        )
+
+    monkeypatch.setattr(aiosmtplib, "send", fake_send)
+    with pytest.raises(PermanentError) as caught:
+        await SmtpMailer("smtp", 587, 5).send(EmailMessage())
+    assert "no such user" in str(caught.value)
+    assert "ivan" not in str(caught.value)
+
+
+async def test_letters_keep_the_interval(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[float] = []
+
+    async def fake_send(message: EmailMessage, **kwargs: Any) -> None:
+        sent.append(time.monotonic())
+
+    monkeypatch.setattr(aiosmtplib, "send", fake_send)
+    mailer = SmtpMailer("smtp", 587, 5, min_interval=0.1)
+    await asyncio.gather(*(mailer.send(EmailMessage()) for _ in range(3)))
+    assert sent[2] - sent[0] >= 0.19
+
+    crowded = SmtpMailer("smtp", 587, 5, min_interval=60)
+    await crowded.send(EmailMessage())
+    with pytest.raises(
+        TemporaryError
+    ):  # не держим соединение с БД минуту: письмо уйдёт при повторе
+        await crowded.send(EmailMessage())

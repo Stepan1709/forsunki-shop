@@ -7,7 +7,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta, timezone
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid, parseaddr
+from email.utils import formataddr, formatdate, make_msgid, parseaddr
 from pathlib import Path
 
 import structlog
@@ -97,7 +97,7 @@ class NotificationService:
     ) -> EmailMessage:
         shop = await self._profile()
         return build_message(
-            sender=self._settings.mail_from,
+            sender=formataddr((shop.shop_name, parseaddr(self._settings.mail_from)[1])),
             to=to,
             subject=subject,
             template=template,
@@ -228,7 +228,13 @@ class NotificationService:
             raise PermanentError(f"Заявка {request_id} не найдена")
         return request
 
+    async def check(self, to: str) -> None:
+        """Пробное письмо: проверить почту при настройке сервера."""
+        await self._mailer.send(await self._message(to, "Почта магазина работает", "mail_check"))
+
     async def repair_to_master(self, request_id: uuid.UUID) -> None:
+        if not self._settings.repair_notify_email:
+            return
         r = await self._repair(request_id)
         number = short_number(r.id)
         if r.kind == RequestKind.PART:

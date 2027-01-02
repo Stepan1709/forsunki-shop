@@ -536,6 +536,27 @@ async def test_message_without_event_fields_is_permanent_error(infra_settings: S
         await handler(ctx)
 
 
+async def test_no_letter_to_the_master_without_an_address(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    harness: Harness,
+    publisher: Any,
+    infra_settings: Settings,
+    mailbox: Mailbox,
+) -> None:
+    await client.post("/repair-requests", json=REPAIR_BODY, headers=repair_headers())
+    async with app.state.resources.session_factory() as session:
+        request_id = await session.scalar(select(RepairRequest.id))
+    settings = infra_settings.model_copy(update={"repair_notify_email": ""})
+    spec = make_spec()
+    handler = make_repair_mail_handler(settings, smtp(settings), to_master=True)
+    async with harness.running(spec, handler):
+        await send(publisher, spec, {"request_id": str(request_id)})
+        await wait_until(lambda: len(harness.calls) >= 1)
+        await asyncio.sleep(0.3)
+    assert mailbox.messages() == []
+
+
 async def test_emails_use_the_shop_name_from_settings(
     app: FastAPI,
     client: httpx.AsyncClient,

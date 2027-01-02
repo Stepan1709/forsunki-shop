@@ -145,8 +145,11 @@ class Settings(BaseSettings):
     smtp_username: str = ""
     # Пароль читается из файла секрета smtp_password; пустой файл означает «без входа» (Mailpit).
     smtp_password: SecretStr = SecretStr("")
+    # Пауза между письмами. Postbox по умолчанию принимает одно письмо в секунду.
+    smtp_min_interval_seconds: float = 1.0
+    # Только адрес важен: имя отправителя берётся из «Данных сайта».
     mail_from: str = "Forsunki <noreply@forsunki.local>"
-    # Кому приходят заявки на ремонт (мастеру/администратору).
+    # Кому приходят заявки на ремонт (мастеру/администратору). Пусто: письма нет, заявки видны в Telegram и админке.
     repair_notify_email: str = "repair@forsunki.local"
     # Адрес сайта для ссылок в письмах.
     shop_base_url: str = "http://localhost:8000"
