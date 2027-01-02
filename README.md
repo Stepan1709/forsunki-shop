@@ -154,6 +154,9 @@ make down
 | `GET /telegram/bots`, `POST /telegram/{bot}/link`, `DELETE /telegram/{bot}` | подключение своего Telegram к ботам `stats` (admin) и `orders` (admin и master): состояние, одноразовая ссылка на 10 минут, отключение |
 | `GET /admin/stats` | статистика для админки: просмотры, регистрации, заявки, созданные и оплаченные заказы по дням, неделям или месяцам (`from`, `to`, `group`, `top`) и рейтинги товаров по просмотрам и покупкам (только admin) |
 | `GET /admin/repair/search`, `/clients`, `/clients/{id}`, `/requests` (фильтры `status`, `kind=repair\|part`), `/accounts` | клиенты на ремонт для сотрудников (админ и мастер): единый поиск по телефону (в любом написании), почте или имени; клиенты с историей ремонтов; заявки с сайта; аккаунты сайта (только чтение) |
+| `GET /admin/repair/contacts?q=` | контакты и автомобили известного клиента или аккаунта для новой заявки (админ и мастер) |
+| `POST /admin/repair/requests/repair`, `/requests/part` (`Idempotency-Key`) | заявка со слов клиента, который позвонил (админ и мастер) |
+| `PATCH /users/me` | имя и телефон в профиле |
 | `PATCH /admin/repair/jobs/{id}`, `POST /admin/repair/jobs/{id}/complete`, `/cancel` | ремонт: описание работ и проблема, завершение, отмена с причиной (мастер и админ); повтор того же действия безопасен, переход между итоговыми статусами это 409; закрытие ремонта закрывает и заявку с сайта |
 | `PUT /admin/repair/jobs/{id}/price` | сумма ремонта или платной диагностики у отменённого ремонта (только admin) |
 | `POST /admin/repair/requests/{id}/accept` (только заявка на ремонт, для заявки на товар `409`), `/process` (заявка на товар обработана), `/reject`, `POST/PATCH /admin/repair/clients`, `POST /admin/repair/clients/{id}/jobs` | приём и отклонение заявки, ручное добавление клиента и ремонта (только admin) |
