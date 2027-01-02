@@ -28,7 +28,7 @@ from app.core.cache import Cache
 from app.core.config import Settings
 from app.core.lifespan import create_storage
 from app.core.logging import configure_logging
-from app.core.mail import SmtpMailer
+from app.core.mail import build_mailer
 from app.core.messaging.consumer import Consumer, Subscription
 from app.core.messaging.publisher import Publisher
 from app.core.messaging.topology import (
@@ -143,15 +143,7 @@ class Worker:
         orders_bot = create_bot(s, TelegramBot.ORDERS)
         if orders_bot is not None:
             stack.push_async_callback(orders_bot.session.close)
-        mailer = SmtpMailer(
-            s.smtp_host,
-            s.smtp_port,
-            s.smtp_timeout_seconds,
-            security=s.smtp_security,
-            username=s.smtp_username,
-            password=s.smtp_password_value,
-        )
-        return build_subscriptions(s, build_gateway(s, http), mailer, orders_bot)
+        return build_subscriptions(s, build_gateway(s, http), build_mailer(s), orders_bot)
 
     async def _prepare_queues(
         self, stack: AsyncExitStack, connection: AbstractRobustConnection

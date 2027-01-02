@@ -228,7 +228,9 @@ services:
       SMTP_SECURITY: ${SMTP_SECURITY:-none}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       MAIL_FROM: ${MAIL_FROM:-Forsunki <noreply@forsunki.local>}
-      REPAIR_NOTIFY_EMAIL: ${REPAIR_NOTIFY_EMAIL:-repair@forsunki.local}
+      SMTP_MIN_INTERVAL_SECONDS: ${SMTP_MIN_INTERVAL_SECONDS:-1}
+      # Без двоеточия: пустое значение означает «писем о заявках не слать».
+      REPAIR_NOTIFY_EMAIL: ${REPAIR_NOTIFY_EMAIL-repair@forsunki.local}
     secrets: [postgres_password, redis_password, rabbitmq_password, jwt_secret, s3_access_key, s3_secret_key, payment_api_key, payment_webhook_secret, smtp_password, telegram_bot_token, telegram_chat_id, telegram_orders_bot_token]
     depends_on:
       migrate: {condition: service_completed_successfully}
