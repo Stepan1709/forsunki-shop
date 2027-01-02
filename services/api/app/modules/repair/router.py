@@ -48,6 +48,6 @@ async def create_part_request(
     service: RepairService = Depends(get_repair_service),
 ) -> JSONResponse:
     """Заявка на товар, которого нет в наличии (доступна без входа). Повтор с тем же Idempotency-Key даёт 200."""
-    status, payload = await service.submit_part(body, key, client_ip)
+    status, payload = await service.submit(body, key, client_ip)
     headers = {"Idempotent-Replayed": "true"} if status == 200 else {}
     return JSONResponse(payload, status_code=status, headers=headers)

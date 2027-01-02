@@ -1,8 +1,9 @@
 """Заказы: профиль с историей, карточка заказа, статус оплаты."""
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.api_client import ApiError
@@ -26,11 +27,13 @@ async def profile(request: Request, api: ApiDep, user: UserDep, cursor: str = ""
             raise
         page = {"items": [], "next_cursor": None}
     vehicles = await list_vehicles(api)
+    me = await api.get("/users/me", auth=True)
     selected = request.state.session.get(SESSION_KEY)
     return render(
         request,
         "profile.html",
         {
+            "me": me,
             "orders": page["items"],
             "next_cursor": page["next_cursor"],
             "vehicles": vehicles,
@@ -38,6 +41,30 @@ async def profile(request: Request, api: ApiDep, user: UserDep, cursor: str = ""
             "selected_car_id": selected if any(v["id"] == selected for v in vehicles) else None,
         },
     )
+
+
+@router.post("/profile/contacts")
+async def save_contacts(
+    request: Request,
+    api: ApiDep,
+    _user: UserDep,
+    name: Annotated[str, Form()] = "",
+    phone: Annotated[str, Form()] = "",
+) -> Response:
+    """Имя и телефон для заявок. Пустое поле убирает значение."""
+    session = request.state.session
+    body = {"name": name.strip() or None, "phone": phone.strip() or None}
+    try:
+        await api.patch("/users/me", auth=True, json=body)
+        session.flash("Контакты сохранены.", "success")
+    except ApiError as exc:
+        if exc.status != 422:
+            raise
+        message = "Телефон: цифры, пробелы, +, -, скобки; от 6 символов."
+        if "phone" not in exc.field_errors:
+            message = "Имя: от 2 до 100 символов."
+        session.flash(message, "error")
+    return RedirectResponse("/profile#contacts", status_code=303)
 
 
 async def _status_context(api: ApiDep, order_id: uuid.UUID) -> dict[str, object]:

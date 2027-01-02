@@ -17,7 +17,7 @@
       {% for c in matches.clients %}<a href="/admin/repair/clients/{{ c.id }}" class="block text-brand-700 hover:underline dark:text-brand-300">{{ c.name }} · {{ c.phone or c.email }}</a>{% endfor %}
     {% endif %}
     {% if matches.requests %}
-      <div class="font-medium">Есть заявки с сайта без ремонта (их можно принять вместо ручного добавления):</div>
+      <div class="font-medium">Есть заявки без ремонта (их можно принять вместо ручного добавления):</div>
       {% for r in matches.requests %}<a href="/admin/repair/requests" class="block text-brand-700 hover:underline dark:text-brand-300">{{ r.name }} · {{ r.phone or r.email }} · {{ r.vehicle }}</a>{% endfor %}
     {% endif %}
     {% if not matches.clients and not matches.requests %}<div class="text-slate-500 dark:text-slate-300">Совпадений нет: можно добавлять нового клиента.</div>{% endif %}

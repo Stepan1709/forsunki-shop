@@ -38,6 +38,7 @@ async def test_registration_leads_to_the_code(client: httpx.AsyncClient) -> None
     page = (await client.get(PAGE)).text
     assert EMAIL in page
     assert 'autocomplete="one-time-code"' in page
+    assert page.index("Проверьте папку «Спам»") < page.index("Подтвердить</button>")  # на виду
     assert "noindex" in page
 
 

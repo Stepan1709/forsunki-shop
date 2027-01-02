@@ -16,7 +16,7 @@ from app.api_client import ApiError
 from app.deps import ApiDep
 from app.errors import is_htmx
 from app.legal import CONSENT_REQUIRED
-from app.routes.garage import cars_for_request
+from app.routes.garage import cars_for_request, prefill_for_request
 from app.templating import CONDITION_LABELS, render
 
 router = APIRouter(prefix="/request-part")
@@ -69,8 +69,7 @@ async def part_request_page(
     name: str = "",
     car: str = "",
 ) -> Response:
-    cars, current_car = await cars_for_request(api, request.state.session)
-    form: dict[str, Any] = {"vehicle": current_car}
+    cars, form = await prefill_for_request(api, request.state.session)
     item = None
     if injector_id is not None:
         # Снятый с продажи или несуществующий товар: api отвечает 404, и страница тоже 404, а не пустая форма.

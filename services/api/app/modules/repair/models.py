@@ -31,7 +31,7 @@ class RequestKind(enum.StrEnum):
 
 
 class RepairRequest(Base):
-    """Заявка с сайта: на ремонт или на товар (`kind`). Подать её может и гость, поэтому связи с users нет.
+    """Заявка на ремонт или на товар (`kind`). Подать её может и гость, поэтому связи с аккаунтом клиента нет.
 
     Заявки на товар лежат в той же таблице: у них общие идемпотентность, защита от ботов, лимиты, письма и список в
     админке. Название таблицы не меняем, чтобы не ломать ссылки на неё (ремонты, письма).
@@ -75,6 +75,10 @@ class RepairRequest(Base):
     # Согласие на обработку персональных данных (см. core/consent.py); пусто у заявок до его появления.
     consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     consent_version: Mapped[str | None] = mapped_column(String(20), default=None)
+    # Сотрудник, записавший заявку со слов клиента. Пусто: заявку оставили на сайте.
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), default=None
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (

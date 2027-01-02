@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.events import EventSink
 from app.core.pagination import parse_cursor, split_page
+from app.core.phone import normalize_phone
 from app.modules.repair.models import RepairRequest, RepairStatus, RequestKind
 from app.modules.repair_clients.models import (
     RepairClient,
@@ -39,6 +40,7 @@ from app.modules.repair_clients.schemas import (
     ClientItem,
     ClientPage,
     ClientUpdate,
+    ContactOut,
     JobCancel,
     JobCreate,
     JobOut,
@@ -50,13 +52,14 @@ from app.modules.repair_clients.schemas import (
     SearchOut,
 )
 from app.modules.repair_clients.state import InvalidRepairTransitionError, sources_for
-from app.modules.repair_clients.utils import normalize_phone
 from app.modules.users.models import User
 
 log = structlog.get_logger("repair_clients")
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
+CONTACTS_LIMIT = 5  # людей каждого вида в подсказке для заявки
+VEHICLES_LIMIT = 10
 SEARCH_LIMIT = 20  # сколько результатов каждого вида в едином поиске
 
 
@@ -83,6 +86,7 @@ def _request_item(
         part_manufacturer=request.part_manufacturer,
         part_name=request.part_name,
         created_at=request.created_at,
+        by_staff=request.created_by is not None,
         job_id=job_id,
         client_id=client_id,
     )
@@ -90,7 +94,12 @@ def _request_item(
 
 def _account_item(user: User) -> AccountItem:
     return AccountItem(
-        id=user.id, email=user.email, created_at=user.created_at, is_active=user.is_active
+        id=user.id,
+        email=user.email,
+        name=user.name,
+        phone=user.phone,
+        created_at=user.created_at,
+        is_active=user.is_active,
     )
 
 
@@ -177,13 +186,8 @@ class RepairClientsService:
         return RequestPage(items=[_request_item(*r) for r in page], next_cursor=next_cursor)
 
     async def list_accounts(self, q: str | None, cursor: str | None, limit: int) -> AccountPage:
-        if q is not None and q.strip() and len(q.strip()) < MIN_QUERY_LENGTH:
-            raise AppError(
-                f"Для поиска введите не менее {MIN_QUERY_LENGTH} символов", status_code=422
-            )
-        rows = await self._repo.list_accounts(
-            q.strip() if q else None, parse_cursor(cursor), limit + 1
-        )
+        query = self._query_or_none(q)
+        rows = await self._repo.list_accounts(query, parse_cursor(cursor), limit + 1)
         page, next_cursor = split_page(rows, limit, lambda row: row)
         return AccountPage(items=[_account_item(u) for u in page], next_cursor=next_cursor)
 
@@ -196,17 +200,56 @@ class RepairClientsService:
             )
         clients = await self._repo.list_clients(query, None, SEARCH_LIMIT)
         requests = await self._repo.unaccepted_requests(query, SEARCH_LIMIT)
-        # У аккаунта нет телефона и имени, поэтому по ним искать там нельзя; по запросу с цифрами аккаунтов нет.
-        accounts = (
-            []
-            if query.kind == "phone"
-            else await self._repo.list_accounts(query.value, None, SEARCH_LIMIT)
-        )
+        accounts = await self._repo.list_accounts(query, None, SEARCH_LIMIT)
         return SearchOut(
             clients=await self._client_items(clients),
             requests=[_request_item(*r) for r in requests],
             accounts=[_account_item(u) for u in accounts],
         )
+
+    async def contacts(self, q: str) -> list[ContactOut]:
+        """Кого подставить в заявку: клиенты и аккаунты, подходящие под запрос.
+
+        Клиент и аккаунт сливаются, только если связаны или у них одна почта. Совпавшего телефона мало: в профиле его
+        не подтверждают, и письмо по чужому номеру ушло бы не тому человеку."""
+        query = self._query_or_none(q)
+        if query is None:
+            return []
+        clients = await self._repo.list_clients(query, None, CONTACTS_LIMIT)
+        linked = await self._repo.accounts_of(clients)
+        by_id = {u.id: u for u in linked}
+        by_email = {u.email: u for u in linked}
+        found = await self._repo.list_accounts(query, None, CONTACTS_LIMIT)
+        others = [u for u in found if u.id not in by_id]
+        garage = await self._repo.garage_of([u.id for u in (*linked, *others)])
+        repaired = await self._repo.job_vehicles([c.id for c in clients])
+
+        people = []
+        for c in clients:
+            user = by_id.get(c.user_id) if c.user_id else by_email.get(c.email or "")
+            cars = (garage.get(user.id, []) if user else []) + repaired.get(c.id, [])
+            people.append(
+                ContactOut(
+                    id=c.id,
+                    name=c.name,
+                    phone=c.phone or (user.phone if user else None),
+                    email=c.email or (user.email if user else None),
+                    has_account=user is not None,
+                    vehicles=list(dict.fromkeys(cars))[:VEHICLES_LIMIT],
+                )
+            )
+        for u in others:
+            people.append(
+                ContactOut(
+                    id=u.id,
+                    name=u.name,
+                    phone=u.phone,
+                    email=u.email,
+                    has_account=True,
+                    vehicles=garage.get(u.id, [])[:VEHICLES_LIMIT],
+                )
+            )
+        return people
 
     # ----------------------------------------------------------------------------------- клиенты: запись
     async def _link_account(self, client: RepairClient) -> None:
@@ -449,7 +492,9 @@ class RepairClientsService:
         injector = edits.injector if edits.injector is not None else request.injector
         problem = edits.problem or request.description or ""
 
-        client = await self._find_or_create_client(name, phone, phone_normalized, email, user)
+        client = await self._find_or_create_client(
+            name, phone, phone_normalized, email, user, by_staff=request.created_by is not None
+        )
         if client.user_id is None and client.email:
             await self._link_account(client)
 
@@ -484,6 +529,8 @@ class RepairClientsService:
         phone_normalized: str | None,
         email: str | None,
         user: User,
+        *,
+        by_staff: bool,
     ) -> RepairClient:
         """Клиент по телефону, а без телефона по почте; нет такого, создаём. Повторный клиент получает ещё один ремонт
         в той же карточке, а не дубль."""
@@ -500,7 +547,7 @@ class RepairClientsService:
             "phone": phone,
             "phone_normalized": phone_normalized,
             "email": email,
-            "source": RepairClientSource.SITE_REQUEST,
+            "source": RepairClientSource.MANUAL if by_staff else RepairClientSource.SITE_REQUEST,
             "created_by": user.id,
         }
         stmt = insert(RepairClient).values(**values)

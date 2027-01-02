@@ -69,7 +69,7 @@ async def test_search_shows_clients_requests_and_accounts(
     assert api.called("GET", "/admin/repair/search")[-1].params == {"q": "916 123"}
     assert "Клиенты (1)" in page
     assert "Иван Петров" in page
-    assert "Заявки с сайта без ремонта (1)" in page
+    assert "Заявки без ремонта (1)" in page
     assert "Пётр Сидоров" in page
     assert "Аккаунты на сайте (1)" in page
     assert "ivan@example.com" in page

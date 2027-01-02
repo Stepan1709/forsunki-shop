@@ -13,7 +13,7 @@ from app.deps import ApiDep
 from app.errors import is_htmx
 from app.legal import CONSENT_REQUIRED, POLICY_DATE, PRIVACY_DATE
 from app.markup import HOME, Crumb, city_of, repair_service, website
-from app.routes.garage import cars_for_request
+from app.routes.garage import cars_for_request, prefill_for_request
 from app.shop_profile import shop_of
 from app.templating import render
 
@@ -60,13 +60,13 @@ async def consent_page(request: Request) -> Response:
 async def repair_page(request: Request, api: ApiDep) -> Response:
     # Ключ идемпотентности создаётся при показе формы: повторная отправка той же формы (двойной клик,
     # «обновить страницу») не создаст вторую заявку.
-    (cars, current_car), common = await asyncio.gather(
-        cars_for_request(api, request.state.session), repair_context(request, api)
+    (cars, form), common = await asyncio.gather(
+        prefill_for_request(api, request.state.session), repair_context(request, api)
     )
     context = {
         **common,
         "idem": str(uuid.uuid4()),
-        "form": {"vehicle": current_car},
+        "form": form,
         "cars": cars,
     }
     return render(request, "repair.html", context)

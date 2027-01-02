@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Заявки с сайта: {{ shop.shop_name }}{% endblock %}
+{% block title %}Заявки: {{ shop.shop_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-medium tracking-tight">Заявки с сайта</h1>
+<h1 class="text-2xl font-medium tracking-tight">Заявки</h1>
 <div class="mt-3">{% set active = "requests" %}{% include "admin/clients/_nav.html" %}</div>
 
 {# Тип и статус: ссылки, чтобы выбор одного не сбрасывал выбор другого. #}
@@ -21,7 +21,7 @@
   {% for r in items %}
     <article id="request-{{ r.id }}" class="card scroll-mt-24 p-4 target:border-brand-400">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="font-medium"><span class="badge {{ 'bg-tone-4' if r.kind == 'part' else 'bg-tone-1' }} text-slate-900">{{ 'Заявка на товар' if r.kind == 'part' else 'Заявка на ремонт' }}</span> {{ r.name }} <span class="text-xs font-normal text-slate-500 dark:text-slate-300">{{ r.created_at | dt }}</span></div>
+        <div class="font-medium"><span class="badge {{ 'bg-tone-4' if r.kind == 'part' else 'bg-tone-1' }} text-slate-900">{{ 'Заявка на товар' if r.kind == 'part' else 'Заявка на ремонт' }}</span> {{ r.name }} <span class="text-xs font-normal text-slate-500 dark:text-slate-300">{{ r.created_at | dt }}{% if r.by_staff %} · записал сотрудник{% endif %}</span></div>
         <div class="flex items-center gap-2">
           <span class="badge bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200">{{ 'Обработана' if r.kind == 'part' and r.status == 'DONE' else statuses.get(r.status, r.status) }}</span>
           {% if r.job_id %}<a href="/admin/repair/clients/{{ r.client_id }}" class="text-sm text-brand-700 hover:underline dark:text-brand-300">Открыть клиента</a>{% endif %}

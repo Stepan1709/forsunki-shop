@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.api_client import ApiError, AuthRequired
+from app.api_client import ApiError, ApiUnavailable, AuthRequired
 from app.deps import ApiDep, UserDep
 from app.sessions import Session
 from app.templating import PART_KINDS, render
@@ -59,6 +59,20 @@ async def cars_for_request(api: ApiDep, session: Session) -> tuple[list[str], st
     if chosen is None and len(vehicles) == 1:
         chosen = vehicles[0]
     return [car_text(v) for v in vehicles], car_text(chosen) if chosen else ""
+
+
+async def prefill_for_request(api: ApiDep, session: Session) -> tuple[list[str], dict[str, str]]:
+    """Для новой заявки: автомобили из профиля и поля, заполненные данными аккаунта. Гость получает пустую форму, при
+    сбое форма тоже открывается пустой."""
+    cars, current = await cars_for_request(api, session)
+    form = {"vehicle": current}
+    if session.is_authenticated:
+        try:
+            me = await api.get("/users/me", auth=True)
+        except (ApiError, ApiUnavailable, AuthRequired):
+            return cars, form
+        form.update({k: me.get(k) or "" for k in ("name", "phone", "email")})
+    return cars, form
 
 
 async def list_vehicles(api: ApiDep) -> list[dict[str, Any]]:

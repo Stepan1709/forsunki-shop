@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.core.consent import consent_now
 from app.core.errors import ConflictError, UnauthorizedError
 from app.core.events import EventSink
+from app.core.phone import normalize_phone
 from app.core.ratelimit import RateLimiter
 from app.core.security import (
     DUMMY_HASH,
@@ -24,7 +25,7 @@ from app.core.security import (
 from app.modules.users.email_confirmation import new_code
 from app.modules.users.models import RefreshToken, User, UserRole
 from app.modules.users.repository import RefreshTokenRepository, UserRepository
-from app.modules.users.schemas import TokenPair
+from app.modules.users.schemas import ProfileIn, TokenPair
 
 log = structlog.get_logger("users")
 
@@ -47,6 +48,13 @@ class AuthService:
         self._events = events
         self._users = UserRepository(session)
         self._tokens = RefreshTokenRepository(session)
+
+    async def update_profile(self, user: User, data: ProfileIn) -> User:
+        for field in data.model_fields_set:
+            setattr(user, field, getattr(data, field))
+        user.phone_normalized = normalize_phone(user.phone)
+        await self._session.commit()
+        return user
 
     async def create_user(
         self, email: str, password: str, role: UserRole, *, self_registered: bool = False

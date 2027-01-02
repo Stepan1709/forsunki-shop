@@ -16,6 +16,7 @@ from app.modules.users.schemas import (
     LoginRequest,
     PasswordForgotIn,
     PasswordResetIn,
+    ProfileIn,
     RefreshRequest,
     RegisterRequest,
     TokenPair,
@@ -109,3 +110,13 @@ async def reset_password(
 @users_router.get("/me", response_model=UserOut)
 async def me(user: User = Depends(get_current_user)) -> User:
     return user
+
+
+@users_router.patch("/me", response_model=UserOut)
+async def update_me(
+    body: ProfileIn,
+    user: User = Depends(get_current_user),
+    service: AuthService = Depends(get_auth_service),
+) -> User:
+    """Имя и телефон: подставляются в заявки."""
+    return await service.update_profile(user, body)

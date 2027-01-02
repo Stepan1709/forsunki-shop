@@ -496,6 +496,8 @@ async def test_accounts_list_shows_customers_only_with_search_and_cursor(
         "email",
         "created_at",
         "is_active",
+        "name",
+        "phone",
     }  # ни паролей, ни заказов
     rest = (
         await client.get(
@@ -544,7 +546,7 @@ async def test_search_finds_clients_unaccepted_requests_and_accounts(
     assert [r["name"] for r in by_phone["requests"]] == [
         "Иван Петров"
     ]  # принятая заявка не показывается
-    assert by_phone["accounts"] == []  # по цифрам аккаунтов нет: у них нет телефона
+    assert by_phone["accounts"] == []  # в профиле этого номера нет
 
     full = await search("+7 916 123 45 67")  # полный номер
     assert known["id"] in [c["id"] for c in full["clients"]]

@@ -2,8 +2,9 @@
 
 import pytest
 
+from app.core.phone import normalize_phone
 from app.modules.repair_clients.repository import Query, parse_query
-from app.modules.repair_clients.utils import normalize_phone, phone_fragment
+from app.modules.repair_clients.utils import phone_fragment
 
 
 @pytest.mark.parametrize(

@@ -72,6 +72,8 @@ def request_message(request: RepairRequest, site_url: str) -> str:
         ("Проблема" if is_repair else "Комментарий", request.description),
     ]
     lines += [f"{label}: {_free_text(value)}" for label, value in fields if value]
+    if request.created_by is not None:
+        lines += ["", "Записал сотрудник со слов клиента"]
     url = f"{site_url}/admin/repair/requests?kind={request.kind.value}#request-{request.id}"
     return "\n".join([*lines, "", _link(url)])
 

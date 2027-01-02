@@ -19,6 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.garage.models import UserVehicle
 from app.modules.repair.models import RepairRequest, RepairStatus, RequestKind
 from app.modules.repair_clients.models import RepairClient, RepairJob
 from app.modules.repair_clients.utils import phone_fragment
@@ -78,6 +79,16 @@ def request_filter(query: Query) -> ColumnElement[bool]:
     if query.kind == "phone":
         return request_phone_normalized().contains(query.value, autoescape=True)
     return RepairRequest.name.icontains(query.value, autoescape=True)
+
+
+def account_filter(query: Query) -> ColumnElement[bool]:
+    """Почта есть у каждого аккаунта, поэтому часть почты находит его при любом запросе."""
+    by_email = User.email.contains(query.value.lower(), autoescape=True)
+    if query.kind == "phone":
+        return or_(by_email, User.phone_normalized.contains(query.value, autoescape=True))
+    if query.kind == "name":
+        return or_(by_email, User.name.icontains(query.value, autoescape=True))
+    return by_email
 
 
 def after_cursor[*Ts](
@@ -215,13 +226,41 @@ class RepairClientsRepository:
     # ------------------------------------------------------------------------------------ аккаунты
     async def list_accounts(
         self,
-        email_part: str | None,
+        query: Query | None,
         cursor: tuple[datetime, uuid.UUID] | None,
         limit: int,
     ) -> list[User]:
         stmt = select(User).where(User.role == UserRole.CUSTOMER)
-        if email_part:
-            stmt = stmt.where(func.lower(User.email).contains(email_part.lower(), autoescape=True))
+        if query is not None:
+            stmt = stmt.where(account_filter(query))
         stmt = after_cursor(stmt, User.created_at, User.id, cursor)
         stmt = stmt.order_by(User.created_at.desc(), User.id).limit(limit)
         return list((await self._session.execute(stmt)).scalars())
+
+    async def accounts_of(self, clients: list[RepairClient]) -> list[User]:
+        """Аккаунты клиентов: по сохранённой связи или по той же почте (зарегистрировался позже)."""
+        ids = [c.user_id for c in clients if c.user_id]
+        emails = [c.email for c in clients if c.email]
+        stmt = select(User).where(or_(User.id.in_(ids), User.email.in_(emails)))
+        return list((await self._session.execute(stmt)).scalars())
+
+    async def garage_of(self, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+        """Автомобили из профилей одной строкой, как в форме заявки."""
+        stmt = select(UserVehicle).where(UserVehicle.user_id.in_(user_ids)).order_by(UserVehicle.id)
+        found: dict[uuid.UUID, list[str]] = {}
+        for car in await self._session.scalars(stmt):
+            engine = car.engine.name if car.engine else car.engine_text
+            title = f"{car.make} {car.model}" + (f" ({engine})" if engine else "")
+            found.setdefault(car.user_id, []).append(title[:200])
+        return found
+
+    async def job_vehicles(self, client_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+        stmt = (
+            select(RepairJob.client_id, RepairJob.vehicle)
+            .where(RepairJob.client_id.in_(client_ids))
+            .order_by(RepairJob.created_at.desc())
+        )
+        found: dict[uuid.UUID, list[str]] = {}
+        for client_id, vehicle in await self._session.execute(stmt):
+            found.setdefault(client_id, []).append(vehicle)
+        return found

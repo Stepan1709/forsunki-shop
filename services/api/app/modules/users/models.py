@@ -23,6 +23,10 @@ class User(Base):
     # Хранится в нижнем регистре (приводится в схеме), поэтому обычного UNIQUE достаточно
     # и регистр не позволит завести дубль. Уникальность гарантирует БД, а не проверка в коде.
     email: Mapped[str] = mapped_column(String(320), unique=True)
+    # Контакты для заявок, по желанию. Телефон не подтверждён: по нему можно подсказать, но нельзя ничего доверить.
+    name: Mapped[str | None] = mapped_column(String(100), default=None)
+    phone: Mapped[str | None] = mapped_column(String(32), default=None)  # как ввели
+    phone_normalized: Mapped[str | None] = mapped_column(String(16), default=None)  # для поиска
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[UserRole] = mapped_column(
         Enum(UserRole, name="user_role", values_callable=lambda e: [m.value for m in e]),

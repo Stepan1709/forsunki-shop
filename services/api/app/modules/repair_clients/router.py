@@ -1,11 +1,17 @@
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_session
 from app.core.events import EventSink, get_event_sink
+from app.core.idempotency import get_idempotency_key
 from app.modules.repair.models import RepairStatus, RequestKind
+from app.modules.repair.router import get_repair_service
+from app.modules.repair.schemas import PartData, RepairData, RepairRequestOut
+from app.modules.repair.service import RepairService
 from app.modules.repair_clients.schemas import (
     AcceptIn,
     AcceptOut,
@@ -14,6 +20,7 @@ from app.modules.repair_clients.schemas import (
     ClientCreate,
     ClientPage,
     ClientUpdate,
+    ContactOut,
     JobCancel,
     JobCreate,
     JobOut,
@@ -82,6 +89,43 @@ async def list_requests(
     return await service.list_requests(status, kind, cursor, limit)
 
 
+@staff_router.get("/contacts", response_model=list[ContactOut])
+async def find_contacts(
+    q: str = Query(max_length=100, description="телефон, почта или имя (от 3 символов)"),
+    service: RepairClientsService = Depends(get_service),
+) -> list[ContactOut]:
+    """Известные данные человека для новой заявки: контакты и автомобили."""
+    return await service.contacts(q)
+
+
+def _created(result: tuple[int, dict[str, Any]]) -> JSONResponse:
+    status, payload = result
+    headers = {"Idempotent-Replayed": "true"} if status == 200 else {}
+    return JSONResponse(payload, status_code=status, headers=headers)
+
+
+@staff_router.post("/requests/repair", response_model=RepairRequestOut, status_code=201)
+async def create_repair_request(
+    body: RepairData,
+    user: User = Depends(require_staff),
+    key: str = Depends(get_idempotency_key),
+    service: RepairService = Depends(get_repair_service),
+) -> JSONResponse:
+    """Заявка на ремонт со слов клиента (позвонил). Повтор с тем же Idempotency-Key вернёт ту же заявку."""
+    return _created(await service.create_by_staff(body, key, user))
+
+
+@staff_router.post("/requests/part", response_model=RepairRequestOut, status_code=201)
+async def create_part_request(
+    body: PartData,
+    user: User = Depends(require_staff),
+    key: str = Depends(get_idempotency_key),
+    service: RepairService = Depends(get_repair_service),
+) -> JSONResponse:
+    """Заявка на товар со слов клиента."""
+    return _created(await service.create_by_staff(body, key, user))
+
+
 @staff_router.get("/accounts", response_model=AccountPage)
 async def list_accounts(
     q: str | None = Query(None, max_length=100),
@@ -89,7 +133,7 @@ async def list_accounts(
     limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     service: RepairClientsService = Depends(get_service),
 ) -> AccountPage:
-    """Аккаунты сайта (покупатели): только id, почта, дата регистрации, активность."""
+    """Аккаунты сайта (покупатели): контакты, дата регистрации, активность."""
     return await service.list_accounts(q, cursor, limit)
 
 

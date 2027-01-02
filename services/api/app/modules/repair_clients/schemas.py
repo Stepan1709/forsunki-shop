@@ -1,30 +1,21 @@
-import re
 import uuid
 from datetime import datetime
 from typing import Self
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
+from app.core.phone import check_phone
 from app.modules.repair_clients.models import (
     RepairCancelReason,
     RepairClientSource,
     RepairJobStatus,
 )
 
-# Тот же формат телефона, что в форме заявки (repair/schemas.py).
-_PHONE = re.compile(r"[0-9+()\- ]{6,32}")
-
 
 def _blank_to_none(value: object) -> object:
     if isinstance(value, str):
         value = value.strip()
         return value or None
-    return value
-
-
-def _check_phone(value: str | None) -> str | None:
-    if value is not None and not _PHONE.fullmatch(value):
-        raise ValueError("Телефон: цифры, пробелы, +, -, скобки; от 6 символов")
     return value
 
 
@@ -131,7 +122,7 @@ class ClientCreate(BaseModel):
     @field_validator("phone")
     @classmethod
     def _phone_format(cls, value: str | None) -> str | None:
-        return _check_phone(value)
+        return check_phone(value)
 
     @model_validator(mode="after")
     def _has_contact(self) -> Self:
@@ -157,7 +148,7 @@ class ClientUpdate(BaseModel):
     @field_validator("phone")
     @classmethod
     def _phone_format(cls, value: str | None) -> str | None:
-        return _check_phone(value)
+        return check_phone(value)
 
 
 # ----------------------------------------------------------------------------------- заявки
@@ -177,6 +168,7 @@ class RequestItem(BaseModel):
     part_manufacturer: str | None
     part_name: str | None
     created_at: datetime
+    by_staff: bool  # создал сотрудник (клиент позвонил), а не посетитель сайта
     job_id: uuid.UUID | None  # ремонт по этой заявке, если она уже принята
     client_id: uuid.UUID | None
 
@@ -204,7 +196,7 @@ class AcceptIn(BaseModel):
     @field_validator("phone")
     @classmethod
     def _phone_format(cls, value: str | None) -> str | None:
-        return _check_phone(value)
+        return check_phone(value)
 
 
 class AcceptOut(BaseModel):
@@ -216,6 +208,8 @@ class AcceptOut(BaseModel):
 class AccountItem(BaseModel):
     id: uuid.UUID
     email: str
+    name: str | None
+    phone: str | None
     created_at: datetime
     is_active: bool
 
@@ -229,3 +223,14 @@ class SearchOut(BaseModel):
     clients: list[ClientItem]
     requests: list[RequestItem]  # заявки с сайта, ещё не принятые
     accounts: list[AccountItem]
+
+
+class ContactOut(BaseModel):
+    """Известный человек для формы заявки: клиент на ремонт, аккаунт сайта или то и другое."""
+
+    id: uuid.UUID  # клиента, а если его нет, аккаунта
+    name: str | None
+    phone: str | None
+    email: str | None
+    has_account: bool
+    vehicles: list[str]  # автомобили из профиля и прошлых ремонтов
