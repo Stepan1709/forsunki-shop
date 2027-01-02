@@ -12,12 +12,13 @@
       <label class="label" for="code">Код из письма</label>
       {# one-time-code: телефон сам предложит код из письма или сообщения. #}
       <input id="code" name="code" class="input ym-disable-keys text-center text-2xl tracking-[0.5em]" required inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="0000" autofocus>
+      <p class="mt-2 text-sm text-white">Письмо не пришло за пару минут? <b>Проверьте папку «Спам»</b>: первое письмо часто попадает туда.</p>
     </div>
     <button class="btn-primary w-full" type="submit">Подтвердить</button>
   </form>
 
   <div class="mt-6 space-y-3 text-sm text-slate-300">
-    <p>Письма нет? Проверьте папку «Спам» или запросите новый код: прежний перестанет действовать.</p>
+    <p>В «Спаме» тоже нет? Запросите новый код: прежний перестанет действовать.</p>
     <form method="post" action="/verify-email/resend">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="next" value="{{ next }}">
